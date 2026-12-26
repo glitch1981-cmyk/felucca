@@ -80,6 +80,102 @@ static uint32_t trk_midi_ch(uint32_t i)
 
 static int drum_track(const track_t *t) { return ENGINES[eng_idx(t->eng_req)] == &ENG_DRUM; }
 
+/* Mutable Instruments Grids owns Kick, Snare and Closed Hat on track 4 while
+ * the transport runs. Its 24-PPQN clock is phase-locked to Felucca's clock
+ * grid; each three pulses form one of Grids' 32nd-note steps. */
+static grids_settings_t grids_settings = {
+    .options.drums = {128u, 128u, 0u},
+    .density = {128u, 128u, 128u},
+    .mode = GRIDS_MODE_DRUMS
+};
+static grids_state_t grids_state;
+static uint32_t grids_phase_remainder, grids_phase_accum;
+static uint16_t grids_phase_to_next;
+static uint8_t grids_clock_started, grids_initialized;
+
+static void grids_ensure_init(void)
+{
+    if (grids_initialized)
+        return;
+    grids_init(&grids_state);
+    grids_set_settings(&grids_state, &grids_settings);
+    grids_initialized = 1u;
+}
+
+static void grids_clock_reset(void)
+{
+    grids_ensure_init();
+    grids_reset(&grids_state);
+    grids_phase_remainder = grids_phase_accum = 0u;
+    grids_phase_to_next = 0u;
+    grids_clock_started = 0u;
+}
+
+/* A Grids step is 1/8 of a quarter (32nd note). Felucca swing changes its
+ * duration by +/- track_swing/250; three 24-PPQN pulses divide that duration.
+ * In MIDI_CLOCK_GRID units one pulse is exactly 1000, and the swing offset
+ * is exactly 4 units per swing point. */
+static uint16_t grids_pulse_interval(uint32_t step)
+{
+    int32_t offset = 4 * track_swing(&trk[3]);
+    return (uint16_t)(1000 + ((step & 1u) ? -offset : offset));
+}
+
+static void grids_clock_pulse(void)
+{
+    uint32_t step = grids_step(&grids_state);
+    uint8_t state = grids_tick(&grids_state, 1u);
+    static const uint8_t lane[3] = {0u, 1u, 3u};
+    uint32_t i;
+    if (drum_track(&trk[3]))
+        for (i = 0; i < 3u; i++)
+            if (state & (1u << i))
+                trk_note_on(&trk[3], DRUM_LANE_NOTE[lane[i]],
+                            (state & (1u << (i + 3u))) ? 127u : 96u);
+    /* Use the step before TickClock advances it: the interval after the
+     * third pulse still completes the current step's swung duration. */
+    grids_phase_to_next = grids_pulse_interval(step);
+}
+
+/* seq_n is MIDI_CLOCK_GRID units with external sync, samples with internal
+ * sync. Convert only the latter, carrying the fractional phase across blocks. */
+static void grids_clock_block(uint32_t seq_n, uint32_t external)
+{
+    uint32_t phase, quarter;
+    if (!song.playing)
+        return;
+    grids_ensure_init();
+    if (external) {
+        phase = seq_n;
+    } else {
+        quarter = beat_samples();
+        if (!quarter)
+            return;
+        {
+            uint32_t numerator = seq_n * MIDI_CLOCK_GRID + grids_phase_remainder;
+            phase = numerator / quarter;
+            grids_phase_remainder = numerator % quarter;
+        }
+    }
+    if (!grids_clock_started) {
+        grids_clock_started = 1u;
+        grids_clock_pulse();                 /* Grids' step zero at transport start */
+    }
+    while (phase >= grids_phase_to_next) {
+        phase -= grids_phase_to_next;
+        grids_clock_pulse();
+    }
+    grids_phase_to_next = (uint16_t)(grids_phase_to_next - phase);
+}
+static int grids_track_active(const track_t *t)
+{
+    return song.playing && t == &trk[3] && drum_track(t);
+}
+static int grids_lane_owned(uint32_t lane)
+{
+    return lane == 0u || lane == 1u || lane == 3u;
+}
+
 /* the 27 keys from F: black or white, and the key's place among the keys of its colour (white 0..15, black
  * 0..10). The DRUM grid: white keys are steps, black keys 1..8 lanes, 9 ACC, 10 / 11 the page */
 static int key_black(uint32_t k) { return (int)((0x54Au >> ((k + 5u) % 12u)) & 1u); }
@@ -897,6 +993,7 @@ static void seq_start(void)
 {
     uint32_t i;
     midi_grid_reset();
+    grids_clock_reset();
     motion_begin();
     chain_start();
     for (i = 0; i < NTRK; i++) {                   /* every track from its step 0, together */
@@ -1031,6 +1128,8 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
     }
     for (i = 0; i < s->n && i < 4u; i++) {
         uint32_t x = s->note[i];
+        if (grids_track_active(t) && grids_lane_owned(drum_lane(x)))
+            continue;
         if (qseq) {                                 /* QNT SEQ: onto the scale now; two notes snapping */
             x = (uint32_t)clamp(scale_snap(t, (int32_t)x + qtrn), 0, 127);   /* together play once */
             for (j = 0; j < m && nn[j] != x; j++)
@@ -1044,7 +1143,7 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
         m++;
     }
     for (i = 0; i < NLANE; i++)
-        if ((s->hit >> i) & 1u) {
+        if (((s->hit >> i) & 1u) && !(grids_track_active(t) && grids_lane_owned(i))) {
             nn[m] = DRUM_LANE_NOTE[i];
             vv[m] = (uint8_t)((s->acc >> i) & 1u ? 127u : vel);
             sk |= ((skip >> (8u + i)) & 1u) << m;
@@ -1483,6 +1582,7 @@ static void events_block(uint32_t n)
     chain_tick(clock_mode && chain.running ? midi_seq_preview(&trk[chain.clk], seq_n) : seq_n);
     for (i = 0; i < NTRK; i++)
         seq_tick(&trk[i], seq_n);
+    grids_clock_block(seq_n, clock_mode);
     if (cin_flush)
         cin_record();
     if (song.playing)
