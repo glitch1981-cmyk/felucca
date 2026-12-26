@@ -4519,7 +4519,7 @@ static int test_grids_pages(void)
     ok &= grids_param[1] == 129 && grids_settings.options.drums.y == 129u;
     turn(EN_K2, -1); frame();
     ok &= grids_param[2] == 127 && grids_settings.options.drums.randomness == 127u;
-    turn(EN_K3, 1); frame();
+    turn(EN_K3, -1); frame();                 /* MODE defaults to DRUMS (1); left selects EUCL (0) */
     ok &= grids_param[6] == 0 && grids_settings.mode == GRIDS_MODE_EUCLIDEAN;
     turn(EN_K4, 1); frame();
     ok &= grids_param[7] == 1;
@@ -4533,7 +4533,7 @@ static int test_grids_pages(void)
                p1 < NPAGES ? (uint32_t)page_visible(p1) : 0u, p2 < NPAGES ? (uint32_t)page_visible(p2) : 0u,
                trk[3].eng_req, grids_param[0], grids_param[1], grids_param[2], grids_param[3],
                grids_param[4], grids_param[5], grids_param[6], grids_settings.mode);
-    bad += check("ARP family: first Grids page has BD/SD/HH/X; second has Y/CHAOS/MODE",
+    bad += check("ARP family: GRIDS has BD/SD/HH/X; GRIDS 2 has Y/CHAOS/MODE/GRID ON-OFF",
                  ok);
     grids_param[0] = 128; grids_param[1] = 128; grids_param[2] = 0;
     grids_param[3] = grids_param[4] = grids_param[5] = 128; grids_param[6] = 1; grids_param[7] = 0;
