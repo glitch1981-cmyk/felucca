@@ -1,6 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* Firmware save flows against NOR flash: deferred settings, retries, and failed-save rollback. */
+/* This test supplies its own IRQ hooks (including the simulated start race). */
+static void fm1_irq_off(void);
+static void fm1_irq_on(void);
+#define HOSTSIM_EXTERNAL_IRQ_STUBS 1
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
