@@ -430,7 +430,7 @@ static uint32_t layer_btn(void);
 static int page_visible(uint32_t i)
 {
     if (PAGES[i].graph == GR_GRIDS) {
-        uint32_t target = (uint32_t)clamp(grids_param[8], 0, NTRK - 1);
+        uint32_t target = 0u; /* Grids is fixed to Track 1. */
         return TSEL->eng_req % NENGINES == ENGI_DRUM &&
                (!grids_param[7] || song.sel == target || trk[target].eng_req % NENGINES != ENGI_DRUM);
     }
