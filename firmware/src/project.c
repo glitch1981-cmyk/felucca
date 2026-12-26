@@ -664,7 +664,7 @@ static void proj_midi_unpack(project_t *q, const uint8_t *b)
  * np, format flags, then four byte-param tracks and nine-byte steps; FUN8: the patches at PROJ_FM6_OFF. */
 static int proj_pack(project_store_t *out, const project_t *q)
 {
-    static const uint8_t grids_default[9] = {128u, 128u, 0u, 128u, 128u, 128u, 1u, 0u, NTRK - 1u};
+    static const uint8_t grids_default[9] = {128u, 128u, 0u, 128u, 128u, 128u, 1u, 0u, 0u};
     const uint8_t *grids = q->grids_version >= 1u && q->grids_version <= 3u ? q->grids : grids_default;
     uint8_t *b = out->raw; uint32_t pos = 68u, t, i; uint32_t magic = PROJ_MAGIC, size = PROJ_STORE_SIZE, sum;
     for (t = 0; t < NTRK; t++)
@@ -824,11 +824,11 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
                     q->grids[k] |= (uint8_t)((b[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + 8u + k * 8u + bit] >> 7) << bit);
             }
             if (grids_magic == PROJ_GRIDS_MAGIC_V1) {
-                q->grids[7] = 1u;                  /* previous integration always owned these three lanes */
-                q->grids[8] = NTRK - 1u;
+                q->grids[7] = 1u;                  /* legacy ON state; Grids is now fixed to Track 1 */
+                q->grids[8] = 0u;
                 q->grids_version = 1u;
             } else if (grids_magic == PROJ_GRIDS_MAGIC) {
-                q->grids[8] = NTRK - 1u;           /* the prior eight-value format was fixed to track 4 */
+                q->grids[8] = NTRK - 1u;           /* legacy target ignored; current assignment is fixed to Track 1 */
                 q->grids_version = 2u;
             } else if (q->grids[6] <= 1u && q->grids[7] <= 1u && q->grids[8] < NTRK) {
                 q->grids_version = 3u;
