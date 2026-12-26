@@ -594,6 +594,7 @@ static int rec_tap(void)                                /* 1: the arming changed
 {
     uint8_t bit = (uint8_t)(1u << song.sel);
     uint32_t f;
+    if (track_generator_owned(song.sel)) { ui_message("GENERATOR OWNS TRACK"); return 0; }
     if (chain_busy()) {
         ui_message("STOP TO RECORD");
         return 0;
@@ -635,6 +636,7 @@ static void step_rec_toggle(void)
 {
     uint32_t bit = 1u << song.sel, f;
     track_t *t = TSEL;
+    if (track_generator_owned(song.sel)) { ui_message("GENERATOR OWNS TRACK"); return; }
     if (!roll_on()) { ui_message("OPEN SEQ STEP"); return; }
     if (chain_busy()) { ui_message("STOP SONG FIRST"); return; }
     if (fm1_in.notes || t->nheld) { ui_message("RELEASE KEYS"); return; }
@@ -1021,6 +1023,9 @@ static void edit_param(uint32_t slot, int32_t steps)
             r->repeat = (uint8_t)clamp((int32_t)r->repeat + steps, 1, 16);
         return;
     }
+    if (track_generator_owned(song.sel) && (pg->scope == SC_STEP || pg->graph == GR_STEPS)) {
+        ui_message("GENERATOR OWNS TRACK"); return;
+    }
     if (chain_busy() && (pg->scope == SC_STEP || pg->graph == GR_STEPS ||
         0)) {
         ui_message("STOP TO EDIT"); return;
@@ -1281,6 +1286,7 @@ static void seq_entry(uint32_t pressed)
         uint32_t note, n, i, j;
         if (!((pressed >> k) & 1u))
             continue;
+        if (track_generator_owned(song.sel)) { ui_message("GENERATOR OWNS TRACK"); continue; }
         note = kb_map(t, k);
         if (note == KB_SILENT)
             continue;
