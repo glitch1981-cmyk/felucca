@@ -843,6 +843,44 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
     return 1;
 }
 
+static char proj_name[PROJ_NAME_LEN + 1u]    /* the name of the music as it is now (loaded, saved, the editor's */
+    __attribute__((section(".pool")));       /* runtime restore); "" = none. A save takes it unless one is given */
+
+static uint32_t as_mix(uint32_t h, const void *p, uint32_t n)   /* FNV-1a, continued */
+{
+    const uint8_t *b = p;
+    while (n--) {
+        h ^= *b++;
+        h *= 16777619u;
+    }
+    return h;
+}
+
+/* what an autosave would hold, hashed (no copy, no RAM): project_capture's values */
+static uint32_t autosave_sig(void)
+{
+    uint32_t h = 2166136261u, i, j;
+    for (i = 0; i < NTRK; i++) {
+        const track_t *t = &trk[i];
+        for (j = 0; j < P_COUNT; j++) {
+            int16_t v = motion_base_value(t, j);
+            h = as_mix(h, &v, sizeof v);
+        }
+        h = as_mix(h, &t->eng_req, 1);
+        h = as_mix(h, &t->preset, 1);
+        h = as_mix(h, t->step, sizeof t->step);
+        h = as_mix(h, fm6_patch[i], sizeof fm6_patch[i]);
+    }
+    for (i = 0; i < G_COUNT; i++)
+        if (i != G_SLOT && i != G_NAME && i != G_LOAD && i != G_SAVE)
+            h = as_mix(h, &song.g[i], sizeof song.g[i]);
+    h = as_mix(h, song.mch, sizeof song.mch);           /* (1.5.5: MIDI IN TRACK's channels, the project's) */
+    h = as_mix(h, &motion, sizeof motion);
+    h = as_mix(h, grids_param, sizeof grids_param); /* Grids settings are part of the saved project */
+    h = as_mix(h, &chain_config, sizeof chain_config);
+    return as_mix(h, proj_name, sizeof proj_name);
+}
+
 #ifndef PROJ_HOST
 /* the GM drum part of a project of before 1.0 (proj_drums_to_part): DRUM's first kit, as a preset load sets it
  * (until 1.0.2 the SAMPLE engine's PERC set, retired since) */
@@ -870,8 +908,6 @@ static void proj_legacy_drums(track_t *t)
 
 static project_t proj_scratch               /* decoded main-loop work, never audio ISR */
     __attribute__((section(".pool")));
-static char proj_name[PROJ_NAME_LEN + 1u]    /* the name of the music as it is now (loaded, saved, the editor's */
-    __attribute__((section(".pool")));       /* runtime restore); "" = none. A save takes it unless one is given */
 #define PROJ_NO_SLOT 0xFFu
 static uint8_t proj_cur = PROJ_NO_SLOT;      /* the slot the music was loaded from or last saved to (a rename of it
                                               * renames the music too); PROJ_NO_SLOT none (the editor's restore) */
@@ -1425,41 +1461,6 @@ static struct {
     uint32_t writes;                             /* (written since power-on: the host tests count them) */
     uint8_t wrote, err;                          /* a write since power-on (last is valid); the last one failed */
 } as __attribute__((section(".pool")));
-
-static uint32_t as_mix(uint32_t h, const void *p, uint32_t n)   /* FNV-1a, continued */
-{
-    const uint8_t *b = p;
-    while (n--) {
-        h ^= *b++;
-        h *= 16777619u;
-    }
-    return h;
-}
-
-/* what an autosave would hold, hashed (no copy, no RAM): project_capture's values */
-static uint32_t autosave_sig(void)
-{
-    uint32_t h = 2166136261u, i, j;
-    for (i = 0; i < NTRK; i++) {
-        const track_t *t = &trk[i];
-        for (j = 0; j < P_COUNT; j++) {
-            int16_t v = motion_base_value(t, j);
-            h = as_mix(h, &v, sizeof v);
-        }
-        h = as_mix(h, &t->eng_req, 1);
-        h = as_mix(h, &t->preset, 1);
-        h = as_mix(h, t->step, sizeof t->step);
-        h = as_mix(h, fm6_patch[i], sizeof fm6_patch[i]);
-    }
-    for (i = 0; i < G_COUNT; i++)
-        if (i != G_SLOT && i != G_NAME && i != G_LOAD && i != G_SAVE)
-            h = as_mix(h, &song.g[i], sizeof song.g[i]);
-    h = as_mix(h, song.mch, sizeof song.mch);           /* (1.5.5: MIDI IN TRACK's channels, the project's) */
-    h = as_mix(h, &motion, sizeof motion);
-    h = as_mix(h, grids_param, sizeof grids_param); /* Grids settings are part of the saved project */
-    h = as_mix(h, &chain_config, sizeof chain_config);
-    return as_mix(h, proj_name, sizeof proj_name);
-}
 
 /* 1.8: the music as a stored project holds it, when it last was one (a PROJECT load or save, CLEAR ALL, power-on):
  * PROJECT LOAD asks first when it has changed since (ui_input.c CF_LOAD_PROJ) */
