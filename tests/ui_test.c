@@ -4490,7 +4490,7 @@ static int test_grids_pages(void)
     int bad = 0;
     uint32_t i, p1 = NPAGES, p2 = NPAGES, step = NPAGES, detail = NPAGES, events = NPAGES;
     ui_power_on();
-    grids_param[0] = 128; grids_param[1] = 128; grids_param[2] = 0;
+    grids_param[0] = 128; grids_param[1] = 128; grids_param[2] = 128;
     grids_param[3] = grids_param[4] = grids_param[5] = 128;
     grids_param[6] = 1; grids_param[7] = 0; grids_param[8] = 0;
     grids_params_changed();
@@ -4518,7 +4518,6 @@ static int test_grids_pages(void)
     turn(EN_K1, 1); frame();
     turn(EN_K2, -1); frame();
     turn(EN_K3, -1); frame();
-    fprintf(stderr, "grids UI actual: params=%d,%d,%d,%d,%d,%d,%d settings=%u,%u,%u,%u,%u,%u mode=%u\n", (int)grids_param[0], (int)grids_param[1], (int)grids_param[2], (int)grids_param[3], (int)grids_param[4], (int)grids_param[5], (int)grids_param[6], (unsigned)grids_settings.density[0], (unsigned)grids_settings.density[1], (unsigned)grids_settings.density[2], (unsigned)grids_settings.options.drums.x, (unsigned)grids_settings.options.drums.y, (unsigned)grids_settings.options.drums.randomness, (unsigned)grids_settings.mode);
      bad += check("Grids controls map to BD/SD/HH, X/Y/CHAOS and MODE",
                  grids_param[3] == 129 && grids_settings.density[0] == 129u &&
                  grids_param[4] == 127 && grids_settings.density[1] == 127u &&
