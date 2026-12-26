@@ -91,7 +91,7 @@ static grids_settings_t grids_settings = {
     .mode = GRIDS_MODE_DRUMS
 };
 static grids_state_t grids_state;
-static uint32_t grids_phase_remainder, grids_phase_accum;
+static uint32_t grids_phase_remainder;
 static uint16_t grids_phase_to_next;
 static uint8_t grids_clock_started, grids_initialized;
 
