@@ -984,6 +984,10 @@ static void keyboard_block(void)
                     perf_key_press(k, 1);
                 continue;
             }
+            if (track_generator_owned(kb_trk[k])) {
+                kb_note[k] = KB_SILENT;            /* the generator owns musical events; sound editing remains available */
+                continue;
+            }
             if ((mute >> k) & 1u)                 /* NAME (ui_name.c): every key types, none sounds; SONG: A..D */
                 kb_note[k] = KB_SILENT;
             else if (song.grid == 1u)             /* the DRUM grid: a lane key plays its lane, the rest are the UI's */
