@@ -181,7 +181,7 @@ static const param_desc_t TP[P_COUNT] = {
 };
 
 /* Mutable Instruments Grids controls are project data, not shared P_* track parameters. */
-static const param_desc_t GRIDS_DESC[7] = {
+static const param_desc_t GRIDS_DESC[8] = {
     PD("X", F_INT, 0, 255, 128),
     PD("Y", F_INT, 0, 255, 128),
     PD("CHAOS", F_INT, 0, 255, 0),
@@ -189,6 +189,7 @@ static const param_desc_t GRIDS_DESC[7] = {
     PD("SD", F_INT, 0, 255, 128),
     PD("HH", F_INT, 0, 255, 128),
     PE("MODE", N_GRIDSMODE, 1),
+    PE("GRID", N_ONOFF, 0),
 };
 
 /* the INSERT's A B C as its TYPE means them (TP's ranges and defaults): the drives DRIVE TONE LEVEL, CRUSH BITS RATE
@@ -513,7 +514,7 @@ static const page_t PAGES[] = {
     {"ARP", FAM_ARP, SC_TRACK, GR_ARP, {P_AMODE, P_ARATE, P_AOCT, P_AGATE}},
     {"ARP 2", FAM_ARP, SC_TRACK, GR_NONE, {P_ASWING, P_APROB, P_AHOLD, P_AORDER}},
     {"GRIDS", FAM_ARP, SC_TRACK, GR_GRIDS, {3, 4, 5, 0}},
-    {"GRIDS 2", FAM_ARP, SC_TRACK, GR_GRIDS, {1, 2, 6, 0xFF}},
+    {"GRIDS 2", FAM_ARP, SC_TRACK, GR_GRIDS, {1, 2, 6, 7}},
     {"STEP", FAM_SEQ, SC_STEP, GR_ROLL, {0, 1, 2, 3}},
     {"DETAIL", FAM_SEQ, SC_STEP, GR_ROLL, {0, 1, 2, 3}},   /* 1.5.1 (#199): the cursor step's CHANCE RATCH NUDGE VEL
                                                              * (ui.c detail_on, ui_input.c sd_turn) */
