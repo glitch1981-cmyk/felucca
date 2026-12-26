@@ -123,6 +123,11 @@ static uint16_t grids_pulse_interval(uint32_t step)
     return (uint16_t)(1000 + ((step & 1u) ? -offset : offset));
 }
 
+static uint32_t grids_hit_velocity(uint8_t state, uint32_t part)
+{
+    return grids_state.settings.mode == GRIDS_MODE_DRUMS && (state & (1u << (part + 3u))) ? 127u : 96u;
+}
+
 static void grids_clock_pulse(void)
 {
     uint32_t step = grids_step(&grids_state);
@@ -132,9 +137,7 @@ static void grids_clock_pulse(void)
     if (drum_track(&trk[3]))
         for (i = 0; i < 3u; i++)
             if (state & (1u << i))
-                trk_note_on(&trk[3], DRUM_LANE_NOTE[lane[i]],
-                            grids_state.settings.mode == GRIDS_MODE_DRUMS &&
-                            (state & (1u << (i + 3u))) ? 127u : 96u);
+                trk_note_on(&trk[3], DRUM_LANE_NOTE[lane[i]], grids_hit_velocity(state, i));
     /* Use the step before TickClock advances it: the interval after the
      * third pulse still completes the current step's swung duration. */
     grids_phase_to_next = grids_pulse_interval(step);
