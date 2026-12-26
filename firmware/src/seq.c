@@ -183,6 +183,8 @@ static void grids_clock_pulse(void)
 static void grids_clock_block(uint32_t seq_n, uint32_t external)
 {
     uint32_t phase, quarter;
+    if (!grids_param[7])
+        return;
     grids_ensure_init();
     if (!grids_clock_started) {
         grids_clock_started = 1u;
@@ -1646,7 +1648,12 @@ static void events_block(uint32_t n)
         click_tick(seq_n);
     for (i = 0; i < NPART; i++) {
         uint32_t arp_n = clock_mode ? midi_grid_advance(&midi_arp_grid[i], seq_n, (uint32_t)trk[i].p[P_ARATE]) : n;
-        arp_step(&trk[i], arp_n, clock_mode && song.playing ? arp_n : n);
+        if (track_generator_owned(i)) {
+            if (trk[i].arp_note)
+                arp_off(&trk[i]);
+        } else {
+            arp_step(&trk[i], arp_n, clock_mode && song.playing ? arp_n : n);
+        }
     }
     beat_pos += clock_mode ? midi_grid_advance(&midi_beat_grid, seq_n, 0u) : n; /* ARP LED beat */
     if (beat_pos >= beat_samples()) {
