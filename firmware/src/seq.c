@@ -82,10 +82,10 @@ static int drum_track(const track_t *t) { return ENGINES[eng_idx(t->eng_req)] ==
 
 #define GRIDS_CLOCK_GRID 24000u
 
-/* Mutable Instruments Grids owns Kick, Snare and Closed Hat on track 4 while
- * the transport runs. Its 24-PPQN clock is phase-locked to Felucca's clock
- * grid; each three pulses form one of Grids' 32nd-note steps. */
-int16_t grids_param[7] = {128, 128, 0, 128, 128, 128, 1};
+/* Grids can take over Kick, Snare and Closed Hat on track 4. K4 on GRIDS 2
+ * enables that ownership; OFF leaves all eight DRUM lanes to the STEP sequencer.
+ * Its 24-PPQN clock remains phase-locked to Felucca's transport either way. */
+int16_t grids_param[8] = {128, 128, 0, 128, 128, 128, 1, 0};
 static grids_settings_t grids_settings = {
     .options.drums = {128u, 128u, 0u},
     .density = {128u, 128u, 128u},
@@ -155,7 +155,7 @@ static void grids_clock_pulse(void)
     uint8_t state = grids_tick(&grids_state, 1u);
     static const uint8_t lane[3] = {0u, 1u, 3u};
     uint32_t i;
-    if (drum_track(&trk[3]))
+    if (drum_track(&trk[3]) && grids_param[7])
         for (i = 0; i < 3u; i++)
             if (state & (1u << i))
                 trk_note_on(&trk[3], DRUM_LANE_NOTE[lane[i]], grids_hit_velocity(state, i));
@@ -201,7 +201,7 @@ static void grids_clock_block(uint32_t seq_n, uint32_t external)
 }
 static int grids_track_active(const track_t *t)
 {
-    return song.playing && t == &trk[3] && drum_track(t);
+    return song.playing && t == &trk[3] && drum_track(t) && grids_param[7] != 0;
 }
 static int grids_lane_owned(uint32_t lane)
 {
