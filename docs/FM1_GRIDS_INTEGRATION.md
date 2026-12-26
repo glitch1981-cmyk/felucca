@@ -36,7 +36,7 @@ Original Grids has seven main knobs: X, Y, Randomness, BD density, SD density, H
 - Port the algorithmic core to C for Felucca's single-C-translation-unit build; do not copy the AVR hardware wrapper wholesale.
 - Keep original Grids lookup tables in Flash/const storage.
 - Drive Grids from Felucca's sample-clock/transport and master BPM. Preserve Grids' 24-PPQN clock, three clock pulses per step, eight 32nd-note steps per quarter note, and 32-step pattern semantics.
-- Apply Felucca's native track-4 swing to Grids event timing exactly once. Confirm the mapping from Felucca's step swing to Grids' 8th-note grid in timing tests before treating it as complete.
+- Apply Felucca's native track-4 swing to Grids event timing exactly once. Confirm the mapping from Felucca's step swing to Grids' 32nd-note grid in timing tests before treating it as complete.
 - Trigger the Felucca Kick/Snare/Closed Hat lanes through the existing DRUM Engine note path and translate Grids accents to hit velocity.
 - Filter only the three Grids-owned lanes from the ordinary track-4 step trigger path; do not disable the rest of track 4.
 - Keep project data backward-compatible. Do not add Grids settings to the shared track parameter list without a verified project-format plan; use a dedicated project-state extension if persistence is needed.
@@ -48,7 +48,7 @@ Original Grids has seven main knobs: X, Y, Randomness, BD density, SD density, H
 - `seq_tick()` currently advances each ordinary track pattern. Grids should have its own phase/step state advanced alongside this loop while `song.playing`; it must not be implemented by writing generated hits into the user's stored `step[]` pattern.
 - `seq_step()` in `seq.c` assembles the eight DRUM lane notes from `step_t.hit`. The three Grids-owned lanes must be filtered only for track index 3 when its requested engine is DRUM. The other five lane bits must pass through unchanged, including their normal accents, probability, ratchets, and recording behavior.
 - The existing lane trigger path calls `trk_note_on()` with `DRUM_LANE_NOTE[]`; Grids should use that same path for Kick/Snare/Closed Hat so Felucca's mute, engine, voice, and sound processing remain authoritative.
-- Felucca native swing is `track_swing(track4)` = track `P_SSWING` + global `G_SWING`, clamped to 0..100. `swing_step_len()` applies alternating long/short step lengths. The Grids scheduler must translate this to its 32-step eighth-note timing once, and tests must verify both internal and external clock. Grids' own swing option stays disabled.
+- Felucca native swing is `track_swing(track4)` = track `P_SSWING` + global `G_SWING`, clamped to 0..100. `swing_step_len()` applies alternating long/short step lengths. The Grids scheduler must translate this to its 32-step 32nd-note timing once, and tests must verify both internal and external clock. Grids' own swing option stays disabled.
 - The current ARP family contains ARP and ARP 2 in `params.c`. A Grids page needs a custom graph and custom knob edit path; it must not allocate seven new shared `P_*` parameters.
 - `page_visible()` in `ui.c` can restrict Grids to selected track 4 with DRUM engine, without hiding ARP / ARP 2 elsewhere.
 
