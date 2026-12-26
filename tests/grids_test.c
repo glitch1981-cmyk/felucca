@@ -103,10 +103,33 @@ int main(void)
         bad += check("internal clock crosses the same 1000-unit pulse boundary", grids_state.pulse == 2u);
     }
 
+    bad += check("DRUMS accent bits produce velocity 127", grids_hit_velocity(0x08u, 0u) == 127u);
+    grids_state.settings.mode = GRIDS_MODE_EUCLIDEAN;
+    bad += check("Euclidean reset bits are not treated as accents", grids_hit_velocity(0x08u, 0u) == 96u);
+    grids_state.settings.mode = GRIDS_MODE_DRUMS;
+
     /* Track 4's ordinary pattern keeps its five unowned lanes. Explicit GM
      * notes on the three owned lanes are filtered as well as step.hit bits. */
     song.playing = 1u;
     host_drums(&trk[3]);
+    grids_settings.options.drums.x = 0u;
+    grids_settings.options.drums.y = 0u;
+    grids_settings.options.drums.randomness = 0u;
+    grids_settings.density[0] = grids_settings.density[1] = grids_settings.density[2] = 255u;
+    grids_settings.mode = GRIDS_MODE_DRUMS;
+    grids_clock_reset();
+    grids_clock_block(0u, 1u);
+    {
+        uint32_t i, kick = 0u, snare = 0u, hat = 0u, hat_vel = 0u;
+        for (i = 0; i < NVOICE; i++)
+            if (trk[3].v[i].active) {
+                if (trk[3].v[i].note == 36u) kick++;
+                if (trk[3].v[i].note == 38u) snare++;
+                if (trk[3].v[i].note == 42u) { hat++; hat_vel = trk[3].v[i].vel; }
+            }
+        bad += check("Grids step zero triggers BD and accented HH through the DRUM Engine",
+                     kick == 1u && snare == 0u && hat == 1u && hat_vel == 127u);
+    }
     {
         step_t step;
         uint32_t i, found = 0u;
