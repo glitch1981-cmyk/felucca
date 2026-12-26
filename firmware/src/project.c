@@ -131,6 +131,8 @@ typedef struct {
     uint8_t user[NTRK], utag[NTRK];            /* the User Bank slot + 1 each track's sound came from (0 none) and
                                                 * that sound's tag (PROJ_FM6_OFF) */
     char name[PROJ_NAME_LEN];                  /* the project's name: upper-case ASCII 32..126, 0-padded; "" = none */
+    uint8_t grids[7];                           /* X Y CHAOS BD SD HH MODE; FUNA reserved tail extension */
+    uint8_t grids_version;                      /* 1 when the extension is present in the in-memory project */
     uint32_t sum;
 } project_t;
 /* Historical FUN5/6 types are frozen, independent of today's P_COUNT/step_t. */
@@ -231,6 +233,15 @@ static uint32_t proj_hash(const void *p, uint32_t n)   /* FNV-1a over n bytes */
     return s;
 }
 static uint32_t proj_sum(const project_t *p) { return proj_hash(p, sizeof *p - 4u); }
+#define PROJ_GRIDS_MAGIC 0x31445247u             /* "GRD1", a backward-compatible FUNA reserved-tail extension */
+#define PROJ_GRIDS_BYTES 11u
+#define PROJ_GRIDS_OFF (PROJ_MIDI_OFF - PROJ_GRIDS_BYTES)
+static void proj_grids_defaults(project_t *p)
+{
+    static const uint8_t defaults[7] = {128u, 128u, 0u, 128u, 128u, 128u, 1u};
+    memcpy(p->grids, defaults, sizeof defaults);
+    p->grids_version = 1u;
+}
 #ifdef FELUCCA_UPRESET                          /* (host tests without upreset.c: no User Bank) */
 /* User Bank slot k's sound: a byte of its engine and values (not its name: a rename keeps it) */
 static uint8_t proj_user_tag(uint32_t k)
@@ -529,6 +540,8 @@ static int proj_import(project_t *q, const void *b, int n)
 {
     if (!proj_import_any(q, b, n) || !proj_engines_ok(q))
         return 0;
+    if (q->grids_version != 1u)
+        proj_grids_defaults(q);                    /* projects predating GRD1 get the original defaults */
     proj_fm4(q);
     proj_perc(q);
     return 1;
@@ -675,9 +688,17 @@ static int proj_pack(project_store_t *out, const project_t *q)
             b[pos++] = (uint8_t)(s->probability | (r >> 1) << 7);
         }
     }
-    if (pos + sizeof q->chain + sizeof q->motion > PROJ_MIDI_OFF) return 0;
+    if (pos + sizeof q->chain + sizeof q->motion > PROJ_GRIDS_OFF) return 0;
     memcpy(b + pos, &q->chain, sizeof q->chain); pos += sizeof q->chain;
     memcpy(b + pos, &q->motion, sizeof q->motion);
+    {
+        uint32_t grids_magic = PROJ_GRIDS_MAGIC, k;
+        for (k = 0; k < 7u; k++)
+            if (q->grids[k] > 255u) return 0;
+        if (q->grids[6] > 1u) return 0;
+        memcpy(b + PROJ_GRIDS_OFF, &grids_magic, sizeof grids_magic);
+        memcpy(b + PROJ_GRIDS_OFF + sizeof grids_magic, q->grids, sizeof q->grids);
+    }
     proj_midi_pack(b, q);
     memcpy(b + PROJ_FM6_OFF, q->fm6, sizeof q->fm6);
     for (i = 0; i < 16u * NTRK; i++)                    /* (PROJ_FM6_OFF: the User Bank sounds) */
@@ -780,10 +801,20 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
     else if (!proj_motion_v9(&q->motion, b + pos))
         return 0;
     if (!proj_motion_ids(&q->motion, np) || !chain_valid(&q->chain) || !motion_valid(&q->motion)) return 0;
+    proj_grids_defaults(q);
     if (v10) {
+        uint32_t grids_magic;
         proj_midi_unpack(q, b);                         /* (1.5.5: 0 in every FUN10 before, FUN9..FUN7 have none) */
         for (i = 0; i < 16u * NTRK; i++)                /* (1.8.6: 0 in every FUN10 before; proj_user_of checks) */
             *(i / 8u < NTRK ? &q->user[i / 8u] : &q->utag[i / 8u - NTRK]) |= (uint8_t)((b[PROJ_FM6_OFF + i] >> 7) << (i % 8u));
+        memcpy(&grids_magic, b + PROJ_GRIDS_OFF, sizeof grids_magic);
+        if (grids_magic == PROJ_GRIDS_MAGIC) {
+            memcpy(q->grids, b + PROJ_GRIDS_OFF + sizeof grids_magic, sizeof q->grids);
+            if (q->grids[6] <= 1u)
+                q->grids_version = 1u;
+            else
+                proj_grids_defaults(q);
+        }
     }
     for (t = 0; t < NTRK; t++) {
         if (v7)
