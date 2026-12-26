@@ -315,6 +315,7 @@ static int drum(void)
     kt(EN_K2, 1);
     want = ref[4]; step_set_ratchet(&want, 2);
     ok = same_but1(t, ref, 4, &want);
+    bad += check("  DETAIL: RATCH edits the selected step while Grids is ON", ok);
     memcpy(ref, t->step, sizeof ref);
     key_down(key_at(0, 0)); key_down(key_at(0, 8)); key_down(key_at(0, 9));   /* 1, 9 and an empty 10 held */
     frame();
