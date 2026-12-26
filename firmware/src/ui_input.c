@@ -1106,6 +1106,8 @@ static void edit_param(uint32_t slot, int32_t steps)
         at_turn_on(TSEL);
     *vp = (int16_t)v;
     if (pg->graph == GR_GRIDS) {
+        if (vp == &grids_param[7] && *vp)
+            grids_param[8] = (int16_t)song.sel; /* ON assigns the currently selected track; project loads never do this */
         grids_params_changed();
     } else if (pg->scope != SC_GLOBAL) {
         motion_capture(TSEL, (uint32_t)(vp - TSEL->p), *vp);
