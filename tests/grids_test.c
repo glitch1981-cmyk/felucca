@@ -107,6 +107,10 @@ int main(void)
                      grids_phase_to_next == 1u);
         grids_clock_block(1u, 0u);
         bad += check("internal clock crosses the same 1000-unit pulse boundary", grids_state.pulse == 2u);
+        song.g[G_BPM] = 60;
+        grids_clock_block(0u, 0u);
+        bad += check("internal tempo changes preserve the fractional Grids phase",
+                     grids_phase_quarter == beat_samples() && grids_phase_remainder == 12000u);
     }
 
     bad += check("DRUMS accent bits produce velocity 127", grids_hit_velocity(0x08u, 0u) == 127u);
