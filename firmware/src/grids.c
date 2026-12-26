@@ -2,7 +2,14 @@
 // Original algorithm by Emilie Gillet, Mutable Instruments Grids.
 // Ported to C for Felucca; GPL-3.0-or-later.
 #include "grids.h"
-#include <string.h>
+
+/* The FM-1 pi32v2 toolchain has no C library string.h. Keep this small
+ * state reset self-contained rather than pulling a host-only libc header. */
+static void grids_clear(void *memory, uint16_t size)
+{
+    uint8_t *p = (uint8_t *)memory;
+    while (size--) *p++ = 0u;
+}
 
 const uint8_t *const *grids_get_drum_map_row(uint8_t row);
 const uint32_t *grids_get_euclidean_lut(void);
@@ -82,14 +89,14 @@ static void grids_evaluate(grids_state_t *g) {
     else grids_evaluate_drums(g);
 }
 void grids_init(grids_state_t *g) {
-    memset(g, 0, sizeof(*g));
+    grids_clear(g, (uint16_t)sizeof(*g));
     g->random_state = 0x21u;
     g->settings.mode = GRIDS_MODE_DRUMS;
 }
 void grids_reset(grids_state_t *g) {
     g->step = 0u;
     g->pulse = 0u;
-    memset(g->euclidean_step, 0, sizeof(g->euclidean_step));
+    grids_clear(g->euclidean_step, (uint16_t)sizeof(g->euclidean_step));
 }
 void grids_set_settings(grids_state_t *g, const grids_settings_t *settings) {
     g->settings = *settings;
