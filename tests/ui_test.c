@@ -4491,7 +4491,7 @@ static int test_grids_pages(void)
     uint32_t i, p1 = NPAGES, p2 = NPAGES;
     ui_power_on();
     grids_param[0] = 128; grids_param[1] = 128; grids_param[2] = 0;
-    grids_param[3] = grids_param[4] = grids_param[5] = 128; grids_param[6] = 1;
+    grids_param[3] = grids_param[4] = grids_param[5] = 128; grids_param[6] = 1; grids_param[7] = 0;
     grids_params_changed();
     for (i = 0; i < NPAGES; i++) {
         if (str_eq(PAGES[i].title, "GRIDS")) p1 = i;
@@ -4521,6 +4521,10 @@ static int test_grids_pages(void)
     ok &= grids_param[2] == 127 && grids_settings.options.drums.randomness == 127u;
     turn(EN_K3, 1); frame();
     ok &= grids_param[6] == 0 && grids_settings.mode == GRIDS_MODE_EUCLIDEAN;
+    turn(EN_K4, 1); frame();
+    ok &= grids_param[7] == 1;
+    turn(EN_K4, -1); frame();
+    ok &= grids_param[7] == 0;
     if (!ok)
         printf("  grids UI detail: p1=%u p2=%u families=%u/%u prev=%u/%u visible=%u/%u engine4=%u params=%d,%d,%d,%d,%d,%d,%d mode=%u\n",
                p1, p2, p1 < NPAGES ? PAGES[p1].fam : 255u, p2 < NPAGES ? PAGES[p2].fam : 255u,
@@ -4532,7 +4536,7 @@ static int test_grids_pages(void)
     bad += check("ARP family: first Grids page has BD/SD/HH/X; second has Y/CHAOS/MODE",
                  ok);
     grids_param[0] = 128; grids_param[1] = 128; grids_param[2] = 0;
-    grids_param[3] = grids_param[4] = grids_param[5] = 128; grids_param[6] = 1;
+    grids_param[3] = grids_param[4] = grids_param[5] = 128; grids_param[6] = 1; grids_param[7] = 0;
     grids_params_changed();
     ui_power_on();
     return bad;
