@@ -512,8 +512,8 @@ static const page_t PAGES[] = {
     {"TOOLS", FAM_SAVE, SC_GLOBAL, GR_TOOLS, {G_CLRSEQ, G_INITSND, 0xFF, 0xFF}},
     {"ARP", FAM_ARP, SC_TRACK, GR_ARP, {P_AMODE, P_ARATE, P_AOCT, P_AGATE}},
     {"ARP 2", FAM_ARP, SC_TRACK, GR_NONE, {P_ASWING, P_APROB, P_AHOLD, P_AORDER}},
-    {"GRIDS", FAM_ARP, SC_TRACK, GR_GRIDS, {3, 4, 5, 0}},
-    {"GRIDS 2", FAM_ARP, SC_TRACK, GR_GRIDS, {1, 2, 6, 0xFF}},
+    {"GRIDS", FAM_ARP, SC_TRACK, GR_GRIDS, {0, 1, 2, 6}},
+    {"GRIDS 2", FAM_ARP, SC_TRACK, GR_GRIDS, {3, 4, 5, 0xFF}},
     {"STEP", FAM_SEQ, SC_STEP, GR_ROLL, {0, 1, 2, 3}},
     {"DETAIL", FAM_SEQ, SC_STEP, GR_ROLL, {0, 1, 2, 3}},   /* 1.5.1 (#199): the cursor step's CHANCE RATCH NUDGE VEL
                                                              * (ui.c detail_on, ui_input.c sd_turn) */
