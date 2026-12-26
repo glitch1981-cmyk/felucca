@@ -194,6 +194,9 @@ int main(void)
     memcpy(&buf, &v2, sizeof v2);
     ok = proj_import(&q, &buf, (int)sizeof v2);
     bad += check("FUN2 -> FUN6: converted, valid format 5 slot", ok && proj_ok(&q) && q.magic == PROJ_MAGIC);
+    bad += check("legacy projects receive default Grids settings", q.grids_version == 1u &&
+                 q.grids[0] == 128u && q.grids[1] == 128u && q.grids[2] == 0u &&
+                 q.grids[3] == 128u && q.grids[4] == 128u && q.grids[5] == 128u && q.grids[6] == 1u);
     ok = q.sel == 2;
     for (i = 0; i < G_COUNT; i++)
         ok &= q.g[i] == (i == G_RTYPE ? 0 : (int16_t)(500 + i));
