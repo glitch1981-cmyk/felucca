@@ -53,6 +53,14 @@ Original Grids has seven main knobs: X, Y, Randomness, BD density, SD density, H
 - `page_visible()` in `ui.c` restricts Grids to selected track 4 with the DRUM engine, without hiding ARP / ARP 2 elsewhere.
 
 
+## Build portability and autosave
+
+The Grids core clears its state with a small local byte loop instead of including
+`string.h`: the FM-1 pi32v2 compiler environment does not provide that standard
+library header. The autosave signature includes all seven `grids_param` values,
+and `tests/project_test.c` checks that changing each value changes the signature
+and restoring it restores the original signature.
+
 ## Verification required
 
 1. Host tests against the original Grids algorithm for node interpolation, density thresholds, accents, LFSR sequence/update order, 32-step phase, and Euclidean mode.
