@@ -4488,26 +4488,26 @@ static int test_chord_page(void)
 static int test_grids_pages(void)
 {
     int bad = 0, ok;
-    uint32_t i, p1 = NPAGES, p2 = NPAGES;
+    uint32_t i, p1 = NPAGES, p2 = NPAGES, step = NPAGES, detail = NPAGES, events = NPAGES;
     ui_power_on();
     grids_param[0] = 128; grids_param[1] = 128; grids_param[2] = 0;
-    grids_param[3] = grids_param[4] = grids_param[5] = 128; grids_param[6] = 1; grids_param[7] = 0;
+    grids_param[3] = grids_param[4] = grids_param[5] = 128;
+    grids_param[6] = 1; grids_param[7] = 0; grids_param[8] = NTRK - 1u;
     grids_params_changed();
     for (i = 0; i < NPAGES; i++) {
         if (str_eq(PAGES[i].title, "GRIDS")) p1 = i;
         if (str_eq(PAGES[i].title, "GRIDS 2")) p2 = i;
+        if (str_eq(PAGES[i].title, "STEP")) step = i;
+        if (str_eq(PAGES[i].title, "DETAIL")) detail = i;
+        if (str_eq(PAGES[i].title, "AUTOMATION")) events = i;
     }
     ok = p1 < NPAGES && p2 < NPAGES && PAGES[p1].fam == FAM_ARP && PAGES[p2].fam == FAM_ARP &&
          str_eq(PAGES[p1 - 2u].title, "ARP") && str_eq(PAGES[p1 - 1u].title, "ARP 2");
-    song.sel = 0;
-    set_engine_of(&trk[0], ENGI_DRUM);
-    trk[0].engine = trk[0].eng_req;
-    ok &= page_visible(p1) && page_visible(p2); /* any DRUM track can host the one module */
-    song.sel = 3;
-    set_engine_of(&trk[3], ENGI_DRUM);
-    trk[3].engine = trk[3].eng_req;
+    /* The module is not tied to DRUM: it can be assigned on any of the four tracks. */
+    song.sel = 0; set_engine_of(&trk[0], ENGI_ANALOG); trk[0].engine = trk[0].eng_req;
     ok &= page_visible(p1) && page_visible(p2);
-    song.sel = 0;
+    song.sel = 3; set_engine_of(&trk[3], ENGI_FM6); trk[3].engine = trk[3].eng_req;
+    ok &= page_visible(p1) && page_visible(p2);
     ui.home = 0; ui.page = (uint8_t)p1; page_entered(); frame();
     turn(EN_K1, 1); frame();
     ok &= grids_param[3] == 129 && grids_settings.density[0] == 129u;
@@ -4522,33 +4522,25 @@ static int test_grids_pages(void)
     ok &= grids_param[1] == 129 && grids_settings.options.drums.y == 129u;
     turn(EN_K2, -1); frame();
     ok &= grids_param[2] == 127 && grids_settings.options.drums.randomness == 127u;
-    turn(EN_K3, -1); frame();                 /* MODE defaults to DRUMS (1); left selects EUCL (0) */
+    turn(EN_K3, -1); frame();
     ok &= grids_param[6] == 0 && grids_settings.mode == GRIDS_MODE_EUCLIDEAN;
-    turn(EN_K4, 1); frame();
-    ok &= grids_param[7] == 1 && grids_param[8] == 0; /* OFF -> ON assigns selected Track 1 */
-    song.sel = 3;
-    ok &= !page_visible(p1) && !page_visible(p2); /* one module: controls follow its owner while ON */
-    set_engine_of(&trk[0], 0u); /* ANALOG is engine index 0 */
-    trk[0].engine = trk[0].eng_req;
-    ok &= page_visible(p1) && page_visible(p2); /* engine change must not strand the global ON/OFF control */
-    set_engine_of(&trk[0], ENGI_DRUM);
-    trk[0].engine = trk[0].eng_req;
+    turn(EN_K4, 1); frame(); /* ON assigns the currently selected Track 4 (index 3). */
+    ok &= grids_param[7] == 1 && grids_param[8] == 3;
     song.sel = 0;
+    ok &= !page_visible(p1) && !page_visible(p2);
+    song.sel = 3;
+    ok &= page_visible(p1) && page_visible(p2);
+    ok &= step < NPAGES && detail < NPAGES && events < NPAGES &&
+          !page_visible(step) && !page_visible(detail) && !page_visible(events);
     turn(EN_K4, -1); frame();
     ok &= grids_param[7] == 0;
-    if (!ok)
-        printf("  grids UI detail: p1=%u p2=%u families=%u/%u prev=%u/%u visible=%u/%u engine4=%u params=%d,%d,%d,%d,%d,%d,%d mode=%u\n",
-               p1, p2, p1 < NPAGES ? PAGES[p1].fam : 255u, p2 < NPAGES ? PAGES[p2].fam : 255u,
-               p1 >= 2u ? (uint32_t)str_eq(PAGES[p1 - 2u].title, "ARP") : 0u,
-               p1 >= 1u ? (uint32_t)str_eq(PAGES[p1 - 1u].title, "ARP 2") : 0u,
-               p1 < NPAGES ? (uint32_t)page_visible(p1) : 0u, p2 < NPAGES ? (uint32_t)page_visible(p2) : 0u,
-               trk[0].eng_req, grids_param[0], grids_param[1], grids_param[2], grids_param[3],
-               grids_param[4], grids_param[5], grids_param[6], grids_settings.mode);
-    if (!ok) printf("  grids UI enable=%d mode-param=%d settings-mode=%u\n", grids_param[7], grids_param[6], grids_settings.mode);
-    bad += check("ARP family: GRIDS has BD/SD/HH/X; GRIDS 2 has Y/CHAOS/MODE/GRID ON-OFF",
+    song.sel = 0;
+    ok &= page_visible(p1) && page_visible(p2);
+    bad += check("Grids pages: assignable to any engine/track; ON owns only selected track and hides its STEP editors",
                  ok);
     grids_param[0] = 128; grids_param[1] = 128; grids_param[2] = 0;
-    grids_param[3] = grids_param[4] = grids_param[5] = 128; grids_param[6] = 1; grids_param[7] = 0; grids_param[8] = NTRK - 1u;
+    grids_param[3] = grids_param[4] = grids_param[5] = 128;
+    grids_param[6] = 1; grids_param[7] = 0; grids_param[8] = NTRK - 1u;
     grids_params_changed();
     ui_power_on();
     return bad;
