@@ -254,7 +254,7 @@ int main(void)
         step.vel = 96u;
         seq_step(&trk[0], &step, 0u, div_samples(2u), SEQ_ROLLED);
         for (i = 0; i < trk[0].seq_n; i++)
-            for (uint32_t j = 0; j < 5u; j++)
+            for (uint32_t j = 0; j < 8u; j++)
                 if (trk[0].seq_notes[i] == expected[j]) found |= 1u << j;
         bad += check("unassigned Track 1 retains all eight ordinary DRUM lanes while Grids owns Track 4",
                      trk[0].seq_n == 8u && found == 0xFFu);
