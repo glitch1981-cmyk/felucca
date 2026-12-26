@@ -4481,6 +4481,37 @@ static int test_chord_page(void)
     return bad;
 }
 
+static int test_grids_pages(void)
+{
+    int bad = 0, ok;
+    uint32_t i, p1 = NPAGES, p2 = NPAGES;
+    ui_power_on();
+    grids_param[0] = 128; grids_param[1] = 128; grids_param[2] = 0;
+    grids_param[3] = grids_param[4] = grids_param[5] = 128; grids_param[6] = 1;
+    grids_params_changed();
+    for (i = 0; i < NPAGES; i++) {
+        if (str_eq(PAGES[i].title, "GRIDS")) p1 = i;
+        if (str_eq(PAGES[i].title, "GRIDS 2")) p2 = i;
+    }
+    ok = p1 < NPAGES && p2 < NPAGES && PAGES[p1].fam == FAM_ARP && PAGES[p2].fam == FAM_ARP &&
+         str_eq(PAGES[p1 - 2u].title, "ARP") && str_eq(PAGES[p1 - 1u].title, "ARP 2");
+    song.sel = 0;
+    ok &= !page_visible(p1) && !page_visible(p2);
+    song.sel = 3;
+    set_engine_of(&trk[3], ENGI_DRUM);
+    trk[3].engine = trk[3].eng_req;
+    ok &= page_visible(p1) && page_visible(p2);
+    ui.home = 0; ui.page = (uint8_t)p1; page_entered(); frame();
+    turn(EN_K1, 7); frame();
+    ok &= grids_param[0] == 135 && grids_settings.options.drums.x == 135u;
+    ui.page = (uint8_t)p2; page_entered(); frame();
+    turn(EN_K3, -1); frame();
+    ok &= grids_param[6] == 0 && grids_settings.mode == GRIDS_MODE_EUCLIDEAN;
+    bad += check("ARP family: Grids pages only on track 4 DRUM, six controls and DRUMS/Euclidean mode edit",
+                 ok);
+    return bad;
+}
+
 /* the STEP page's piano roll (ui_graph.c graph_roll), read back from the screen: per column the rows whose centre
  * pixel (the bar's middle, x + 6) is a bar colour, against the notes the step sounds (its own; a TIE: the note
  * before's; a REST: none) */
@@ -10100,6 +10131,7 @@ int main(void)
     bad += test_sample_alert();
     bad += test_quick_layers();
     bad += test_chord_page();
+    bad += test_grids_pages();
     bad += test_bughunt_ui();
     bad += test_bughunt_ui2();
     bad += test_piano_roll();
