@@ -660,6 +660,8 @@ static void proj_midi_unpack(project_t *q, const uint8_t *b)
  * np, format flags, then four byte-param tracks and nine-byte steps; FUN8: the patches at PROJ_FM6_OFF. */
 static int proj_pack(project_store_t *out, const project_t *q)
 {
+    static const uint8_t grids_default[7] = {128u, 128u, 0u, 128u, 128u, 128u, 1u};
+    const uint8_t *grids = q->grids_version == 1u ? q->grids : grids_default;
     uint8_t *b = out->raw; uint32_t pos = 68u, t, i; uint32_t magic = PROJ_MAGIC, size = PROJ_STORE_SIZE, sum;
     for (t = 0; t < NTRK; t++)
         for (i = 0; i < FM6_PACKED; i++)
@@ -698,13 +700,13 @@ static int proj_pack(project_store_t *out, const project_t *q)
     {
         uint32_t k, bit;
         for (k = 0; k < 7u; k++)
-            if (q->grids[k] > 255u) return 0;
-        if (q->grids[6] > 1u) return 0;
+            if (grids[k] > 255u) return 0;
+        if (grids[6] > 1u) return 0;
         for (bit = 0; bit < 8u; bit++)
             b[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + bit] |= (uint8_t)(((PROJ_GRIDS_MAGIC >> bit) & 1u) << 7);
         for (k = 0; k < 7u; k++)
             for (bit = 0; bit < 8u; bit++)
-                b[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + 8u + k * 8u + bit] |= (uint8_t)(((q->grids[k] >> bit) & 1u) << 7);
+                b[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + 8u + k * 8u + bit] |= (uint8_t)(((grids[k] >> bit) & 1u) << 7);
     }
     {   /* the name (0-padded; stops at the first 0) */
         char n[PROJ_NAME_LEN + 1u];
