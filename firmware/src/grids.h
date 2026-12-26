@@ -6,10 +6,14 @@
 #include <stdint.h>
 
 typedef enum { GRIDS_MODE_EUCLIDEAN = 0, GRIDS_MODE_DRUMS = 1 } grids_mode_t;
+typedef struct { uint8_t x, y, randomness; } grids_drums_settings_t;
+typedef union {
+    grids_drums_settings_t drums;
+    uint8_t euclidean_length[3];
+} grids_options_t;
 typedef struct {
-    uint8_t x, y, randomness;
+    grids_options_t options; /* original Grids union: X/Y/Randomness become the three lengths in Euclidean mode */
     uint8_t density[3]; /* BD, SD, HH; 0..255, original Grids polarity */
-    uint8_t euclidean_length[3]; /* used only in Euclidean mode */
     grids_mode_t mode;
 } grids_settings_t;
 typedef struct {
