@@ -146,9 +146,24 @@ int main(void)
         bad += check("Grids ON: BD and HH trigger through the DRUM Engine", grids_track_active(&trk[3]) && kick == 1u && hat == 1u);
     }
 
-    /* Track 4's ordinary pattern keeps its five unowned lanes. Explicit GM
-     * notes on the three owned lanes are filtered as well as step.hit bits. */
+    /* Reset voices so the following checks count only their own trigger path. */
+    host_tracks_init();
+    host_drums(&trk[3]);
     song.playing = 1u;
+    /* OFF: all eight STEP lanes play. ON: only the five non-Grids lanes pass. */
+    {
+        step_t step;
+        memset(&step, 0, sizeof step);
+        step.time = ST_NOTE;
+        step.hit = 0xFFu;
+        step.vel = 96u;
+        grids_param[7] = 0;
+        seq_step(&trk[3], &step, 0u, div_samples(2u), SEQ_ROLLED);
+        bad += check("Grids OFF: STEP sequencer retains all eight drum lanes", trk[3].seq_n == 8u);
+        grids_param[7] = 1;
+        seq_step(&trk[3], &step, 1u, div_samples(2u), SEQ_ROLLED);
+        bad += check("Grids ON: STEP sequencer retains only Clap/Open Hat/Tom/Rim/Bell", trk[3].seq_n == 5u);
+    }
     grids_param[7] = 1;
     host_drums(&trk[3]);
     grids_settings.options.drums.x = 0u;
