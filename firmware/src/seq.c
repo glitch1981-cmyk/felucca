@@ -85,7 +85,7 @@ static int drum_track(const track_t *t) { return ENGINES[eng_idx(t->eng_req)] ==
 /* One Grids module can be assigned to any DRUM track. Turning K4 ON on the selected
  * DRUM track assigns it; OFF returns that track's BD/SD/HH to STEP. Other tracks
  * and the remaining five lanes are never affected. The clock stays transport-locked. */
-int16_t grids_param[9] = {128, 128, 0, 128, 128, 128, 1, 0, NTRK - 1u};
+int16_t grids_param[9] = {128, 128, 0, 128, 128, 128, 1, 0, 0};
 static uint32_t grids_target_index(void)
 {
     /* Fixed project assignment: Grids exclusively owns Felucca Track 1. */
