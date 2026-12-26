@@ -87,9 +87,9 @@ int main(void)
     grids_clock_block(2400u, 1u);
     bad += check("even swung step consumes 3600 phase units", grids_step(&grids_state) == 1u &&
                  grids_state.pulse == 0u && grids_phase_to_next == 1200u);
-    grids_clock_block(2400u, 1u);
+    grids_clock_block(3600u, 1u);
     bad += check("odd swung step shortens to 2400; paired steps retain 6000-unit phase",
-                 grids_step(&grids_state) == 2u && grids_state.pulse == 0u && grids_phase_to_next == 1200u);
+                 grids_step(&grids_state) == 2u && grids_state.pulse == 1u && grids_phase_to_next == 1200u);
 
     song.g[G_SWING] = 0;
     grids_clock_reset();
