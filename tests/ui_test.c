@@ -4509,6 +4509,10 @@ static int test_grids_pages(void)
     ok &= grids_param[6] == 0 && grids_settings.mode == GRIDS_MODE_EUCLIDEAN;
     bad += check("ARP family: Grids pages only on track 4 DRUM, six controls and DRUMS/Euclidean mode edit",
                  ok);
+    grids_param[0] = 128; grids_param[1] = 128; grids_param[2] = 0;
+    grids_param[3] = grids_param[4] = grids_param[5] = 128; grids_param[6] = 1;
+    grids_params_changed();
+    ui_power_on();
     return bad;
 }
 
