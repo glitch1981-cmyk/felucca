@@ -85,11 +85,15 @@ static uint32_t play(track_t *t, uint32_t blocks, uint8_t *vel, uint32_t nvel)
     seq_start();
     for (b = 0; b < blocks; b++) {
         uint32_t v0 = vage;
-        seq_tick(t, CTL);
-        for (; v0 < vage; v0++, n++)
+        events_block(CTL);                         /* include Grids' clock, which is serviced by events_block */
+        for (; v0 < vage; v0++)
             for (i = 0; i < NVOICE; i++)
-                if (t->v[i].age == v0 + 1u && n < nvel)
-                    vel[n] = t->v[i].vel;
+                if (t->v[i].age == v0 + 1u) {
+                    if (n < nvel)
+                        vel[n] = t->v[i].vel;
+                    n++;
+                    break;
+                }
     }
     seq_stop();
     return n;
@@ -296,6 +300,7 @@ static int drum(void)
     for (i = 0; i < 16u; i += 4u)
         grid_hit(t, i, 0, 1);                         /* a kick on 1 5 9 13 */
     grid_hit(t, 6, 3, 1);                             /* a closed hat on 7 */
+    grid_hit(t, 0, DV_CLAP, 1);                       /* Clap remains on the ordinary STEP sequence */
     go_detail();
     ok = grid_on() && detail_on() && song.grid == 1u;
     memcpy(ref, t->step, sizeof ref);
@@ -322,8 +327,15 @@ static int drum(void)
     bad += check("  the key LEDs: the steps holding any hit (the hat on 7 too)", ok);
     t->step[0].probability = 0;                       /* (back to 100 %: the pass below plays every hit) */
     t->step[8].probability = 0;
-    n = play(t, div_samples(2) / CTL * 16u, v, 16);
-    bad += check("  played: the ratcheted kick twice, the others once (4 + 1 + 1 note-ons)", n == 6u);
+    {
+        int16_t density[3] = {grids_param[3], grids_param[4], grids_param[5]};
+        grids_param[3] = grids_param[4] = grids_param[5] = 0; /* silence generated hits to isolate ordinary Clap */
+        grids_params_changed();
+        n = play(t, div_samples(2) / CTL * 16u, v, 16);
+        grids_param[3] = density[0]; grids_param[4] = density[1]; grids_param[5] = density[2];
+        grids_params_changed();
+    }
+    bad += check("  playback: Grids-owned Kick / Hat STEP hits stay suppressed; ordinary Clap plays once", n == 1u && v[0] == 96u);
     return bad;
 }
 
