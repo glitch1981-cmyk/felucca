@@ -366,6 +366,9 @@ typedef struct {
 #define MCH_OFF 17u
 #define MCH_N 18u                    /* channels 1..16, OMNI, OFF */
 
+extern int16_t grids_param[7]; /* Grids UI/project parameters: X Y CHAOS BD SD HH MODE */
+void grids_params_changed(void);
+
 static track_t trk[NTRK];        /* the instrument: four parts */
 static song_t song;
 #define TSEL (&trk[song.sel])    /* the selected track */
