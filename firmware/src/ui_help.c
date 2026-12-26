@@ -102,8 +102,8 @@ static uint32_t help_parse(const char *s, khint_t *kh, char *b, uint32_t bn)
 /* a hint as a row of key hints from x 8 to 232 at y (the footer's rows: 2, 21); 0 = nothing to draw */
 static int help_row(const char *s, int32_t y)
 {
-    khint_t kh[3];
-    char b[48];
+    khint_t kh[4];
+    char b[64];
     uint32_t n = help_parse(s, kh, b, sizeof b);
     if (n)
         cv_key_row(8, 232, y, kh, n, 7u, T_BG);
