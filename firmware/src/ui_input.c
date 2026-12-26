@@ -1099,6 +1099,9 @@ static void edit_param(uint32_t slot, int32_t steps)
         at_turn_on(TSEL);
     *vp = (int16_t)v;
     if (pg->graph == GR_GRIDS) {
+        if (vp == &grids_param[7] && !(*vp == 0) && grids_param[7] && v && grids_param[7] == 1 &&
+            song.sel < NTRK && TSEL->eng_req % NENGINES == ENGI_DRUM)
+            grids_param[8] = (int16_t)song.sel; /* OFF -> ON assigns the one global module to this track */
         grids_params_changed();
     } else if (pg->scope != SC_GLOBAL) {
         motion_capture(TSEL, (uint32_t)(vp - TSEL->p), *vp);
