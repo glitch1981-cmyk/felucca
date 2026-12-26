@@ -2298,6 +2298,10 @@ static void draw_graph(void)
         case GR_INS:
             graph_insert(t, c);
             break;
+        case GR_GRIDS:
+            cv_oy = 0;
+            graph_title();
+            break;
         case GR_MOD:
             cv_oy = 0;
             graph_mod(t, c);
