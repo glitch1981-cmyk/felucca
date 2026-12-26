@@ -4533,6 +4533,7 @@ static int test_grids_pages(void)
                p1 < NPAGES ? (uint32_t)page_visible(p1) : 0u, p2 < NPAGES ? (uint32_t)page_visible(p2) : 0u,
                trk[3].eng_req, grids_param[0], grids_param[1], grids_param[2], grids_param[3],
                grids_param[4], grids_param[5], grids_param[6], grids_settings.mode);
+    if (!ok) printf("  grids UI enable=%d mode-param=%d settings-mode=%u\n", grids_param[7], grids_param[6], grids_settings.mode);
     bad += check("ARP family: GRIDS has BD/SD/HH/X; GRIDS 2 has Y/CHAOS/MODE/GRID ON-OFF",
                  ok);
     grids_param[0] = 128; grids_param[1] = 128; grids_param[2] = 0;
