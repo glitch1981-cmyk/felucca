@@ -57,6 +57,82 @@ int main(void)
     bad += check("maximum Euclidean parameters remain within the 1024-entry LUT",
                  grids_step(&g) == 0u);
 
+
+    /* The Felucca scheduler consumes the same 24-PPQN phase units as MIDI
+     * Clock. Three pulses make one Grids step; native swing is applied once. */
+    host_tracks_init();
+    song.playing = 1u;
+    song.g[G_SWING] = 0;
+    trk[3].p[P_SSWING] = 0;
+    grids_settings.options.drums.x = 0u;
+    grids_settings.options.drums.y = 0u;
+    grids_settings.options.drums.randomness = 0u;
+    grids_settings.density[0] = grids_settings.density[1] = grids_settings.density[2] = 255u;
+    grids_settings.mode = GRIDS_MODE_DRUMS;
+    grids_clock_reset();
+    grids_clock_block(0u, 1u);
+    bad += check("transport start fires Grids step zero immediately", grids_clock_started && grids_state.pulse == 1u &&
+                 grids_step(&grids_state) == 0u && grids_phase_to_next == 1000u);
+    grids_clock_block(1999u, 1u);
+    bad += check("24-PPQN phase: two following pulses advance one Grids step at 3000 units",
+                 grids_state.pulse == 2u && grids_step(&grids_state) == 0u && grids_phase_to_next == 1u);
+    grids_clock_block(1u, 1u);
+    bad += check("third pulse closes the step and advances Grids phase", grids_state.pulse == 0u &&
+                 grids_step(&grids_state) == 1u && grids_phase_to_next == 1000u);
+
+    song.g[G_SWING] = 50;
+    grids_clock_reset();
+    grids_clock_block(0u, 1u);
+    bad += check("50% native swing lengthens the even Grids step by 20%", grids_phase_to_next == 1200u);
+    grids_clock_block(2400u, 1u);
+    bad += check("even swung step consumes 3600 phase units", grids_step(&grids_state) == 1u &&
+                 grids_state.pulse == 0u && grids_phase_to_next == 1200u);
+    grids_clock_block(2400u, 1u);
+    bad += check("odd swung step shortens to 2400; paired steps retain 6000-unit phase",
+                 grids_step(&grids_state) == 2u && grids_state.pulse == 0u && grids_phase_to_next == 1200u);
+
+    song.g[G_SWING] = 0;
+    grids_clock_reset();
+    grids_clock_block(0u, 0u);
+    {
+        uint32_t q = beat_samples();
+        grids_clock_block(q / 24u, 0u);
+        bad += check("internal sample clock retains fractional 24-PPQN phase", grids_state.pulse == 1u &&
+                     grids_phase_to_next == 1u);
+        grids_clock_block(1u, 0u);
+        bad += check("internal clock crosses the same 1000-unit pulse boundary", grids_state.pulse == 2u);
+    }
+
+    /* Track 4's ordinary pattern keeps its five unowned lanes. Explicit GM
+     * notes on the three owned lanes are filtered as well as step.hit bits. */
+    song.playing = 1u;
+    host_drums(&trk[3]);
+    {
+        step_t step;
+        uint32_t i, found = 0u;
+        static const uint8_t expected[5] = {39u, 46u, 45u, 37u, 56u};
+        memset(&step, 0, sizeof step);
+        step.time = ST_NOTE;
+        step.hit = 0xFFu;
+        step.vel = 96u;
+        seq_step(&trk[3], &step, 0u, div_samples(2u), SEQ_ROLLED);
+        for (i = 0; i < trk[3].seq_n; i++)
+            for (uint32_t j = 0; j < 5u; j++)
+                if (trk[3].seq_notes[i] == expected[j]) found |= 1u << j;
+        bad += check("ordinary track-4 pattern still triggers Clap/Open Hat/Tom/Rim/Bell only",
+                     trk[3].seq_n == 5u && found == 0x1Fu);
+        memset(&step, 0, sizeof step);
+        step.time = ST_NOTE;
+        step.n = 3u;
+        step.note[0] = 36u; step.note[1] = 38u; step.note[2] = 42u;
+        step.vel = 96u;
+        seq_step(&trk[3], &step, 1u, div_samples(2u), SEQ_ROLLED);
+        bad += check("explicit GM Kick/Snare/Closed Hat notes cannot bypass Grids ownership",
+                     trk[3].seq_n == 0u);
+    }
+    song.playing = 0u;
+    grids_clock_reset();
+
     printf("grids: %s\n", bad ? "FAILED" : "all ok");
     return bad ? 1 : 0;
 }
