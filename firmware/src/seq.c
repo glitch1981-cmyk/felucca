@@ -82,14 +82,13 @@ static int drum_track(const track_t *t) { return ENGINES[eng_idx(t->eng_req)] ==
 
 #define GRIDS_CLOCK_GRID 24000u
 
-/* One Grids module can be assigned to any DRUM track. Turning K4 ON on the selected
- * DRUM track assigns it; OFF returns that track's BD/SD/HH to STEP. Other tracks
- * and the remaining five lanes are never affected. The clock stays transport-locked. */
+/* One Grids module can be assigned to any of the four tracks. Turning GRID ON
+ * assigns the currently selected track; while ON only that track is owned. The
+ * module has its own clock and never reads or writes STEP patterns. */
 int16_t grids_param[9] = {128, 128, 0, 128, 128, 128, 1, 0, 0};
 static uint32_t grids_target_index(void)
 {
-    /* Fixed project assignment: Grids exclusively owns Felucca Track 1. */
-    return 0u;
+    return (uint32_t)clamp(grids_param[8], 0, NTRK - 1);
 }
 static grids_settings_t grids_settings = {
     .options.drums = {128u, 128u, 0u},
@@ -120,8 +119,10 @@ void grids_params_changed(void)
         grids_set_settings(&grids_state, &grids_settings);
     if ((grids_param[7] != 0) != (grids_enabled_prev != 0)) {
         grids_enabled_prev = grids_param[7] != 0;
-        if (grids_enabled_prev)
+        if (grids_enabled_prev) {
+            grids_param[8] = (int16_t)song.sel; /* assign the selected Felucca track */
             grids_clock_reset();
+        }
     }
     fm1_irq_on();
 }
@@ -168,7 +169,7 @@ static void grids_clock_pulse(void)
     uint32_t i;
     {
         track_t *target = &trk[grids_target_index()];
-        if (drum_track(target) && grids_param[7])
+        if (grids_param[7])
             for (i = 0; i < 3u; i++)
                 if (state & (1u << i))
                     trk_note_on(target, DRUM_LANE_NOTE[lane[i]], grids_hit_velocity(state, i));
@@ -221,7 +222,7 @@ static int grids_track_active(const track_t *t)
 
 int track_generator_owned(uint32_t index)
 {
-    return index == 0u && grids_param[7] != 0;
+    return index == grids_target_index() && grids_param[7] != 0;
 }
 /* the 27 keys from F: black or white, and the key's place among the keys of its colour (white 0..15, black
  * 0..10). The DRUM grid: white keys are steps, black keys 1..8 lanes, 9 ACC, 10 / 11 the page */
