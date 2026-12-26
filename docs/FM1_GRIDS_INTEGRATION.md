@@ -1,6 +1,6 @@
 # FM-1 Grids integration
 
-Status: design locked; implementation not yet started.
+Status: design locked; original Grids algorithm core and deterministic host regression checks added. Sequencer routing, clock/swing integration, UI, and project persistence are still pending.
 
 Base:
 - Felucca 1.8.6, commit `b8e9fde1197b7491d96a0f1cd992a5b0729f3ff4`.
@@ -61,4 +61,15 @@ Original Grids has seven main knobs: X, Y, Randomness, BD density, SD density, H
 4. FM-1 target build, RAM/Flash map, and ISR CPU-budget measurements.
 5. Physical FM-1 test for control mapping, timing, lane routing, and saved project behavior.
 
-No firmware implementation or project-format changes are included in this design checkpoint.
+The first implementation slice now contains the standalone C algorithm core and the original 25-node / Euclidean lookup resources. It is compiled into Felucca's single translation unit. It is not yet called by the sequencer, has no UI controls or project persistence, and has not yet been built or run on an FM-1. The host regression test has been added to `tests/run_tests.sh` but has not yet been executed in this environment.
+
+## First implementation slice
+
+Files added:
+- `firmware/src/grids.h`: C state/settings API.
+- `firmware/src/grids.c`: original Grids pattern-generation logic in C, including exact LFSR polynomial/seed, update order, 5×5 node-map interpolation, density thresholds, accent bits, 32-step / 3-PPQN phase and Euclidean mode.
+- `firmware/src/grids_resources.c`: original 25 × 96-byte node maps and 1024-entry Euclidean lookup table, kept as const data.
+- `tests/grids_test.c`: deterministic checks for the node-map corner, RNG sequence, PPQN step advance, Euclidean LUT and maximum table index.
+- `tests/run_tests.sh`: invokes the new host test.
+
+The AVR hardware wrapper, ADC, EEPROM, timer ISR, shift register and physical I/O are deliberately not ported. Grids' own swing is not included in the C core's event scheduler; Felucca's native swing will be applied once by the Felucca-side scheduler.
