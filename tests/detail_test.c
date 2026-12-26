@@ -290,6 +290,8 @@ static int drum(void)
     uint8_t v[16];
     ui_power_on();
     song.sel = 3;
+    grids_param[7] = 1;                       /* this test asserts Grids owns Kick / Closed Hat while ON */
+    grids_params_changed();
     t = &trk[3];
     track_defaults_steps(t);
     t->p[P_SLEN] = 16;
