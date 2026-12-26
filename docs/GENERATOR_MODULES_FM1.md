@@ -63,9 +63,9 @@ Grids must trigger the Felucca percussion voices through the existing sound/voic
 
 ## Marbles behavior and UI
 
-- Implement one Marbles instance controlling Tracks 2 and 3 as two related melodic voices, not two independent Marbles copies.
-- Preserve original Marbles behavior and control relationships: T trigger generation, X1/X2 random CV outputs and their relationship, Y output/modulation, quantization/scale, bias/spread/amount, rate/clock behavior, and repeat/deja-vu behavior. Verify details against original Mutable Instruments source before implementation; do not invent a generic random sequencer and call it Marbles.
-- Default conceptual routing: X1 plus its trigger stream controls Track 2; X2 plus its trigger stream controls Track 3. Preserve the remaining original trigger/modulation outputs as available module functions where the FM-1 UI/routing can support them; do not create a third melodic voice.
+- Implement one Marbles instance controlling Tracks 2 and 3 as two related melodic voices, not two independent Marbles copies. If Grids is assigned to Track 2 or 3, Marbles cannot be enabled until Grids is turned OFF or reassigned; generator ownership must never overlap.
+- Original-source architecture verified in Mutable Instruments `marbles/settings.h`, `marbles/marbles.cc`, `marbles/random/t_generator.*` and `marbles/random/x_y_generator.*`: T has two trigger outputs; X has three related random CV outputs; Y has one CV output. T offers complementary Bernoulli, clusters, drums, independent Bernoulli, divider, three-state and Markov models. X preserves identical/bump/tilt relationships, spread, bias, steps, quantization/scale, register and Deja-vu behavior; Y retains its own spread/bias/steps/divider/range controls.
+- Default routing: T1 + X1 drives Track 2, T2 + X2 drives Track 3. Keep X3 and Y available as modulation sources for the two tracks, rather than creating a third melodic voice. Preserve the original shared random-sequence/Deja-vu relationships between X channels; do not replace this with two unrelated random generators.
 - Provide dedicated Marbles control pages and independent ON/OFF. Preserve the two track sound editors, presets, effects and mixer controls while Marbles owns the tracks.
 
 ## Persistence
