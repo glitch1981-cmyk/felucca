@@ -81,3 +81,8 @@ Files added:
 - `tests/run_tests.sh`: invokes the new host test.\n- `firmware/src/params.c`, `ui.c`, `ui_input.c`, `ui_graph.c`: the two Grids pages, track/engine visibility, parameter cards, and direct settings edits.\n- `firmware/src/core.h`, `seq.c`: the seven UI/project settings and their runtime application.\n- `firmware/src/project.c`: backward-compatible FUNA metadata in unused FM6 patch high bits.\n- `tests/ui_test.c`, `tests/project_test.c`: UI and project persistence regression checks.
 
 The AVR hardware wrapper, ADC, EEPROM, timer ISR, shift register and physical I/O are deliberately not ported. Grids' own swing is not included in the C core's event scheduler; Felucca's native swing will be applied once by the Felucca-side scheduler.
+
+### Host-test alignment
+
+- The live-recording regression checks the Clap note independently. Kick, Snare and Closed Hat are Grids-owned while track 4 DRUM is playing, so they are not expected to be retriggered by the ordinary step; Clap remains on the ordinary sequence.
+- The autosave signature implementation is shared with the `PROJ_HOST` project-format test build, so the Grids-parameter signature regression exercises the same function used by firmware.
