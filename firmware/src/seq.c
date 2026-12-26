@@ -108,12 +108,11 @@ static void grids_settings_from_params(void)
 }
 void grids_params_changed(void)
 {
+    fm1_irq_off();
     grids_settings_from_params();
-    if (grids_initialized) {
-        fm1_irq_off();
+    if (grids_initialized)
         grids_set_settings(&grids_state, &grids_settings);
-        fm1_irq_on();
-    }
+    fm1_irq_on();
 }
 static void grids_ensure_init(void)
 {
