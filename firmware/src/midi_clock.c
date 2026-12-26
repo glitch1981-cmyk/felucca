@@ -11,6 +11,52 @@ static struct {
     uint8_t mode, have_pulse, tempo_valid, tempo_n;
 } midi_clock;
 
+/* Generator clock is deliberately separate from MIDI transport. MIDI Clock
+ * pulses advance this phase even when the STEP sequencer is stopped. One
+ * incoming 24-PPQN pulse is 1000 Grids phase units. */
+static struct {
+    uint32_t pos, rendered, last_ms, interval_ms;
+    uint8_t have_pulse;
+} generator_clock;
+
+static void generator_clock_reset(void)
+{
+    memset(&generator_clock, 0, sizeof generator_clock);
+}
+
+static void generator_clock_pulse(uint32_t ms)
+{
+    if (generator_clock.have_pulse) {
+        uint32_t interval = ms - generator_clock.last_ms;
+        if (interval >= 8u && interval <= 80u)
+            generator_clock.interval_ms = interval;
+        generator_clock.pos += MIDI_CLOCK_GRID / 24u;
+    } else {
+        generator_clock.have_pulse = 1u;
+        generator_clock.interval_ms = beat_samples() * 1000u / ((uint32_t)FS * 24u);
+    }
+    generator_clock.last_ms = ms;
+}
+
+static uint32_t generator_clock_advance(uint32_t now)
+{
+    uint32_t elapsed, offset, target, n;
+    if (!generator_clock.have_pulse || !generator_clock.interval_ms)
+        return 0u;
+    elapsed = now - generator_clock.last_ms;
+    if (elapsed > generator_clock.interval_ms)
+        elapsed = generator_clock.interval_ms;
+    offset = elapsed * (MIDI_CLOCK_GRID / 24u) / generator_clock.interval_ms;
+    if (offset >= MIDI_CLOCK_GRID / 24u)
+        offset = MIDI_CLOCK_GRID / 24u - 1u;
+    target = generator_clock.pos + offset;
+    n = (int32_t)(target - generator_clock.rendered) > 0 ? target - generator_clock.rendered : 0u;
+    if (n > MIDI_CLOCK_GRID / 2u)
+        n = MIDI_CLOCK_GRID / 2u;
+    generator_clock.rendered += n;
+    return n;
+}
+
 static __attribute__((noinline)) void midi_clock_transport(uint32_t status, uint32_t ms)
 {
     if (status == 0xFAu) {                         /* Start: step zero */
@@ -52,6 +98,7 @@ static uint32_t midi_clock_scale_phase(uint32_t value, uint32_t new_period, uint
 
 static __attribute__((noinline)) void midi_clock_pulse(uint32_t ms)
 {
+    generator_clock_pulse(ms);                    /* runs independently of MIDI Start/Stop */
     if (!midi_clock.tempo_valid) {
         midi_clock.tempo_valid = 1;
         midi_clock.tempo_ms = ms;
