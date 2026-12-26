@@ -947,6 +947,9 @@ static void project_capture(project_t *p)
     }
     p->motion = motion;
     memcpy(p->mch, song.mch, sizeof p->mch);
+    for (i = 0; i < 7u; i++)
+        p->grids[i] = (uint8_t)clamp(grids_param[i], 0, i == 6u ? 1 : 255);
+    p->grids_version = 1u;
     motion_unguard(f);
     memcpy(p->name, proj_name, str_len(proj_name));
     p->sum = proj_sum(p);
@@ -1176,7 +1179,10 @@ static int project_restore_runtime(const project_t *input)
         }
     }
     song.sel = (uint8_t)(p->sel < NTRK ? p->sel : 0u);
+    for (i = 0; i < 7u; i++)
+        grids_param[i] = p->grids[i];
     fm1_irq_on();
+    grids_params_changed();
     proj_name_get(proj_name, (const uint8_t *)p->name);
     proj_cur = PROJ_NO_SLOT;                            /* (project_load: its slot) */
     pat_from_set(0);                                    /* (project_load: its slot; the header's letter) */
@@ -1219,6 +1225,7 @@ static int project_new(void)
     q->magic = PROJ_MAGIC;
     q->size = sizeof *q;
     q->parts = NPART;
+    proj_grids_defaults(q);
     for (i = 0; i < G_COUNT; i++)
         q->g[i] = GP[i].def;
     chain_defaults(&q->chain);
