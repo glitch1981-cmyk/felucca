@@ -993,7 +993,7 @@ static void edit_param(uint32_t slot, int32_t steps)
     int16_t *vp;
     const page_t *pg = cur_page();
     const param_desc_t *d;
-    int32_t v;
+    int32_t v, old;
     if (pg->graph == GR_EVENTS) {                         /* AUTOMATION (ui_events.c) */
         ev_knob(slot, steps);
         return;
@@ -1094,12 +1094,13 @@ static void edit_param(uint32_t slot, int32_t steps)
     d = page_desc(pg, slot, &vp);
     if (!d || !vp || d->max == d->min)
         return;
-    v = param_turn(d, *vp, accel(EN_K1 + slot, steps, d->fmt == F_ENUM ? 0 : d->max - d->min));
+    old = *vp;
+    v = param_turn(d, old, accel(EN_K1 + slot, steps, d->fmt == F_ENUM ? 0 : d->max - d->min));
     if (vp == &TSEL->p[P_ATSNS] && !*vp && v)             /* AFTERTOUCH on (1.8): the engine's routing, if none */
         at_turn_on(TSEL);
     *vp = (int16_t)v;
     if (pg->graph == GR_GRIDS) {
-        if (vp == &grids_param[7] && !(*vp == 0) && grids_param[7] && v && grids_param[7] == 1 &&
+        if (vp == &grids_param[7] && old == 0 && v == 1 &&
             song.sel < NTRK && TSEL->eng_req % NENGINES == ENGI_DRUM)
             grids_param[8] = (int16_t)song.sel; /* OFF -> ON assigns the one global module to this track */
         grids_params_changed();
