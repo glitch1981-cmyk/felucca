@@ -4487,12 +4487,12 @@ static int test_chord_page(void)
 
 static int test_grids_pages(void)
 {
-    int bad = 0, ok;
+    int bad = 0;
     uint32_t i, p1 = NPAGES, p2 = NPAGES, step = NPAGES, detail = NPAGES, events = NPAGES;
     ui_power_on();
     grids_param[0] = 128; grids_param[1] = 128; grids_param[2] = 0;
     grids_param[3] = grids_param[4] = grids_param[5] = 128;
-    grids_param[6] = 1; grids_param[7] = 0; grids_param[8] = NTRK - 1u;
+    grids_param[6] = 1; grids_param[7] = 0; grids_param[8] = 0;
     grids_params_changed();
     for (i = 0; i < NPAGES; i++) {
         if (str_eq(PAGES[i].title, "GRIDS")) p1 = i;
@@ -4501,47 +4501,49 @@ static int test_grids_pages(void)
         if (str_eq(PAGES[i].title, "DETAIL")) detail = i;
         if (str_eq(PAGES[i].title, "AUTOMATION")) events = i;
     }
-    ok = p1 < NPAGES && p2 < NPAGES && PAGES[p1].fam == FAM_ARP && PAGES[p2].fam == FAM_ARP &&
-         str_eq(PAGES[p1 - 2u].title, "ARP") && str_eq(PAGES[p1 - 1u].title, "ARP 2");
-    /* The module is not tied to DRUM: it can be assigned on any of the four tracks. */
-    song.sel = 0; set_engine_of(&trk[0], 0u); trk[0].engine = trk[0].eng_req; /* ANALOG is engine index 0. */
-    ok &= page_visible(p1) && page_visible(p2);
+    bad += check("Grids page descriptors: two ARP-family pages in the expected order",
+                 p1 >= 2u && p2 == p1 + 1u && PAGES[p1].fam == FAM_ARP &&
+                 PAGES[p2].fam == FAM_ARP && str_eq(PAGES[p1 - 2u].title, "ARP") &&
+                 str_eq(PAGES[p1 - 1u].title, "ARP 2"));
+    song.sel = 0; set_engine_of(&trk[0], 0u); trk[0].engine = trk[0].eng_req;
+    bad += check("Grids pages visible while OFF on ANALOG Track 1", page_visible(p1) && page_visible(p2));
     song.sel = 3; set_engine_of(&trk[3], ENGI_FM6); trk[3].engine = trk[3].eng_req;
-    ok &= page_visible(p1) && page_visible(p2);
+    bad += check("Grids pages visible while OFF on FM6 Track 4", page_visible(p1) && page_visible(p2));
     ui.home = 0; ui.page = (uint8_t)p1; page_entered(); frame();
     turn(EN_K1, 1); frame();
-    ok &= grids_param[3] == 129 && grids_settings.density[0] == 129u;
     turn(EN_K2, -1); frame();
-    ok &= grids_param[4] == 127 && grids_settings.density[1] == 127u;
     turn(EN_K3, 1); frame();
-    ok &= grids_param[5] == 129 && grids_settings.density[2] == 129u;
     turn(EN_K4, -1); frame();
-    ok &= grids_param[0] == 127 && grids_settings.options.drums.x == 127u;
     ui.page = (uint8_t)p2; page_entered(); frame();
     turn(EN_K1, 1); frame();
-    ok &= grids_param[1] == 129 && grids_settings.options.drums.y == 129u;
     turn(EN_K2, -1); frame();
-    ok &= grids_param[2] == 127 && grids_settings.options.drums.randomness == 127u;
     turn(EN_K3, -1); frame();
-    ok &= grids_param[6] == 0 && grids_settings.mode == GRIDS_MODE_EUCLIDEAN;
-    grids_param[8] = 0; /* prove ON moves the assignment from the default Track 1 */
-    turn(EN_K4, 1); frame(); /* ON assigns the currently selected Track 4 (index 3). */
-    ok &= grids_param[7] == 1 && grids_param[8] == 3;
+    bad += check("Grids controls map to BD/SD/HH, X/Y/CHAOS and MODE",
+                 grids_param[3] == 129 && grids_settings.density[0] == 129u &&
+                 grids_param[4] == 127 && grids_settings.density[1] == 127u &&
+                 grids_param[5] == 129 && grids_settings.density[2] == 129u &&
+                 grids_param[0] == 127 && grids_settings.options.drums.x == 127u &&
+                 grids_param[1] == 129 && grids_settings.options.drums.y == 129u &&
+                 grids_param[2] == 127 && grids_settings.options.drums.randomness == 127u &&
+                 grids_param[6] == 0 && grids_settings.mode == GRIDS_MODE_EUCLIDEAN);
+    grids_param[8] = 0; /* prove ON moves the assignment from Track 1 to selected Track 4 */
+    turn(EN_K4, 1); frame();
+    bad += check("Grids ON assigns the currently selected Track 4",
+                 grids_param[7] == 1 && grids_param[8] == 3 && track_generator_owned(3u) &&
+                 !track_generator_owned(0u));
     song.sel = 0;
-    ok &= !page_visible(p1) && !page_visible(p2);
+    bad += check("Grids pages hidden on non-owner while ON", !page_visible(p1) && !page_visible(p2));
     song.sel = 3;
-    ok &= page_visible(p1) && page_visible(p2);
-    ok &= step < NPAGES && detail < NPAGES && events < NPAGES &&
-          !page_visible(step) && !page_visible(detail) && !page_visible(events);
+    bad += check("Grids pages remain visible on owner while STEP/DETAIL/AUTOMATION are hidden",
+                 page_visible(p1) && page_visible(p2) && step < NPAGES && detail < NPAGES &&
+                 events < NPAGES && !page_visible(step) && !page_visible(detail) && !page_visible(events));
     turn(EN_K4, -1); frame();
-    ok &= grids_param[7] == 0;
     song.sel = 0;
-    ok &= page_visible(p1) && page_visible(p2);
-    bad += check("Grids pages: assignable to any engine/track; ON owns only selected track and hides its STEP editors",
-                 ok);
+    bad += check("Grids OFF releases ownership and restores module pages on other tracks",
+                 grids_param[7] == 0 && !track_generator_owned(3u) && page_visible(p1) && page_visible(p2));
     grids_param[0] = 128; grids_param[1] = 128; grids_param[2] = 0;
     grids_param[3] = grids_param[4] = grids_param[5] = 128;
-    grids_param[6] = 1; grids_param[7] = 0; grids_param[8] = NTRK - 1u;
+    grids_param[6] = 1; grids_param[7] = 0; grids_param[8] = 0;
     grids_params_changed();
     ui_power_on();
     return bad;
