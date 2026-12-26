@@ -108,7 +108,7 @@ static void grids_clock_reset(void)
 {
     grids_ensure_init();
     grids_reset(&grids_state);
-    grids_phase_remainder = grids_phase_accum = 0u;
+    grids_phase_remainder = 0u;
     grids_phase_to_next = 0u;
     grids_clock_started = 0u;
 }
