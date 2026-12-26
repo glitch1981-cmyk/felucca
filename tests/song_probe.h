@@ -36,6 +36,9 @@ static uint32_t song_probe(uint32_t *blocks)
             motion_set_enabled(t, 1);
             motion_set_event(t, (uint32_t)(2u + s), P_REV, (int16_t)(20 + 30 * (int16_t)s + (int16_t)k));
         }
+        /* Keep this legacy SONG golden focused on lane/clock behavior: Grids has its own
+         * integration tests and intentionally owns track 4 when that track is DRUM. */
+        set_engine_of(&trk[NTRK - 1u], ENGI_ANALOG);
         project_save(s);
     }
     chain_config.count = 3;
