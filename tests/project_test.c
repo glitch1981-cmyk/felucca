@@ -512,6 +512,16 @@ int main(void)
             ok = proj_import(&c, &st, sizeof st) && c.grids_version == 1u && c.grids[7] == 1u &&
                  c.grids[8] == NTRK - 1u && !memcmp(c.grids, a.grids, 7u);
             bad += check("FUN10 legacy A7 payload: Grids remains ON after upgrade", ok);
+            /* The eight-value A8 format also belonged to track 4; migrate it to the explicit target field. */
+            for (bit = 0; bit < 8u; bit++)
+                st.raw[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + bit] = (uint8_t)((st.raw[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + bit] & 0x7Fu) | (((PROJ_GRIDS_MAGIC >> bit) & 1u) << 7));
+            for (bit = 0; bit < 8u; bit++)
+                st.raw[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + 72u + bit] &= 0x7Fu;
+            sum = proj_hash(st.raw, PROJ_STORE_SIZE - 4u);
+            memcpy(st.raw + PROJ_STORE_SIZE - 4u, &sum, 4u);
+            ok = proj_import(&c, &st, sizeof st) && c.grids_version == 2u && c.grids[7] == a.grids[7] &&
+                 c.grids[8] == NTRK - 1u && !memcmp(c.grids, a.grids, 7u);
+            bad += check("FUN10 legacy A8 payload: assigned track defaults to former track 4", ok);
         }
         st.raw[PROJ_FM6_OFF + 5] ^= 1u;
         bad += check("FUN10: a patch byte changed: the hash refuses it", !proj_import(&c, &st, sizeof st));
