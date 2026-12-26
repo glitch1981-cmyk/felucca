@@ -213,6 +213,41 @@ int main(void)
         bad += check("stopped STEP preview still exposes all eight ordinary drum lanes",
                      trk[3].seq_n == 8u);
     }
+    /* Reassign the single module to Track 1: no Grids event or STEP filtering may leak to Track 4. */
+    host_tracks_init();
+    host_drums(&trk[0]);
+    host_drums(&trk[3]);
+    song.playing = 1u;
+    grids_param[7] = 1;
+    grids_param[8] = 0;
+    grids_settings.options.drums.x = 0u;
+    grids_settings.options.drums.y = 0u;
+    grids_settings.options.drums.randomness = 0u;
+    grids_settings.density[0] = grids_settings.density[1] = grids_settings.density[2] = 255u;
+    grids_settings.mode = GRIDS_MODE_DRUMS;
+    grids_clock_reset();
+    grids_clock_block(0u, 1u);
+    {
+        uint32_t i, t1 = 0u, t4 = 0u;
+        for (i = 0; i < NVOICE; i++) {
+            t1 += trk[0].v[i].active && trk[0].v[i].note == 36u;
+            t4 += trk[3].v[i].active && trk[3].v[i].note == 36u;
+        }
+        bad += check("Grids assignment: Track 1 receives BD, Track 4 receives no Grids BD",
+                     grids_track_active(&trk[0]) && !grids_track_active(&trk[3]) && t1 == 1u && t4 == 0u);
+    }
+    {
+        step_t step;
+        memset(&step, 0, sizeof step);
+        step.time = ST_NOTE;
+        step.hit = 0xFFu;
+        step.vel = 96u;
+        seq_step(&trk[0], &step, 0u, div_samples(2u), SEQ_ROLLED);
+        seq_step(&trk[3], &step, 0u, div_samples(2u), SEQ_ROLLED);
+        bad += check("Grids assignment filters only its target track's BD/SD/HH STEP lanes",
+                     trk[0].seq_n == 5u && trk[3].seq_n == 8u);
+    }
+    grids_param[8] = NTRK - 1u;
     song.playing = 0u;
     grids_clock_reset();
 
