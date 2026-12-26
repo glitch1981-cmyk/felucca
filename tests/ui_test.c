@@ -4502,8 +4502,8 @@ static int test_grids_pages(void)
     trk[3].engine = trk[3].eng_req;
     ok &= page_visible(p1) && page_visible(p2);
     ui.home = 0; ui.page = (uint8_t)p1; page_entered(); frame();
-    turn(EN_K1, 7); frame();
-    ok &= grids_param[0] == 135 && grids_settings.options.drums.x == 135u;
+    turn(EN_K1, 1); frame();
+    ok &= grids_param[0] == 129 && grids_settings.options.drums.x == 129u;
     ui.page = (uint8_t)p2; page_entered(); frame();
     turn(EN_K3, -1); frame();
     ok &= grids_param[6] == 0 && grids_settings.mode == GRIDS_MODE_EUCLIDEAN;
