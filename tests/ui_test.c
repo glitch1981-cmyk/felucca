@@ -4504,7 +4504,7 @@ static int test_grids_pages(void)
     ok = p1 < NPAGES && p2 < NPAGES && PAGES[p1].fam == FAM_ARP && PAGES[p2].fam == FAM_ARP &&
          str_eq(PAGES[p1 - 2u].title, "ARP") && str_eq(PAGES[p1 - 1u].title, "ARP 2");
     /* The module is not tied to DRUM: it can be assigned on any of the four tracks. */
-    song.sel = 0; set_engine_of(&trk[0], ENGI_ANALOG); trk[0].engine = trk[0].eng_req;
+    song.sel = 0; set_engine_of(&trk[0], 0u); trk[0].engine = trk[0].eng_req; /* ANALOG is engine index 0. */
     ok &= page_visible(p1) && page_visible(p2);
     song.sel = 3; set_engine_of(&trk[3], ENGI_FM6); trk[3].engine = trk[3].eng_req;
     ok &= page_visible(p1) && page_visible(p2);
