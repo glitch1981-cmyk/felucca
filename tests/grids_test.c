@@ -119,6 +119,20 @@ int main(void)
     bad += check("Euclidean reset bits are not treated as accents", grids_hit_velocity(0x08u, 0u) == 96u);
     grids_state.settings.mode = GRIDS_MODE_DRUMS;
 
+    /* External MIDI Clock has a generator-only phase that advances without
+     * MIDI Start/Continue and is not reset by MIDI Stop. */
+    song.playing = 0u;
+    generator_clock_reset();
+    generator_clock_pulse(1000u);
+    bad += check("external generator clock arms without sequencer transport",
+                 generator_clock.have_pulse && generator_clock_advance(1000u) == 0u);
+    generator_clock_pulse(1020u);
+    bad += check("external MIDI Clock advances generator phase while sequencer is stopped",
+                 generator_clock_advance(1020u) == 1000u && !song.playing);
+    generator_clock_pulse(1040u);
+    bad += check("subsequent external clock pulses continue generator phase independently",
+                 generator_clock_advance(1040u) == 1000u && !song.playing);
+
     /* Grids is fixed to Track 1; Track 4 remains a normal Felucca track. */
     host_tracks_init();
     host_drums(&trk[0]);
