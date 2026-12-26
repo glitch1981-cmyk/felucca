@@ -67,7 +67,7 @@ The first implementation slice now contains the standalone C algorithm core and 
 
 Files added:
 - `firmware/src/grids.h`: C state/settings API.
-- `firmware/src/grids.c`: original Grids pattern-generation logic in C, including exact LFSR polynomial/seed, update order, 5×5 node-map interpolation, density thresholds, accent bits, 32-step / 3-PPQN phase and Euclidean mode.
+- `firmware/src/grids.c`: original Grids pattern-generation logic in C, including exact LFSR polynomial/seed, update order, 5×5 node-map interpolation, density thresholds, accent bits, 32-step / 3-PPQN phase, Euclidean mode, and the original mode-dependent settings union (X/Y/Randomness become the three Euclidean lengths).
 - `firmware/src/grids_resources.c`: original 25 × 96-byte node maps and 1024-entry Euclidean lookup table, kept as const data.
 - `tests/grids_test.c`: deterministic checks for the node-map corner, RNG sequence, PPQN step advance, Euclidean LUT and maximum table index.
 - `tests/run_tests.sh`: invokes the new host test.
