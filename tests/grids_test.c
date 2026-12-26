@@ -118,9 +118,38 @@ int main(void)
     bad += check("Euclidean reset bits are not treated as accents", grids_hit_velocity(0x08u, 0u) == 96u);
     grids_state.settings.mode = GRIDS_MODE_DRUMS;
 
+    /* Explicit OFF restores the complete STEP path; ON owns only Kick/Snare/Closed Hat. */
+    host_tracks_init();
+    host_drums(&trk[3]);
+    song.playing = 1u;
+    grids_param[0] = 0; grids_param[1] = 0; grids_param[2] = 0;
+    grids_param[3] = grids_param[4] = grids_param[5] = 255; grids_param[6] = 1;
+    grids_param[7] = 0;
+    grids_params_changed();
+    grids_clock_reset();
+    grids_clock_block(0u, 1u);
+    {
+        uint32_t i, active = 0u;
+        for (i = 0; i < NVOICE; i++) active += trk[3].v[i].active != 0u;
+        bad += check("Grids OFF: no generated percussion trigger at transport start", !grids_track_active(&trk[3]) && !active);
+    }
+    grids_param[7] = 1;
+    grids_params_changed();
+    grids_clock_reset();
+    grids_clock_block(0u, 1u);
+    {
+        uint32_t i, kick = 0u, hat = 0u;
+        for (i = 0; i < NVOICE; i++) if (trk[3].v[i].active) {
+            kick += trk[3].v[i].note == 36u;
+            hat += trk[3].v[i].note == 42u;
+        }
+        bad += check("Grids ON: BD and HH trigger through the DRUM Engine", grids_track_active(&trk[3]) && kick == 1u && hat == 1u);
+    }
+
     /* Track 4's ordinary pattern keeps its five unowned lanes. Explicit GM
      * notes on the three owned lanes are filtered as well as step.hit bits. */
     song.playing = 1u;
+    grids_param[7] = 1;
     host_drums(&trk[3]);
     grids_settings.options.drums.x = 0u;
     grids_settings.options.drums.y = 0u;
