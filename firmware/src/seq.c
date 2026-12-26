@@ -85,6 +85,7 @@ static int drum_track(const track_t *t) { return ENGINES[eng_idx(t->eng_req)] ==
 /* Mutable Instruments Grids owns Kick, Snare and Closed Hat on track 4 while
  * the transport runs. Its 24-PPQN clock is phase-locked to Felucca's clock
  * grid; each three pulses form one of Grids' 32nd-note steps. */
+int16_t grids_param[7] = {128, 128, 0, 128, 128, 128, 1};
 static grids_settings_t grids_settings = {
     .options.drums = {128u, 128u, 0u},
     .density = {128u, 128u, 128u},
@@ -95,10 +96,30 @@ static uint32_t grids_phase_remainder, grids_phase_quarter;
 static uint16_t grids_phase_to_next;
 static uint8_t grids_clock_started, grids_initialized;
 
+static void grids_settings_from_params(void)
+{
+    grids_settings.options.drums.x = (uint8_t)clamp(grids_param[0], 0, 255);
+    grids_settings.options.drums.y = (uint8_t)clamp(grids_param[1], 0, 255);
+    grids_settings.options.drums.randomness = (uint8_t)clamp(grids_param[2], 0, 255);
+    grids_settings.density[0] = (uint8_t)clamp(grids_param[3], 0, 255);
+    grids_settings.density[1] = (uint8_t)clamp(grids_param[4], 0, 255);
+    grids_settings.density[2] = (uint8_t)clamp(grids_param[5], 0, 255);
+    grids_settings.mode = grids_param[6] ? GRIDS_MODE_DRUMS : GRIDS_MODE_EUCLIDEAN;
+}
+void grids_params_changed(void)
+{
+    grids_settings_from_params();
+    if (grids_initialized) {
+        fm1_irq_off();
+        grids_set_settings(&grids_state, &grids_settings);
+        fm1_irq_on();
+    }
+}
 static void grids_ensure_init(void)
 {
     if (grids_initialized)
         return;
+    grids_settings_from_params();
     grids_init(&grids_state);
     grids_set_settings(&grids_state, &grids_settings);
     grids_initialized = 1u;
