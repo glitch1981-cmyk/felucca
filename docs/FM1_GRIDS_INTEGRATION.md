@@ -19,7 +19,7 @@ Grids is an independent rhythm generator with explicit ON/OFF control. It uses F
 
 - There is one global Grids module, assigned to exactly one DRUM track at a time. Turning K4 ON while a DRUM track is selected assigns the module to that track; turning it OFF returns that track's three Gridded lanes to STEP.
 - While ON, Grids owns only Kick, Snare and Closed Hat on its assigned track. STEP cannot double-trigger those lanes there; Clap, Open Hat, Tom, Rim and Bell remain on STEP.
-- Every other track is unaffected and continues its own normal engine and STEP behavior. Selecting another DRUM track does not silently move the assignment; turn Grids OFF, select the new track, then turn it ON.
+- Every other track is unaffected and continues its own normal engine and STEP behavior. While ON, the Grids pages follow the assigned track. To move the module, select its current track and turn it OFF, select the new DRUM track, then turn it ON.
 - Grids uses Felucca's existing DRUM Engine sounds, voice routing, mixer, effects, lane levels, and master output. Grids does not generate audio.
 - Grids follows Felucca's global tempo / transport. No separate Grids tempo parameter or Tempo knob.
 - Use Felucca's native swing for the currently assigned track (track swing plus global swing). Do not apply Grids' own swing as well; avoid double swing.
