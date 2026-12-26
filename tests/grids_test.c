@@ -92,6 +92,12 @@ int main(void)
                  grids_step(&grids_state) == 2u && grids_state.pulse == 1u && grids_phase_to_next == 1200u);
 
     song.g[G_SWING] = 0;
+    song.g[G_BPM] = 120;
+    grids_clock_reset();
+    grids_clock_block(32u, 0u);
+    bad += check("internal PLAY starts Grids at phase zero, ignoring pre-start block samples",
+                 grids_state.pulse == 1u && grids_step(&grids_state) == 0u &&
+                 grids_phase_to_next == 1000u && grids_phase_remainder == 0u);
     grids_clock_reset();
     grids_clock_block(0u, 0u);
     {
@@ -152,6 +158,12 @@ int main(void)
         seq_step(&trk[3], &step, 1u, div_samples(2u), SEQ_ROLLED);
         bad += check("explicit GM Kick/Snare/Closed Hat notes cannot bypass Grids ownership",
                      trk[3].seq_n == 0u);
+        song.playing = 0u;
+        step.hit = 0xFFu;
+        step.n = 0u;
+        seq_step(&trk[3], &step, 2u, div_samples(2u), SEQ_ROLLED);
+        bad += check("stopped STEP preview still exposes all eight ordinary drum lanes",
+                     trk[3].seq_n == 8u);
     }
     song.playing = 0u;
     grids_clock_reset();
