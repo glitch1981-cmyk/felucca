@@ -49,7 +49,7 @@ Original Grids has seven main knobs: X, Y, Randomness, BD density, SD density, H
 - `seq_tick()` currently advances each ordinary track pattern. Grids should have its own phase/step state advanced alongside this loop while `song.playing`; it must not be implemented by writing generated hits into the user's stored `step[]` pattern.
 - `seq_step()` in `seq.c` assembles the eight DRUM lane notes from `step_t.hit`. The three Grids-owned lanes must be filtered only for track index 3 when its requested engine is DRUM. The other five lane bits must pass through unchanged, including their normal accents, probability, ratchets, and recording behavior.
 - The existing lane trigger path calls `trk_note_on()` with `DRUM_LANE_NOTE[]`; Grids should use that same path for Kick/Snare/Closed Hat so Felucca's mute, engine, voice, and sound processing remain authoritative.
-- Felucca native swing is `track_swing(track4)` = track `P_SSWING` + global `G_SWING`, clamped to 0..100. `swing_step_len()` applies alternating long/short step lengths. The Grids scheduler must translate this to its 32-step 32nd-note timing once, and tests must verify both internal and external clock. Grids' own swing option stays disabled.
+- Felucca native swing is `track_swing(assigned_track)` = that track's `P_SSWING` + global `G_SWING`, clamped to 0..100. `swing_step_len()` applies alternating long/short step lengths. The Grids scheduler must translate this to its 32-step 32nd-note timing once, and tests must verify both internal and external clock. Grids' own swing option stays disabled.
 - The ARP family contains ARP, ARP 2, GRIDS, and GRIDS 2. GRIDS exposes BD, SD, HH, and X; GRIDS 2 exposes Y, CHAOS, MODE, and K4 ON/OFF. Grids uses dedicated parameter descriptors and a direct knob-edit path backed by `grids_param[]`; it does not allocate shared `P_*` parameters. `page_visible()` exposes both Grids pages on any selected track using the DRUM engine.
 - `page_visible()` in `ui.c` exposes Grids on any selected track with the DRUM engine, without hiding ARP / ARP 2 elsewhere.
 
@@ -84,5 +84,5 @@ The AVR hardware wrapper, ADC, EEPROM, timer ISR, shift register and physical I/
 
 ### Host-test alignment
 
-- The live-recording regression checks the Clap note independently. Kick, Snare and Closed Hat are Grids-owned while track 4 DRUM is playing, so they are not expected to be retriggered by the ordinary step; Clap remains on the ordinary sequence.
+- The live-recording regression checks the Clap note independently. Kick, Snare and Closed Hat are Grids-owned only on the assigned DRUM track while the transport plays, so they are not expected to be retriggered by that track's ordinary STEP; Clap remains on the ordinary sequence.
 - The autosave signature implementation is shared with the `PROJ_HOST` project-format test build, so the Grids-parameter signature regression exercises the same function used by firmware.
