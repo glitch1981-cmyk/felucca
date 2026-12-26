@@ -131,8 +131,8 @@ typedef struct {
     uint8_t user[NTRK], utag[NTRK];            /* the User Bank slot + 1 each track's sound came from (0 none) and
                                                 * that sound's tag (PROJ_FM6_OFF) */
     char name[PROJ_NAME_LEN];                  /* the project's name: upper-case ASCII 32..126, 0-padded; "" = none */
-    uint8_t grids[7];                           /* X Y CHAOS BD SD HH MODE; FUNA reserved tail extension */
-    uint8_t grids_version;                      /* 1 when the extension is present in the in-memory project */
+    uint8_t grids[8];                           /* X Y CHAOS BD SD HH MODE ON/OFF; FUNA reserved tail extension */
+    uint8_t grids_version;                      /* 1 = legacy seven-value payload; 2 = ON/OFF included */
     uint32_t sum;
 } project_t;
 /* Historical FUN5/6 types are frozen, independent of today's P_COUNT/step_t. */
@@ -233,14 +233,15 @@ static uint32_t proj_hash(const void *p, uint32_t n)   /* FNV-1a over n bytes */
     return s;
 }
 static uint32_t proj_sum(const project_t *p) { return proj_hash(p, sizeof *p - 4u); }
-#define PROJ_GRIDS_MAGIC 0xA7u                   /* marker in FM6 patch-byte high bits; older firmware masks these off */
-#define PROJ_GRIDS_META_OFF (16u * NTRK)          /* first 64 patch high bits already carry the User Bank metadata */
-_Static_assert(PROJ_GRIDS_META_OFF + 64u <= NTRK * FM6_PACKED, "FUN10 has room for Grids metadata in patch high bits");
+#define PROJ_GRIDS_MAGIC_V1 0xA7u                /* original seven-value Grids payload */
+#define PROJ_GRIDS_MAGIC 0xA8u                   /* eight values, including explicit ON/OFF */
+#define PROJ_GRIDS_META_OFF (16u * NTRK)          /* first 64 patch high bits already carry User Bank metadata */
+_Static_assert(PROJ_GRIDS_META_OFF + 72u <= NTRK * FM6_PACKED, "FUN10 has room for Grids metadata in patch high bits");
 static void proj_grids_defaults(project_t *p)
 {
-    static const uint8_t defaults[7] = {128u, 128u, 0u, 128u, 128u, 128u, 1u};
+    static const uint8_t defaults[8] = {128u, 128u, 0u, 128u, 128u, 128u, 1u, 0u};
     memcpy(p->grids, defaults, sizeof defaults);
-    p->grids_version = 1u;
+    p->grids_version = 2u;
 }
 #ifdef FELUCCA_UPRESET                          /* (host tests without upreset.c: no User Bank) */
 /* User Bank slot k's sound: a byte of its engine and values (not its name: a rename keeps it) */
@@ -540,7 +541,7 @@ static int proj_import(project_t *q, const void *b, int n)
 {
     if (!proj_import_any(q, b, n) || !proj_engines_ok(q))
         return 0;
-    if (q->grids_version != 1u) {
+    if (q->grids_version < 1u || q->grids_version > 2u) {
         proj_grids_defaults(q);                    /* projects predating Grids get the original defaults */
         q->sum = proj_sum(q);
     }
@@ -662,8 +663,8 @@ static void proj_midi_unpack(project_t *q, const uint8_t *b)
  * np, format flags, then four byte-param tracks and nine-byte steps; FUN8: the patches at PROJ_FM6_OFF. */
 static int proj_pack(project_store_t *out, const project_t *q)
 {
-    static const uint8_t grids_default[7] = {128u, 128u, 0u, 128u, 128u, 128u, 1u};
-    const uint8_t *grids = q->grids_version == 1u ? q->grids : grids_default;
+    static const uint8_t grids_default[8] = {128u, 128u, 0u, 128u, 128u, 128u, 1u, 0u};
+    const uint8_t *grids = q->grids_version >= 1u && q->grids_version <= 2u ? q->grids : grids_default;
     uint8_t *b = out->raw; uint32_t pos = 68u, t, i; uint32_t magic = PROJ_MAGIC, size = PROJ_STORE_SIZE, sum;
     for (t = 0; t < NTRK; t++)
         for (i = 0; i < FM6_PACKED; i++)
@@ -701,12 +702,10 @@ static int proj_pack(project_store_t *out, const project_t *q)
         b[PROJ_FM6_OFF + i] |= (uint8_t)(((i / 8u < NTRK ? q->user[i / 8u] : q->utag[i / 8u - NTRK]) >> (i % 8u) & 1u) << 7);
     {
         uint32_t k, bit;
-        for (k = 0; k < 7u; k++)
-            if (grids[k] > 255u) return 0;
-        if (grids[6] > 1u) return 0;
+        if (grids[6] > 1u || grids[7] > 1u) return 0;
         for (bit = 0; bit < 8u; bit++)
             b[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + bit] |= (uint8_t)(((PROJ_GRIDS_MAGIC >> bit) & 1u) << 7);
-        for (k = 0; k < 7u; k++)
+        for (k = 0; k < 8u; k++)
             for (bit = 0; bit < 8u; bit++)
                 b[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + 8u + k * 8u + bit] |= (uint8_t)(((grids[k] >> bit) & 1u) << 7);
     }
@@ -816,16 +815,21 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
             *(i / 8u < NTRK ? &q->user[i / 8u] : &q->utag[i / 8u - NTRK]) |= (uint8_t)((b[PROJ_FM6_OFF + i] >> 7) << (i % 8u));
         for (bit = 0; bit < 8u; bit++)
             grids_magic |= (uint32_t)(b[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + bit] >> 7) << bit;
-        if (grids_magic == PROJ_GRIDS_MAGIC) {
-            for (k = 0; k < 7u; k++) {
+        if (grids_magic == PROJ_GRIDS_MAGIC || grids_magic == PROJ_GRIDS_MAGIC_V1) {
+            uint32_t count = grids_magic == PROJ_GRIDS_MAGIC ? 8u : 7u;
+            for (k = 0; k < count; k++) {
                 q->grids[k] = 0u;
                 for (bit = 0; bit < 8u; bit++)
                     q->grids[k] |= (uint8_t)((b[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + 8u + k * 8u + bit] >> 7) << bit);
             }
-            if (q->grids[6] <= 1u)
+            if (grids_magic == PROJ_GRIDS_MAGIC_V1) {
+                q->grids[7] = 1u;                  /* previous integration always owned these three lanes */
                 q->grids_version = 1u;
-            else
+            } else if (q->grids[6] <= 1u && q->grids[7] <= 1u) {
+                q->grids_version = 2u;
+            } else {
                 proj_grids_defaults(q);
+            }
         }
     }
     for (t = 0; t < NTRK; t++) {
@@ -995,9 +999,9 @@ static void project_capture(project_t *p)
     }
     p->motion = motion;
     memcpy(p->mch, song.mch, sizeof p->mch);
-    for (i = 0; i < 7u; i++)
-        p->grids[i] = (uint8_t)clamp(grids_param[i], 0, i == 6u ? 1 : 255);
-    p->grids_version = 1u;
+    for (i = 0; i < 8u; i++)
+        p->grids[i] = (uint8_t)clamp(grids_param[i], 0, i >= 6u ? 1 : 255);
+    p->grids_version = 2u;
     motion_unguard(f);
     memcpy(p->name, proj_name, str_len(proj_name));
     p->sum = proj_sum(p);
@@ -1227,7 +1231,7 @@ static int project_restore_runtime(const project_t *input)
         }
     }
     song.sel = (uint8_t)(p->sel < NTRK ? p->sel : 0u);
-    for (i = 0; i < 7u; i++)
+    for (i = 0; i < 8u; i++)
         grids_param[i] = p->grids[i];
     fm1_irq_on();
     grids_params_changed();
