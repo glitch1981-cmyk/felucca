@@ -176,8 +176,6 @@ static void grids_clock_pulse(void)
 static void grids_clock_block(uint32_t seq_n, uint32_t external)
 {
     uint32_t phase, quarter;
-    if (!song.playing)
-        return;
     grids_ensure_init();
     if (!grids_clock_started) {
         grids_clock_started = 1u;
@@ -208,7 +206,8 @@ static void grids_clock_block(uint32_t seq_n, uint32_t external)
 }
 static int grids_track_active(const track_t *t)
 {
-    return song.playing && t == &trk[grids_target_index()] && drum_track(t) && grids_param[7] != 0;
+    /* Generator ownership is independent of sequencer transport. */
+    return t == &trk[grids_target_index()] && drum_track(t) && grids_param[7] != 0;
 }
 static int grids_lane_owned(uint32_t lane)
 {
@@ -1032,7 +1031,6 @@ static void seq_start(void)
 {
     uint32_t i;
     midi_grid_reset();
-    grids_clock_reset();
     motion_begin();
     chain_start();
     for (i = 0; i < NTRK; i++) {                   /* every track from its step 0, together */
@@ -1512,7 +1510,7 @@ static int32_t click_beat_now(void)
 /* everything that happens between two rendered blocks */
 static void events_block(uint32_t n)
 {
-    uint32_t i, pr, seq_n = n;
+    uint32_t i, pr, seq_n = n, gen_n = n;
     uint32_t clock_mode = (uint32_t)song.g[G_CLOCK];
     if (midi_clock.mode != clock_mode) {
         seq_stop();
@@ -1606,14 +1604,20 @@ static void events_block(uint32_t n)
     }
     if (clock_mode) {
         seq_n = 0;
-        if (song.playing) {
+        gen_n = 0;
+        if (song.playing || grids_param[7]) {
             uint32_t last = midi_clock.have_pulse ? midi_clock.last_ms : midi_clock.start_ms;
             if (fm1_ms - last > 500u) {
-                seq_stop();                         /* cable loss must not leave a running held note */
+                if (song.playing)
+                    seq_stop();                     /* cable loss must not leave sequencer notes held */
                 midi_clock.tempo_valid = 0;
-                clock_lost = (uint8_t)clock_mode;
-            } else
-                seq_n = midi_clock_advance(fm1_ms);
+                if (song.playing)
+                    clock_lost = (uint8_t)clock_mode;
+            } else {
+                gen_n = midi_clock_advance(fm1_ms);
+                if (song.playing)
+                    seq_n = gen_n;
+            }
         }
     }
     if (aud_req)
@@ -1621,7 +1625,7 @@ static void events_block(uint32_t n)
     chain_tick(clock_mode && chain.running ? midi_seq_preview(&trk[chain.clk], seq_n) : seq_n);
     for (i = 0; i < NTRK; i++)
         seq_tick(&trk[i], seq_n);
-    grids_clock_block(seq_n, clock_mode);
+    grids_clock_block(gen_n, clock_mode);
     if (cin_flush)
         cin_record();
     if (song.playing)
