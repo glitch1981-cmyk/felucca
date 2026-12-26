@@ -4524,6 +4524,7 @@ static int test_grids_pages(void)
     ok &= grids_param[2] == 127 && grids_settings.options.drums.randomness == 127u;
     turn(EN_K3, -1); frame();
     ok &= grids_param[6] == 0 && grids_settings.mode == GRIDS_MODE_EUCLIDEAN;
+    grids_param[8] = 0; /* prove ON moves the assignment from the default Track 1 */
     turn(EN_K4, 1); frame(); /* ON assigns the currently selected Track 4 (index 3). */
     ok &= grids_param[7] == 1 && grids_param[8] == 3;
     song.sel = 0;
