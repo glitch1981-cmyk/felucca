@@ -1,6 +1,6 @@
 # FM-1 Grids integration
 
-Status: the original Grids algorithm core is retained. Felucca-side integration is being refactored from a fixed Track 4 implementation to one global module assignable to any DRUM track. Runtime routing, UI assignment and backward-compatible project persistence are updated; host regression and FM-1 target verification are pending.
+Status: HISTORICAL IMPLEMENTATION NOTES — not the current target architecture. The transport-coupled, DRUM-track-only routing described below is superseded by `docs/GENERATOR_MODULES_FM1.md` (2026-12-26). Preserve the original Grids algorithm/resource core, but refactor Felucca scheduling, ownership, UI and routing to match the independent generator-module design. Host regression, target build, memory/CPU checks and physical FM-1 verification remain pending.
 
 Base:
 - Felucca 1.8.6, commit `b8e9fde1197b7491d96a0f1cd992a5b0729f3ff4`.
