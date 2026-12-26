@@ -40,7 +40,7 @@ int main(void)
     grids_init(&g);
     settings_all_on(&s);
     s.mode = GRIDS_MODE_EUCLIDEAN;
-    s.euclidean_length[0] = s.euclidean_length[1] = s.euclidean_length[2] = 56u; /* length 8 */
+    s.options.euclidean_length[0] = s.options.euclidean_length[1] = s.options.euclidean_length[2] = 56u; /* length 8 */
     s.density[0] = s.density[1] = s.density[2] = 32u; /* LUT density 4 */
     grids_set_settings(&g, &s);
     out = grids_tick(&g, 1u);
@@ -50,7 +50,7 @@ int main(void)
     grids_init(&g);
     settings_all_on(&s);
     s.mode = GRIDS_MODE_EUCLIDEAN;
-    s.euclidean_length[0] = s.euclidean_length[1] = s.euclidean_length[2] = 255u;
+    s.options.euclidean_length[0] = s.options.euclidean_length[1] = s.options.euclidean_length[2] = 255u;
     s.density[0] = s.density[1] = s.density[2] = 255u;
     grids_set_settings(&g, &s);
     (void)grids_tick(&g, 1u); /* maximum legal LUT index: 1023 */
