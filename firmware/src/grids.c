@@ -41,12 +41,12 @@ static void grids_evaluate_drums(grids_state_t *g) {
     uint8_t accent_bits = 0u;
     if (g->step == 0u) {
         for (i = 0; i < 3u; ++i) {
-            uint8_t randomness = (uint8_t)(g->settings.randomness >> 2);
+            uint8_t randomness = (uint8_t)(g->settings.options.drums.randomness >> 2);
             g->part_perturbation[i] = grids_mul8(grids_random_byte(g), randomness);
         }
     }
     for (i = 0; i < 3u; ++i) {
-        uint8_t level = grids_read_drum_map(g->step, i, g->settings.x, g->settings.y);
+        uint8_t level = grids_read_drum_map(g->step, i, g->settings.options.drums.x, g->settings.options.drums.y);
         uint8_t perturbation = g->part_perturbation[i];
         if (level < (uint8_t)(255u - perturbation)) level = (uint8_t)(level + perturbation);
         else level = 255u; /* Preserve original Anushri clipping behavior. */
@@ -64,7 +64,7 @@ static void grids_evaluate_euclidean(grids_state_t *g) {
     const uint32_t *lut = grids_get_euclidean_lut();
     if (g->step & 1u) return;
     for (i = 0; i < 3u; ++i) {
-        uint8_t length = (uint8_t)((g->settings.euclidean_length[i] >> 3) + 1u);
+        uint8_t length = (uint8_t)((g->settings.options.euclidean_length[i] >> 3) + 1u);
         uint8_t density = (uint8_t)(g->settings.density[i] >> 3);
         uint16_t address = (uint16_t)(length - 1u) * 32u + density;
         while (g->euclidean_step[i] >= length) g->euclidean_step[i] -= length;
