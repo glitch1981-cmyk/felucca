@@ -269,9 +269,9 @@ static int tracks_demo(const char *dir, const char *name, uint32_t solo)
             song.rec = 0;
         /* (a) a clap into the drums, late in step 3: lands on step 4, sounds now, step 4 does not repeat it */
         if (song.rec && !clap_done && td->seq_idx == 3u && td->seq_pos > period * 3u / 4u) {
+            clap_age = vage;                    /* include the live note-on, then ensure step 4 does not retrigger it */
             input_on(td, 39, 110);
             clap_done = 1;
-            clap_age = vage;
             clap_pass = 1;
         } else if (clap_pass == 1u && td->seq_idx == 4u) {
             clap_hits = started_note_since(td, clap_age, 39u); /* Grids owns kick/snare/closed hat; Clap remains sequenced */
