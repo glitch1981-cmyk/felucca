@@ -29,7 +29,7 @@ Grids is the permanent rhythm generator for three Felucca DRUM Engine lanes whil
 
 ## Control surface
 
-Original Grids has seven main knobs: X, Y, Randomness, BD density, SD density, HH density, and Tempo. Tempo is omitted because Felucca owns the clock. The six original controls are exposed over two pages in the ARP family: X, Y, CHAOS, and MODE; then BD density, SD density, and HH density. X/Y/CHAOS/densities retain the original 0..255 range. MODE selects the original DRUMS or Euclidean algorithm; in Euclidean mode X/Y/CHAOS become the three independent sequence lengths through Grids' original settings union. The pages appear only when track 4 is selected and its engine is DRUM. No additional independent Random control is introduced.
+Original Grids has seven main knobs: X, Y, Randomness, BD density, SD density, HH density, and Tempo. Tempo is omitted because Felucca owns the clock. The six original controls are exposed over two pages in the ARP family: BD density, SD density, HH density, and X; then Y, CHAOS, and MODE. X/Y/CHAOS/densities retain the original 0..255 range. MODE selects the original DRUMS or Euclidean algorithm; in Euclidean mode X/Y/CHAOS become the three independent sequence lengths through Grids' original settings union. The pages appear only when track 4 is selected and its engine is DRUM. No additional independent Random control is introduced.
 
 ## Integration constraints
 
