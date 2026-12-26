@@ -91,7 +91,7 @@ static grids_settings_t grids_settings = {
     .mode = GRIDS_MODE_DRUMS
 };
 static grids_state_t grids_state;
-static uint32_t grids_phase_remainder;
+static uint32_t grids_phase_remainder, grids_phase_quarter;
 static uint16_t grids_phase_to_next;
 static uint8_t grids_clock_started, grids_initialized;
 
@@ -109,7 +109,7 @@ static void grids_clock_reset(void)
     grids_ensure_init();
     grids_reset(&grids_state);
     grids_set_settings(&grids_state, &grids_settings);
-    grids_phase_remainder = 0u;
+    grids_phase_remainder = grids_phase_quarter = 0u;
     grids_phase_to_next = 0u;
     grids_clock_started = 0u;
 }
@@ -163,6 +163,10 @@ static void grids_clock_block(uint32_t seq_n, uint32_t external)
         quarter = beat_samples();
         if (!quarter)
             return;
+        if (grids_phase_quarter && quarter != grids_phase_quarter)
+            grids_phase_remainder = (uint32_t)(((uint64_t)grids_phase_remainder * quarter +
+                                                grids_phase_quarter / 2u) / grids_phase_quarter);
+        grids_phase_quarter = quarter;
         {
             uint32_t numerator = seq_n * GRIDS_CLOCK_GRID + grids_phase_remainder;
             phase = numerator / quarter;
