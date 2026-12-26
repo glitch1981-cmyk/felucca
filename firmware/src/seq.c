@@ -88,7 +88,8 @@ static int drum_track(const track_t *t) { return ENGINES[eng_idx(t->eng_req)] ==
 int16_t grids_param[9] = {128, 128, 0, 128, 128, 128, 1, 0, NTRK - 1u};
 static uint32_t grids_target_index(void)
 {
-    return (uint32_t)clamp(grids_param[8], 0, NTRK - 1);
+    /* Fixed project assignment: Grids exclusively owns Felucca Track 1. */
+    return 0u;
 }
 static grids_settings_t grids_settings = {
     .options.drums = {128u, 128u, 0u},
@@ -215,11 +216,6 @@ static int grids_track_active(const track_t *t)
     /* Generator ownership is independent of sequencer transport. */
     return t == &trk[grids_target_index()] && drum_track(t) && grids_param[7] != 0;
 }
-static int grids_lane_owned(uint32_t lane)
-{
-    return lane == 0u || lane == 1u || lane == 3u;
-}
-
 /* the 27 keys from F: black or white, and the key's place among the keys of its colour (white 0..15, black
  * 0..10). The DRUM grid: white keys are steps, black keys 1..8 lanes, 9 ACC, 10 / 11 the page */
 static int key_black(uint32_t k) { return (int)((0x54Au >> ((k + 5u) % 12u)) & 1u); }
@@ -1146,6 +1142,11 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
     const engine_t *e = ENGINES[eng_idx(t->eng_req)];
     uint32_t qseq = t->p[P_QUANT] >= QN_SEQ && !(e->keys && e->keys(t, 0) >= 0);
     int32_t qtrn = qseq && t->p[P_QUANT] == QN_SEQT ? t->p[P_TRANS] : 0;
+    /* A generator-owned track never consumes STEP data, even while the sequencer runs. */
+    if (grids_track_active(t)) {
+        seq_release(t);
+        return;
+    }
     if (!(skip & SEQ_REP)) {
         t->rat_left = 0;
         if ((skip & SEQ_MISS) || (!(skip & SEQ_ROLLED) && seq_miss(t, s, idx))) {
@@ -1171,8 +1172,6 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
     }
     for (i = 0; i < s->n && i < 4u; i++) {
         uint32_t x = s->note[i];
-        if (grids_track_active(t) && grids_lane_owned(drum_lane(x)))
-            continue;
         if (qseq) {                                 /* QNT SEQ: onto the scale now; two notes snapping */
             x = (uint32_t)clamp(scale_snap(t, (int32_t)x + qtrn), 0, 127);   /* together play once */
             for (j = 0; j < m && nn[j] != x; j++)
@@ -1186,7 +1185,7 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
         m++;
     }
     for (i = 0; i < NLANE; i++)
-        if (((s->hit >> i) & 1u) && !(grids_track_active(t) && grids_lane_owned(i))) {
+        if ((s->hit >> i) & 1u) {
             nn[m] = DRUM_LANE_NOTE[i];
             vv[m] = (uint8_t)((s->acc >> i) & 1u ? 127u : vel);
             sk |= ((skip >> (8u + i)) & 1u) << m;
