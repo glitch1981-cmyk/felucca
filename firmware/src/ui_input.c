@@ -1277,6 +1277,11 @@ static void step_toggle(const track_t *t, step_t *st, const uint8_t *ch, uint32_
 static void seq_entry(uint32_t pressed)
 {
     track_t *t = TSEL;
+    if (track_generator_owned(song.sel)) {
+        ui.entry_open = 0;
+        ui_message("GENERATOR OWNS TRACK");
+        return;
+    }
     uint32_t cursor = ui.cursor, f;
     step_t next = t->step[cursor], *st = &next;     /* prepare off-line, publish one coherent step */
     uint32_t k, add = (ui_prefs2 & (PREF_CHORD_ADD >> 16)) != 0u, done = 0;
