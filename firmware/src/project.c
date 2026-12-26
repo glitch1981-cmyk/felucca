@@ -540,8 +540,10 @@ static int proj_import(project_t *q, const void *b, int n)
 {
     if (!proj_import_any(q, b, n) || !proj_engines_ok(q))
         return 0;
-    if (q->grids_version != 1u)
-        proj_grids_defaults(q);                    /* projects predating GRD1 get the original defaults */
+    if (q->grids_version != 1u) {
+        proj_grids_defaults(q);                    /* projects predating Grids get the original defaults */
+        q->sum = proj_sum(q);
+    }
     proj_fm4(q);
     proj_perc(q);
     return 1;
