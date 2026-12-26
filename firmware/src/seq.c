@@ -80,6 +80,8 @@ static uint32_t trk_midi_ch(uint32_t i)
 
 static int drum_track(const track_t *t) { return ENGINES[eng_idx(t->eng_req)] == &ENG_DRUM; }
 
+#define GRIDS_CLOCK_GRID 24000u
+
 /* Mutable Instruments Grids owns Kick, Snare and Closed Hat on track 4 while
  * the transport runs. Its 24-PPQN clock is phase-locked to Felucca's clock
  * grid; each three pulses form one of Grids' 32nd-note steps. */
@@ -152,7 +154,7 @@ static void grids_clock_block(uint32_t seq_n, uint32_t external)
         if (!quarter)
             return;
         {
-            uint32_t numerator = seq_n * MIDI_CLOCK_GRID + grids_phase_remainder;
+            uint32_t numerator = seq_n * GRIDS_CLOCK_GRID + grids_phase_remainder;
             phase = numerator / quarter;
             grids_phase_remainder = numerator % quarter;
         }
