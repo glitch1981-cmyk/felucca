@@ -50,7 +50,7 @@ static const struct { const char *title, *hint; } HELP_PAGE[] = {
     {"ARP", "[K1]MODE[KEYS]CHORD[ARP]ARP 2"},
     {"ARP 2", "[K3]HOLD[K4]ORDER[ARP]ARP"},   /* (1.8: as its card) */
     {"GRIDS", "[K1-3]BD SD HH[K4]X"},
-    {"GRIDS 2", "[K1]Y[K2]CHAOS[K3]MODE"},
+    {"GRIDS 2", "[K1-3]Y CHAOS MODE[K4]ON/OFF"},
     {"STEP", "[REC]WRITE[K1]STEP[SEQ]DETAIL"},   /* (1.5.1: SEQ to DETAIL; 1.8: the keys write once armed) */
     {"DETAIL", "[PRESETS]STEP[K1]CHANCE, 1:4, FILL"},   /* (1.5.5: the conditions past 100 %) */
     {"AUTOMATION", "[K1]ROW[OCT+]DO[EDIT]DELETE"},
