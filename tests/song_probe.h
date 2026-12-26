@@ -18,6 +18,9 @@ static uint32_t song_probe(uint32_t *blocks)
     static const int16_t LEN[2][NTRK] = {{16, 12, 7, 5}, {8, 16, 10, 3}}, DIV[2][NTRK] = {{2, 1, 2, 3}, {1, 2, 0, 2}};
     uint32_t s, k, i, h = 2166136261u, n = 0;
     ui_power_on();
+    /* Legacy golden must run with Grids explicitly OFF: it tests the ordinary sequencer path. */
+    grids_param[7] = 0;
+    grids_params_changed();
     for (s = 0; s < 2u; s++) {
         for (k = 0; k < NTRK; k++) {
             track_t *t = &trk[k];
@@ -39,7 +42,7 @@ static uint32_t song_probe(uint32_t *blocks)
         /* Keep this legacy SONG golden focused on lane/clock behavior: Grids has its own
          * integration tests and intentionally owns track 4 when that track is DRUM. */
         set_engine_of(&trk[NTRK - 1u], 0u);
-        trk[NTRK - 1u].engine = trk[NTRK - 1u].eng_req; /* host probe: apply the engine without a main-loop frame */
+        trk[NTRK - 1u].engine = 0u; /* apply ANALOG immediately; the host probe has no main-loop frame */
         project_save(s);
     }
     chain_config.count = 3;
