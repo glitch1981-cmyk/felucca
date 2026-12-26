@@ -89,7 +89,7 @@ static uint32_t help_parse(const char *s, khint_t *kh, char *b, uint32_t bn)
 {
     uint32_t n = 0, i = 0, len;
     int32_t id;
-    while (s && n < 3u && (id = kc_tag(s, &len)) >= 0) {
+    while (s && n < 4u && (id = kc_tag(s, &len)) >= 0) {
         s += len;
         kh[n].key = (uint8_t)id;
         kh[n++].act = b + i;
