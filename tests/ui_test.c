@@ -43,6 +43,9 @@
 #include <stdint.h>
 static uint32_t host_slots[3u * 0x14000u / 4u];          /* USR1..3 (zero: empty), as the flash at 0xA0000 */
 #define SMP_USER_XIP(k) ((const uint8_t *)host_slots + (k) * SMP_USER_SIZE)
+/* hostsim.c includes seq.c, which calls the target IRQ API before the HAL stubs below. */
+static void fm1_irq_off(void);
+static void fm1_irq_on(void);
 #define HOSTSIM_EXTERNAL_IRQ_STUBS 1
 #define main hostsim_main
 #include "hostsim.c"
