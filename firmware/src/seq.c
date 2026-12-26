@@ -166,6 +166,7 @@ static void grids_clock_block(uint32_t seq_n, uint32_t external)
     if (!grids_clock_started) {
         grids_clock_started = 1u;
         grids_clock_pulse();                 /* Grids' step zero at transport start */
+        return;                              /* discard the pre-start part of this audio block */
     }
     while (phase >= grids_phase_to_next) {
         phase -= grids_phase_to_next;
