@@ -8858,6 +8858,7 @@ static int test_song_lanes(void)
 {
     int bad = 0, ok;
     uint32_t n = 0, h, k, i, st, rev[NTRK];
+    grids_param[7] = 0; grids_params_changed(); /* isolate legacy SONG timing from generator module state */
     h = song_probe(&n);
     bad += check("SONG of rows (one slot each): bit for bit as before lanes, block by block (song_probe.h)",
                  h == SONG_PROBE_GOLDEN && n == SONG_PROBE_BLOCKS);
