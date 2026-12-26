@@ -58,12 +58,13 @@ int main(void)
                  grids_step(&g) == 0u);
 
 
-    /* The Felucca scheduler consumes the same 24-PPQN phase units as MIDI
-     * Clock. Three pulses make one Grids step; native swing is applied once. */
+    /* The generator clock is independent of sequencer transport. Three MIDI
+     * Clock pulses make one Grids step; native swing is applied once. */
     host_tracks_init();
-    song.playing = 1u;
+    song.playing = 0u;
+    host_drums(&trk[0]);
     song.g[G_SWING] = 0;
-    trk[3].p[P_SSWING] = 0;
+    trk[0].p[P_SSWING] = 0;
     grids_settings.options.drums.x = 0u;
     grids_settings.options.drums.y = 0u;
     grids_settings.options.drums.randomness = 0u;
@@ -71,7 +72,7 @@ int main(void)
     grids_settings.mode = GRIDS_MODE_DRUMS;
     grids_clock_reset();
     grids_clock_block(0u, 1u);
-    bad += check("transport start fires Grids step zero immediately", grids_clock_started && grids_state.pulse == 1u &&
+    bad += check("Grids starts while the sequencer is stopped",  grids_clock_started && grids_state.pulse == 1u &&
                  grids_step(&grids_state) == 0u && grids_phase_to_next == 1000u);
     grids_clock_block(1999u, 1u);
     bad += check("24-PPQN phase: two following pulses advance one Grids step at 3000 units",
@@ -95,7 +96,7 @@ int main(void)
     song.g[G_BPM] = 120;
     grids_clock_reset();
     grids_clock_block(32u, 0u);
-    bad += check("internal PLAY starts Grids at phase zero, ignoring pre-start block samples",
+    bad += check("internal generator clock runs while the sequencer is stopped", 
                  grids_state.pulse == 1u && grids_step(&grids_state) == 0u &&
                  grids_phase_to_next == 1000u && grids_phase_remainder == 0u);
     grids_clock_reset();
@@ -118,11 +119,11 @@ int main(void)
     bad += check("Euclidean reset bits are not treated as accents", grids_hit_velocity(0x08u, 0u) == 96u);
     grids_state.settings.mode = GRIDS_MODE_DRUMS;
 
-    /* Reassign the single module to Track 1: no Grids event or STEP filtering may leak to Track 4. */
+    /* Grids is fixed to Track 1; Track 4 remains a normal Felucca track. */
     host_tracks_init();
     host_drums(&trk[0]);
     host_drums(&trk[3]);
-    song.playing = 1u;
+    song.playing = 0u;
     grids_param[7] = 1;
     grids_param[8] = 0;
     grids_settings.options.drums.x = 0u;
@@ -138,7 +139,7 @@ int main(void)
             t1 += trk[0].v[i].active && trk[0].v[i].note == 36u;
             t4 += trk[3].v[i].active && trk[3].v[i].note == 36u;
         }
-        bad += check("Grids assignment: Track 1 receives BD, Track 4 receives no Grids BD",
+        bad += check("Grids routes BD to Track 1 only", 
                      grids_track_active(&trk[0]) && !grids_track_active(&trk[3]) && t1 == 1u && t4 == 0u);
     }
     {
@@ -149,15 +150,13 @@ int main(void)
         step.vel = 96u;
         seq_step(&trk[0], &step, 0u, div_samples(2u), SEQ_ROLLED);
         seq_step(&trk[3], &step, 0u, div_samples(2u), SEQ_ROLLED);
-        bad += check("Grids assignment filters only its target track's BD/SD/HH STEP lanes",
-                     trk[0].seq_n == 5u && trk[3].seq_n == 8u);
+        bad += check("Grids ON excludes all Track 1 STEP events and leaves Track 4 untouched",
+                     trk[0].seq_n == 0u && trk[3].seq_n == 8u);
     }
-    grids_param[8] = NTRK - 1u;
-
-    /* Explicit OFF restores the complete STEP path; ON owns only Kick/Snare/Closed Hat. */
+    /* Explicit OFF restores the complete STEP path on Track 1. */
     host_tracks_init();
-    host_drums(&trk[3]);
-    song.playing = 1u;
+    host_drums(&trk[0]);
+    song.playing = 0u;
     grids_param[0] = 0; grids_param[1] = 0; grids_param[2] = 0;
     grids_param[3] = grids_param[4] = grids_param[5] = 255; grids_param[6] = 1;
     grids_param[7] = 0;
@@ -167,7 +166,7 @@ int main(void)
     {
         uint32_t i, active = 0u;
         for (i = 0; i < NVOICE; i++) active += trk[3].v[i].active != 0u;
-        bad += check("Grids OFF: no generated percussion trigger at transport start", !grids_track_active(&trk[3]) && !active);
+        bad += check("Grids OFF: no generated percussion trigger", !grids_track_active(&trk[0]) && !active);
     }
     grids_param[7] = 1;
     grids_params_changed();
@@ -175,18 +174,19 @@ int main(void)
     grids_clock_block(0u, 1u);
     {
         uint32_t i, kick = 0u, hat = 0u;
-        for (i = 0; i < NVOICE; i++) if (trk[3].v[i].active) {
-            kick += trk[3].v[i].note == 36u;
-            hat += trk[3].v[i].note == 42u;
+        for (i = 0; i < NVOICE; i++) if (trk[0].v[i].active) {
+            kick += trk[0].v[i].note == 36u;
+            hat += trk[0].v[i].note == 42u;
         }
-        bad += check("Grids ON: BD and HH trigger through the DRUM Engine", grids_track_active(&trk[3]) && kick == 1u && hat == 1u);
+        bad += check("Grids ON: BD and HH trigger Track 1 through the DRUM Engine", grids_track_active(&trk[0]) && kick == 1u && hat == 1u);
     }
 
     /* Reset voices so the following checks count only their own trigger path. */
     host_tracks_init();
+    host_drums(&trk[0]);
     host_drums(&trk[3]);
-    song.playing = 1u;
-    /* OFF: all eight STEP lanes play. ON: only the five non-Grids lanes pass. */
+    song.playing = 0u;
+    /* OFF: all eight STEP lanes play. ON: the whole assigned track is owned. */
     {
         step_t step;
         memset(&step, 0, sizeof step);
@@ -194,14 +194,16 @@ int main(void)
         step.hit = 0xFFu;
         step.vel = 96u;
         grids_param[7] = 0;
-        seq_step(&trk[3], &step, 0u, div_samples(2u), SEQ_ROLLED);
-        bad += check("Grids OFF: STEP sequencer retains all eight drum lanes", trk[3].seq_n == 8u);
+        seq_step(&trk[0], &step, 0u, div_samples(2u), SEQ_ROLLED);
+        bad += check("Grids OFF: Track 1 STEP sequencer retains all eight drum lanes", trk[0].seq_n == 8u);
         grids_param[7] = 1;
+        seq_step(&trk[0], &step, 1u, div_samples(2u), SEQ_ROLLED);
+        bad += check("Grids ON: all Track 1 STEP events are suppressed", trk[0].seq_n == 0u);
         seq_step(&trk[3], &step, 1u, div_samples(2u), SEQ_ROLLED);
-        bad += check("Grids ON: STEP sequencer retains only Clap/Open Hat/Tom/Rim/Bell", trk[3].seq_n == 5u);
+        bad += check("Track 4 STEP events remain unchanged", trk[3].seq_n == 8u);
     }
     grids_param[7] = 1;
-    host_drums(&trk[3]);
+    host_drums(&trk[0]);
     grids_settings.options.drums.x = 0u;
     grids_settings.options.drums.y = 0u;
     grids_settings.options.drums.randomness = 0u;
@@ -212,10 +214,10 @@ int main(void)
     {
         uint32_t i, kick = 0u, snare = 0u, hat = 0u, hat_vel = 0u;
         for (i = 0; i < NVOICE; i++)
-            if (trk[3].v[i].active) {
-                if (trk[3].v[i].note == 36u) kick++;
-                if (trk[3].v[i].note == 38u) snare++;
-                if (trk[3].v[i].note == 42u) { hat++; hat_vel = trk[3].v[i].vel; }
+            if (trk[0].v[i].active) {
+                if (trk[0].v[i].note == 36u) kick++;
+                if (trk[0].v[i].note == 38u) snare++;
+                if (trk[0].v[i].note == 42u) { hat++; hat_vel = trk[0].v[i].vel; }
             }
         bad += check("Grids step zero triggers BD and accented HH through the DRUM Engine",
                      kick == 1u && snare == 0u && hat == 1u && hat_vel == 127u);
@@ -240,8 +242,9 @@ int main(void)
         step.note[0] = 36u; step.note[1] = 38u; step.note[2] = 42u;
         step.vel = 96u;
         seq_step(&trk[3], &step, 1u, div_samples(2u), SEQ_ROLLED);
+        seq_step(&trk[0], &step, 1u, div_samples(2u), SEQ_ROLLED);
         bad += check("explicit GM Kick/Snare/Closed Hat notes cannot bypass Grids ownership",
-                     trk[3].seq_n == 0u);
+                     trk[0].seq_n == 0u);
         song.playing = 0u;
         step.hit = 0xFFu;
         step.n = 0u;
