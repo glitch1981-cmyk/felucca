@@ -9,7 +9,7 @@ Base:
 
 ## Agreed behavior
 
-Grids is the permanent rhythm generator for three Felucca DRUM Engine lanes while the transport is running. It is not a user-selectable overlay or an additional sequencer.
+Grids is an independent rhythm generator with explicit ON/OFF control. It uses Felucca's transport and existing DRUM Engine voices; it does not write generated events into the user's STEP pattern.
 
 | Grids output | Felucca DRUM lane | GM note |
 |---|---|---:|
@@ -17,19 +17,19 @@ Grids is the permanent rhythm generator for three Felucca DRUM Engine lanes whil
 | SD | Snare | 38 |
 | HH | Closed Hat | 42 |
 
-- Grids owns these three lanes. The ordinary track-4 step sequencer must not trigger Kick, Snare, or Closed Hat while Grids is running; this prevents double hits.
+- Grids ON: it owns these three lanes. The ordinary track-4 step sequencer must not trigger Kick, Snare, or Closed Hat; this prevents double hits. Grids OFF: all eight DRUM lanes return to ordinary STEP playback.
 - Felucca's ordinary track-4 sequencer remains active for the other five DRUM lanes: Clap, Open Hat, Tom, Rim, and Bell.
 - Grids uses Felucca's existing DRUM Engine sounds, voice routing, mixer, effects, lane levels, and master output. Grids does not generate audio.
 - Grids follows Felucca's global tempo / transport. No separate Grids tempo parameter or Tempo knob.
 - Use Felucca's native swing for track 4 (track swing plus global swing). Do not apply Grids' own swing as well; avoid double swing.
 - Keep original Grids rhythm generation, including its DRUMS map, Euclidean mode, X/Y interpolation, Chaos/randomness, density controls, accent behavior, and LFSR/update order.
-- Grids runs automatically with the sequencer; no separate on/off mode is required.
+- Grids follows the transport clock continuously, but generates audible hits only while ON. OFF restores normal STEP playback for all eight lanes.
 - The ARP page family on track 4 gets a Grids page. Existing ARP and ARP 2 pages remain unchanged.
 - Physical Tap/Reset, analog clock/reset inputs, AVR timers/ADC/LED hardware, and Grids EEPROM handling are not part of the FM-1 port.
 
 ## Control surface
 
-Original Grids has seven main knobs: X, Y, Randomness, BD density, SD density, HH density, and Tempo. Tempo is omitted because Felucca owns the clock. The six original controls are exposed over two pages in the ARP family: BD density, SD density, HH density, and X; then Y, CHAOS, and MODE. X/Y/CHAOS/densities retain the original 0..255 range. MODE selects the original DRUMS or Euclidean algorithm; in Euclidean mode X/Y/CHAOS become the three independent sequence lengths through Grids' original settings union. The pages appear only when track 4 is selected and its engine is DRUM. No additional independent Random control is introduced.
+Original Grids has seven main knobs: X, Y, Randomness, BD density, SD density, HH density, and Tempo. Tempo is omitted because Felucca owns the clock. The six original controls are exposed over two pages in the ARP family: BD density, SD density, HH density, and X; then Y, CHAOS, MODE, and K4 ON/OFF. X/Y/CHAOS/densities retain the original 0..255 range. MODE selects the original DRUMS or Euclidean algorithm; in Euclidean mode X/Y/CHAOS become the three independent sequence lengths through Grids' original settings union. The pages appear only when track 4 is selected and its engine is DRUM. No additional independent Random control is introduced.
 
 ## Integration constraints
 
@@ -39,7 +39,7 @@ Original Grids has seven main knobs: X, Y, Randomness, BD density, SD density, H
 - Apply Felucca's native track-4 swing to Grids event timing exactly once. Confirm the mapping from Felucca's step swing to Grids' 32nd-note grid in timing tests before treating it as complete.
 - Trigger the Felucca Kick/Snare/Closed Hat lanes through the existing DRUM Engine note path and translate Grids accents to hit velocity.
 - Filter only the three Grids-owned lanes from the ordinary track-4 step trigger path; do not disable the rest of track 4.
-- Keep project data backward-compatible. Grids settings are not shared P_* track parameters. FUNA stores a marked 8-byte Grids payload in otherwise unused high bits of the FM6 patch byte area, after the 64 high bits already used for User Bank metadata. Older firmware masks patch bytes to 7 bits and ignores this payload; new firmware defaults projects without the marker. The FUNA size and offsets remain unchanged.
+- Keep project data backward-compatible. Grids settings are not shared P_* track parameters. FUNA stores an eight-byte Grids payload in otherwise unused high bits of the FM6 patch byte area, after the 64 high bits already used for User Bank metadata. Marker A7 (the previous seven-value payload) loads with Grids ON to preserve its old behavior; marker A8 stores the explicit ON/OFF value. Projects without a Grids marker default OFF. Older firmware masks patch bytes to 7 bits and ignores this payload. The FUNA size and offsets remain unchanged.
 - Preserve upstream Grids attribution and GPL license notices.
 
 ## Audited Felucca hook points
@@ -57,9 +57,8 @@ Original Grids has seven main knobs: X, Y, Randomness, BD density, SD density, H
 
 The Grids core clears its state with a small local byte loop instead of including
 `string.h`: the FM-1 pi32v2 compiler environment does not provide that standard
-library header. The autosave signature includes all seven `grids_param` values,
-and `tests/project_test.c` checks that changing each value changes the signature
-and restoring it restores the original signature.
+library header. The autosave signature includes all eight `grids_param` values,
+and `tests/project_test.c` checks that changing each value, including ON/OFF, changes the signature and restoring it restores the original signature.
 
 ## Verification required
 
@@ -69,7 +68,7 @@ and restoring it restores the original signature.
 4. FM-1 target build, RAM/Flash map, and ISR CPU-budget measurements.
 5. Physical FM-1 test for control mapping, timing, lane routing, and saved project behavior.
 
-The first implementation slice contains the standalone C algorithm core and the original 25-node / Euclidean lookup resources. The integration advances Grids from `events_block()` using Felucca's transport phase: external MIDI Clock phase units are consumed directly, while the internal sample clock is converted with a fractional carry rescaled when BPM changes. Grids step duration is 3000 units; Felucca track-4 plus global swing is applied once by alternating the three-pulse step intervals. On track 4 with the DRUM engine, Grids triggers Kick/Snare/Closed Hat through `trk_note_on()`, and ordinary track-4 playback filters those three lanes (including explicit GM lane notes) while leaving Clap/Open Hat/Tom/Rim/Bell intact. The two Grids pages are part of FAM_ARP and use dedicated project parameters rather than P_* values; the UI applies edits directly to the Grids settings. FUNA project capture/restore and serialization now carry the seven settings in unused FM6 patch high bits with a marker; older projects load defaults and the serialized object size remains 3840 bytes. `tests/grids_test.c`, `tests/ui_test.c`, and `tests/project_test.c` cover algorithm/clock/routing, page visibility/editing, and project round trips/defaults. These tests have not yet been executed; no FM-1 target build, memory/CPU budget check, or physical-device test has been performed.
+The first implementation slice contains the standalone C algorithm core and the original 25-node / Euclidean lookup resources. The integration advances Grids from `events_block()` using Felucca's transport phase: external MIDI Clock phase units are consumed directly, while the internal sample clock is converted with a fractional carry rescaled when BPM changes. Grids step duration is 3000 units; Felucca track-4 plus global swing is applied once by alternating the three-pulse step intervals. On track 4 with the DRUM engine, Grids triggers Kick/Snare/Closed Hat through `trk_note_on()`, and ordinary track-4 playback filters those three lanes (including explicit GM lane notes) while leaving Clap/Open Hat/Tom/Rim/Bell intact. The two Grids pages are part of FAM_ARP and use dedicated project parameters rather than P_* values; the UI applies edits directly to the Grids settings. FUNA project capture/restore and serialization now carry eight settings in unused FM6 patch high bits with a versioned marker; older projects load defaults and the serialized object size remains 3840 bytes. `tests/grids_test.c`, `tests/ui_test.c`, and `tests/project_test.c` cover algorithm/clock/routing, page visibility/editing, and project round trips/defaults. These tests have not yet been executed; no FM-1 target build, memory/CPU budget check, or physical-device test has been performed.
 
 ## First implementation slice
 
@@ -78,7 +77,7 @@ Files added:
 - `firmware/src/grids.c`: original Grids pattern-generation logic in C, including exact LFSR polynomial/seed, update order, 5×5 node-map interpolation, density thresholds, accent bits, 32-step / 24-PPQN phase (three clock pulses per 32nd-note step; eight steps per quarter note), Euclidean mode, and the original mode-dependent settings union (X/Y/Randomness become the three Euclidean lengths).
 - `firmware/src/grids_resources.c`: original 25 × 96-byte node maps and 1024-entry Euclidean lookup table, kept as const data.
 - `tests/grids_test.c`: deterministic checks for the node-map corner, RNG sequence, PPQN step advance, Euclidean LUT and maximum table index.
-- `tests/run_tests.sh`: invokes the new host test.\n- `firmware/src/params.c`, `ui.c`, `ui_input.c`, `ui_graph.c`: the two Grids pages, track/engine visibility, parameter cards, and direct settings edits.\n- `firmware/src/core.h`, `seq.c`: the seven UI/project settings and their runtime application.\n- `firmware/src/project.c`: backward-compatible FUNA metadata in unused FM6 patch high bits.\n- `tests/ui_test.c`, `tests/project_test.c`: UI and project persistence regression checks.
+- `tests/run_tests.sh`: invokes the new host test.\n- `firmware/src/params.c`, `ui.c`, `ui_input.c`, `ui_graph.c`: the two Grids pages, track/engine visibility, parameter cards, direct settings edits, and K4 ON/OFF.\n- `firmware/src/core.h`, `seq.c`: the eight UI/project settings and their runtime application.\n- `firmware/src/project.c`: backward-compatible FUNA metadata in unused FM6 patch high bits.\n- `tests/ui_test.c`, `tests/project_test.c`: UI and project persistence regression checks.
 
 The AVR hardware wrapper, ADC, EEPROM, timer ISR, shift register and physical I/O are deliberately not ported. Grids' own swing is not included in the C core's event scheduler; Felucca's native swing will be applied once by the Felucca-side scheduler.
 
