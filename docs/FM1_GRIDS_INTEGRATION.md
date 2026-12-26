@@ -42,6 +42,17 @@ Original Grids has seven main knobs: X, Y, Randomness, BD density, SD density, H
 - Keep project data backward-compatible. Do not add Grids settings to the shared track parameter list without a verified project-format plan; use a dedicated project-state extension if persistence is needed.
 - Preserve upstream Grids attribution and GPL license notices.
 
+## Audited Felucca hook points
+
+- `events_block(n)` in `seq.c` owns transport transitions and computes `seq_n`. In external MIDI Clock mode it advances from the clock receiver; Grids must consume this same transport sample advance, not raw audio-block `n`, so it stops and follows external clock consistently.
+- `seq_tick()` currently advances each ordinary track pattern. Grids should have its own phase/step state advanced alongside this loop while `song.playing`; it must not be implemented by writing generated hits into the user's stored `step[]` pattern.
+- `seq_step()` in `seq.c` assembles the eight DRUM lane notes from `step_t.hit`. The three Grids-owned lanes must be filtered only for track index 3 when its requested engine is DRUM. The other five lane bits must pass through unchanged, including their normal accents, probability, ratchets, and recording behavior.
+- The existing lane trigger path calls `trk_note_on()` with `DRUM_LANE_NOTE[]`; Grids should use that same path for Kick/Snare/Closed Hat so Felucca's mute, engine, voice, and sound processing remain authoritative.
+- Felucca native swing is `track_swing(track4)` = track `P_SSWING` + global `G_SWING`, clamped to 0..100. `swing_step_len()` applies alternating long/short step lengths. The Grids scheduler must translate this to its 32-step eighth-note timing once, and tests must verify both internal and external clock. Grids' own swing option stays disabled.
+- The current ARP family contains ARP and ARP 2 in `params.c`. A Grids page needs a custom graph and custom knob edit path; it must not allocate seven new shared `P_*` parameters.
+- `page_visible()` in `ui.c` can restrict Grids to selected track 4 with DRUM engine, without hiding ARP / ARP 2 elsewhere.
+
+
 ## Verification required
 
 1. Host tests against the original Grids algorithm for node interpolation, density thresholds, accents, LFSR sequence/update order, 32-step phase, and Euclidean mode.
