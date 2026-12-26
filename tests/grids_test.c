@@ -165,7 +165,7 @@ int main(void)
     grids_clock_block(0u, 1u);
     {
         uint32_t i, active = 0u;
-        for (i = 0; i < NVOICE; i++) active += trk[3].v[i].active != 0u;
+        for (i = 0; i < NVOICE; i++) active += trk[0].v[i].active != 0u;
         bad += check("Grids OFF: no generated percussion trigger", !grids_track_active(&trk[0]) && !active);
     }
     grids_param[7] = 1;
