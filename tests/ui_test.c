@@ -4503,11 +4503,11 @@ static int test_grids_pages(void)
     ok &= page_visible(p1) && page_visible(p2);
     ui.home = 0; ui.page = (uint8_t)p1; page_entered(); frame();
     turn(EN_K1, 1); frame();
-    ok &= grids_param[3] == 129 && grids_settings.options.drums.bd == 129u;
+    ok &= grids_param[3] == 129 && grids_settings.density[0] == 129u;
     turn(EN_K2, -1); frame();
-    ok &= grids_param[4] == 127 && grids_settings.options.drums.sd == 127u;
+    ok &= grids_param[4] == 127 && grids_settings.density[1] == 127u;
     turn(EN_K3, 1); frame();
-    ok &= grids_param[5] == 129 && grids_settings.options.drums.hh == 129u;
+    ok &= grids_param[5] == 129 && grids_settings.density[2] == 129u;
     turn(EN_K4, 1); frame();
     ok &= grids_param[0] == 129 && grids_settings.options.drums.x == 129u;
     ui.page = (uint8_t)p2; page_entered(); frame();
