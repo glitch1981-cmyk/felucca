@@ -99,6 +99,7 @@ static grids_state_t grids_state;
 static uint32_t grids_phase_remainder, grids_phase_quarter;
 static uint16_t grids_phase_to_next;
 static uint8_t grids_clock_started, grids_initialized, grids_enabled_prev;
+static uint8_t grids_target_prev;
 static void grids_clock_reset(void);
 
 static void grids_settings_from_params(void)
@@ -117,10 +118,17 @@ void grids_params_changed(void)
     grids_settings_from_params();
     if (grids_initialized)
         grids_set_settings(&grids_state, &grids_settings);
-    if ((grids_param[7] != 0) != (grids_enabled_prev != 0)) {
-        grids_enabled_prev = grids_param[7] != 0;
-        if (grids_enabled_prev)
+    {
+        uint32_t target = grids_target_index();
+        uint8_t enabled = grids_param[7] != 0;
+        if (grids_enabled_prev && (!enabled || target != grids_target_prev))
+            panic_req |= (uint8_t)(1u << grids_target_prev);
+        if (enabled && (!grids_enabled_prev || target != grids_target_prev)) {
+            panic_req |= (uint8_t)(1u << target);
             grids_clock_reset();
+        }
+        grids_enabled_prev = enabled;
+        grids_target_prev = (uint8_t)target;
     }
     fm1_irq_on();
 }
