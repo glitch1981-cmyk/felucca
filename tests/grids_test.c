@@ -63,6 +63,9 @@ int main(void)
     host_tracks_init();
     song.playing = 0u;
     host_drums(&trk[0]);
+    grids_param[8] = 0u;
+    grids_param[7] = 1u;
+    grids_params_changed(); /* clock tests exercise an enabled, autonomous Grids module */
     song.g[G_SWING] = 0;
     trk[0].p[P_SSWING] = 0;
     grids_settings.options.drums.x = 0u;
@@ -178,6 +181,7 @@ int main(void)
     grids_param[3] = grids_param[4] = grids_param[5] = 255; grids_param[6] = 1;
     grids_param[7] = 0;
     grids_params_changed();
+    trk_all_off(&trk[3]); /* discard voices triggered by the preceding ON test */
     grids_clock_reset();
     grids_clock_block(0u, 1u);
     {
@@ -243,7 +247,7 @@ int main(void)
     {
         step_t step;
         uint32_t i, found = 0u;
-        static const uint8_t expected[5] = {39u, 46u, 45u, 37u, 56u};
+        static const uint8_t expected[8] = {36u, 38u, 39u, 42u, 46u, 45u, 37u, 56u};
         memset(&step, 0, sizeof step);
         step.time = ST_NOTE;
         step.hit = 0xFFu;
@@ -252,8 +256,8 @@ int main(void)
         for (i = 0; i < trk[0].seq_n; i++)
             for (uint32_t j = 0; j < 5u; j++)
                 if (trk[0].seq_notes[i] == expected[j]) found |= 1u << j;
-        bad += check("ordinary Track 1 pattern still triggers Clap/Open Hat/Tom/Rim/Bell only",
-                     trk[0].seq_n == 5u && found == 0x1Fu);
+        bad += check("unassigned Track 1 retains all eight ordinary DRUM lanes while Grids owns Track 4",
+                     trk[0].seq_n == 8u && found == 0xFFu);
         memset(&step, 0, sizeof step);
         step.time = ST_NOTE;
         step.n = 3u;
