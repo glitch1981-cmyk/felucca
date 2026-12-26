@@ -425,7 +425,7 @@ if [ -f build/gen/felucca_tables.h ]; then
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/swing_test" tests/swing_test.c -lm
     run "SWING: track + global at most 100, sequencer and SLICER step lengths, the SWG display" "$OUT/swing_test"
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -Itests -o "$OUT/grids_test" tests/grids_test.c -lm
-    run "Mutable Instruments Grids: original map interpolation, LFSR order, PPQN phase and Euclidean LUT" "$OUT/grids_test"
+    run "Mutable Instruments Grids: original maps/LFSR/Euclidean LUT, 24-PPQN phase, swing, drum routing and lane ownership" "$OUT/grids_test"
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/perform_test" tests/perform_test.c -lm
     mkdir -p build/perform_demo build/fx_demo build/throw_demo
     run "FX layer effects: on the 1/16, stereo, too-long REPEAT, SLICER, silent keys, idle bit-identical, clicks, OCT UP / DN, FLANGER, PHASER, the key map, dotted TIME, REV / ECHO THROW, cost, demos" "$OUT/perform_test" build/perform_demo build/fx_demo build/throw_demo
