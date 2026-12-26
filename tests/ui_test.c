@@ -4503,6 +4503,11 @@ static int test_grids_pages(void)
     set_engine_of(&trk[0], ENGI_DRUM);
     trk[0].engine = trk[0].eng_req;
     ok &= page_visible(p1) && page_visible(p2); /* any DRUM track can host the one module */
+    song.sel = 3;
+    set_engine_of(&trk[3], ENGI_DRUM);
+    trk[3].engine = trk[3].eng_req;
+    ok &= page_visible(p1) && page_visible(p2);
+    song.sel = 0;
     ui.home = 0; ui.page = (uint8_t)p1; page_entered(); frame();
     turn(EN_K1, 1); frame();
     ok &= grids_param[3] == 129 && grids_settings.density[0] == 129u;
