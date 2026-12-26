@@ -1,6 +1,6 @@
 # FM-1 generator modules: target architecture
 
-Status: design baseline agreed with the user on 2026-12-26. This document supersedes the earlier transport-/STEP-coupled Grids integration notes. Implementation is in progress. The first Grids refactor now has an independent clock path, fixed Track 1 ownership, and STEP playback suppression; host/target verification is pending.
+Status: design baseline agreed with the user on 2026-12-26. This document supersedes the earlier transport-/STEP-coupled Grids integration notes. Implementation is in progress. The first Grids refactor now has an independent clock path, selected-track ownership, and STEP playback suppression; host/target verification is pending.
 
 Repository: `glitch1981-cmyk/felucca`
 Working branch: `feature/fm1-grids-integration`
@@ -26,8 +26,8 @@ Grids and Marbles are independent generator modules, not alternate modes of the 
 - While owned, STEP editing/recording on those tracks is unavailable. The active pattern's data is neither read as a musical source nor written/modified by the generator.
 - Switching patterns must not change generator state or its output.
 - When OFF, the track(s) return to ordinary Felucca STEP playback and editing, with the stored pattern unchanged.
-- Grids ON/OFF owns Track 1 only. Marbles ON/OFF owns Tracks 2 and 3 together; it is one generator, not two instances.
-- Grids' legacy assigned-track byte is reserved/ignored; old projects migrate to fixed Track 1 ownership.
+- Grids ON/OFF assigns the currently selected track (any of the four); while ON, only that track is generator-owned. Marbles ON/OFF owns Tracks 2 and 3 together; it is one generator, not two instances.
+- The assigned-track byte remains active; legacy projects without it migrate to the default Track 4 assignment.
 - The generators must not alter the selected pattern, song rows, STEP data, or sequencer transport state.
 
 ## Sound engines remain Felucca's
