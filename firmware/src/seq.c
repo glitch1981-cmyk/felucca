@@ -119,10 +119,8 @@ void grids_params_changed(void)
         grids_set_settings(&grids_state, &grids_settings);
     if ((grids_param[7] != 0) != (grids_enabled_prev != 0)) {
         grids_enabled_prev = grids_param[7] != 0;
-        if (grids_enabled_prev) {
-            grids_param[8] = (int16_t)song.sel; /* assign the selected Felucca track */
+        if (grids_enabled_prev)
             grids_clock_reset();
-        }
     }
     fm1_irq_on();
 }
