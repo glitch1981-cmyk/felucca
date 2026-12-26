@@ -172,6 +172,21 @@ int main(void)
     uint32_t i, t;
     int bad = 0, ok;
 
+    /* Every Grids control is project state and must invalidate the autosave signature. */
+    {
+        int16_t saved[7];
+        uint32_t base;
+        memcpy(saved, grids_param, sizeof saved);
+        for (i = 0; i < 7u; ++i) {
+            base = autosave_sig();
+            grids_param[i] = (int16_t)(saved[i] ^ 1);
+            ok = autosave_sig() != base;
+            grids_param[i] = saved[i];
+            ok &= autosave_sig() == base;
+            bad += check("autosave signature tracks and restores Grids parameter", ok);
+        }
+    }
+
     bad += check("layout: SLICER after DETUNE, then the matrix just before P_E0",
                  P_SLCR == P_DETUNE + 1 && P_SLDEPTH + 1 == P_M1SRC && P_M4AMT + 1 == P_FM1_ATK && P_FM4_LEVEL + 1 == P_CHRD && P_VOIC + 1 == P_LN0 &&
                  P_LN7 + 1 == P_LSYNC && P_LSYNC + 3 == P_SQNT && P_SQNT + 1 == P_SPRD && P_SPRD + 1 == P_ITYPE &&
