@@ -8,6 +8,7 @@ static unsigned char host_samples[3][0x14000];
 #define FELUCCA_FLASH 0
 #define FELUCCA_VERSION "TEST"
 #define FELUCCA_CDC 1                                    /* (as the firmware: MENU > USB SERIAL switches the console) */
+#define HOSTSIM_EXTERNAL_IRQ_STUBS 1
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
