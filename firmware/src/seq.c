@@ -133,6 +133,7 @@ static void grids_clock_pulse(void)
         for (i = 0; i < 3u; i++)
             if (state & (1u << i))
                 trk_note_on(&trk[3], DRUM_LANE_NOTE[lane[i]],
+                            grids_state.settings.mode == GRIDS_MODE_DRUMS &&
                             (state & (1u << (i + 3u))) ? 127u : 96u);
     /* Use the step before TickClock advances it: the interval after the
      * third pulse still completes the current step's swung duration. */
