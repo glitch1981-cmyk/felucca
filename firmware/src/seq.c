@@ -82,10 +82,14 @@ static int drum_track(const track_t *t) { return ENGINES[eng_idx(t->eng_req)] ==
 
 #define GRIDS_CLOCK_GRID 24000u
 
-/* Grids can take over Kick, Snare and Closed Hat on track 4. K4 on GRIDS 2
- * enables that ownership; OFF leaves all eight DRUM lanes to the STEP sequencer.
- * Its 24-PPQN clock remains phase-locked to Felucca's transport either way. */
-int16_t grids_param[8] = {128, 128, 0, 128, 128, 128, 1, 0};
+/* One Grids module can be assigned to any DRUM track. Turning K4 ON on the selected
+ * DRUM track assigns it; OFF returns that track's BD/SD/HH to STEP. Other tracks
+ * and the remaining five lanes are never affected. The clock stays transport-locked. */
+int16_t grids_param[9] = {128, 128, 0, 128, 128, 128, 1, 0, NTRK - 1u};
+static uint32_t grids_target_index(void)
+{
+    return (uint32_t)clamp(grids_param[8], 0, NTRK - 1);
+}
 static grids_settings_t grids_settings = {
     .options.drums = {128u, 128u, 0u},
     .density = {128u, 128u, 128u},
@@ -140,7 +144,7 @@ static void grids_clock_reset(void)
  * is exactly 4 units per swing point. */
 static uint16_t grids_pulse_interval(uint32_t step)
 {
-    int32_t offset = 4 * track_swing(&trk[3]);
+    int32_t offset = 4 * track_swing(&trk[grids_target_index()]);
     return (uint16_t)(1000 + ((step & 1u) ? -offset : offset));
 }
 
@@ -155,10 +159,13 @@ static void grids_clock_pulse(void)
     uint8_t state = grids_tick(&grids_state, 1u);
     static const uint8_t lane[3] = {0u, 1u, 3u};
     uint32_t i;
-    if (drum_track(&trk[3]) && grids_param[7])
-        for (i = 0; i < 3u; i++)
-            if (state & (1u << i))
-                trk_note_on(&trk[3], DRUM_LANE_NOTE[lane[i]], grids_hit_velocity(state, i));
+    {
+        track_t *target = &trk[grids_target_index()];
+        if (drum_track(target) && grids_param[7])
+            for (i = 0; i < 3u; i++)
+                if (state & (1u << i))
+                    trk_note_on(target, DRUM_LANE_NOTE[lane[i]], grids_hit_velocity(state, i));
+    }
     /* Use the step before TickClock advances it: the interval after the
      * third pulse still completes the current step's swung duration. */
     grids_phase_to_next = grids_pulse_interval(step);
@@ -201,7 +208,7 @@ static void grids_clock_block(uint32_t seq_n, uint32_t external)
 }
 static int grids_track_active(const track_t *t)
 {
-    return song.playing && t == &trk[3] && drum_track(t) && grids_param[7] != 0;
+    return song.playing && t == &trk[grids_target_index()] && drum_track(t) && grids_param[7] != 0;
 }
 static int grids_lane_owned(uint32_t lane)
 {
