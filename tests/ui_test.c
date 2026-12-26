@@ -4528,7 +4528,7 @@ static int test_grids_pages(void)
     ok &= grids_param[7] == 1 && grids_param[8] == 0; /* OFF -> ON assigns selected Track 1 */
     song.sel = 3;
     ok &= !page_visible(p1) && !page_visible(p2); /* one module: controls follow its owner while ON */
-    set_engine_of(&trk[0], ENG_ANALOG);
+    set_engine_of(&trk[0], 0u); /* ANALOG is engine index 0 */
     trk[0].engine = trk[0].eng_req;
     ok &= page_visible(p1) && page_visible(p2); /* engine change must not strand the global ON/OFF control */
     set_engine_of(&trk[0], ENGI_DRUM);
