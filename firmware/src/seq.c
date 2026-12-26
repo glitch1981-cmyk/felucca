@@ -108,6 +108,7 @@ static void grids_clock_reset(void)
 {
     grids_ensure_init();
     grids_reset(&grids_state);
+    grids_set_settings(&grids_state, &grids_settings);
     grids_phase_remainder = 0u;
     grids_phase_to_next = 0u;
     grids_clock_started = 0u;
@@ -151,6 +152,11 @@ static void grids_clock_block(uint32_t seq_n, uint32_t external)
     if (!song.playing)
         return;
     grids_ensure_init();
+    if (!grids_clock_started) {
+        grids_clock_started = 1u;
+        grids_clock_pulse();                 /* Grids' step zero at transport start */
+        return;                              /* discard the pre-start part of this audio block */
+    }
     if (external) {
         phase = seq_n;
     } else {
@@ -162,11 +168,6 @@ static void grids_clock_block(uint32_t seq_n, uint32_t external)
             phase = numerator / quarter;
             grids_phase_remainder = numerator % quarter;
         }
-    }
-    if (!grids_clock_started) {
-        grids_clock_started = 1u;
-        grids_clock_pulse();                 /* Grids' step zero at transport start */
-        return;                              /* discard the pre-start part of this audio block */
     }
     while (phase >= grids_phase_to_next) {
         phase -= grids_phase_to_next;
