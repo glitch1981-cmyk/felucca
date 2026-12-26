@@ -1042,6 +1042,7 @@ static void edit_param(uint32_t slot, int32_t steps)
         if (slot == 0u) {
             preset_step(steps);
         } else if (slot == 1u) {
+            if (track_generator_owned(song.sel)) { ui_message("KIT ONLY"); return; }
             select_engine(eng_step(TSEL->eng_req, steps));
         } else if (slot == 2u) {
             preset_mark(steps > 0);
