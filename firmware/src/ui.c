@@ -429,9 +429,11 @@ static uint32_t layer_btn(void);
  * track's (its patch's operators, ui_fm6op.c) */
 static int page_visible(uint32_t i)
 {
-    if (PAGES[i].graph == GR_GRIDS)
+    if (PAGES[i].graph == GR_GRIDS) {
+        uint32_t target = (uint32_t)clamp(grids_param[8], 0, NTRK - 1);
         return TSEL->eng_req % NENGINES == ENGI_DRUM &&
-               (!grids_param[7] || song.sel == (uint32_t)grids_param[8]);
+               (!grids_param[7] || song.sel == target || trk[target].eng_req % NENGINES != ENGI_DRUM);
+    }
     if (PAGES[i].scope == SC_TRACK && PAGES[i].id[0] >= P_LN0 && PAGES[i].id[0] <= P_LN7)
         return TSEL->eng_req % NENGINES == ENGI_DRUM;
     if (PAGES[i].id[0] == P_FTYPE)                    /* FILTER (1.5, #104): ANALOG's */
