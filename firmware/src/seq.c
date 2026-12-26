@@ -1532,6 +1532,7 @@ static void events_block(uint32_t n)
         seq_stop();
         memset(&midi_clock, 0, sizeof midi_clock);
         midi_clock.mode = (uint8_t)clock_mode;
+        generator_clock_reset();
         midi_beat_samples = 0;
     }
     if (cin_left && !clock_mode)
@@ -1621,20 +1622,18 @@ static void events_block(uint32_t n)
     if (clock_mode) {
         seq_n = 0;
         gen_n = 0;
-        if (song.playing || grids_param[7]) {
+        if (song.playing) {
             uint32_t last = midi_clock.have_pulse ? midi_clock.last_ms : midi_clock.start_ms;
             if (fm1_ms - last > 500u) {
-                if (song.playing)
-                    seq_stop();                     /* cable loss must not leave sequencer notes held */
+                seq_stop();                         /* cable loss must not leave sequencer notes held */
                 midi_clock.tempo_valid = 0;
-                if (song.playing)
-                    clock_lost = (uint8_t)clock_mode;
+                clock_lost = (uint8_t)clock_mode;
             } else {
-                gen_n = midi_clock_advance(fm1_ms);
-                if (song.playing)
-                    seq_n = gen_n;
+                seq_n = midi_clock_advance(fm1_ms);
             }
         }
+        if (grids_param[7])
+            gen_n = generator_clock_advance(fm1_ms);
     }
     if (aud_req)
         seq_audition();                               /* (STEP PREVIEW: a step sounds, stopped) */
