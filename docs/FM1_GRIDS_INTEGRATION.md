@@ -35,7 +35,7 @@ Original Grids has seven main knobs: X, Y, Randomness, BD density, SD density, H
 
 - Port the algorithmic core to C for Felucca's single-C-translation-unit build; do not copy the AVR hardware wrapper wholesale.
 - Keep original Grids lookup tables in Flash/const storage.
-- Drive Grids from Felucca's sample-clock/transport and master BPM. Preserve Grids' 24-PPQN pulse and 32-step phase semantics.
+- Drive Grids from Felucca's sample-clock/transport and master BPM. Preserve Grids' 24-PPQN clock, three clock pulses per step, eight 32nd-note steps per quarter note, and 32-step pattern semantics.
 - Apply Felucca's native track-4 swing to Grids event timing exactly once. Confirm the mapping from Felucca's step swing to Grids' 8th-note grid in timing tests before treating it as complete.
 - Trigger the Felucca Kick/Snare/Closed Hat lanes through the existing DRUM Engine note path and translate Grids accents to hit velocity.
 - Filter only the three Grids-owned lanes from the ordinary track-4 step trigger path; do not disable the rest of track 4.
@@ -61,13 +61,13 @@ Original Grids has seven main knobs: X, Y, Randomness, BD density, SD density, H
 4. FM-1 target build, RAM/Flash map, and ISR CPU-budget measurements.
 5. Physical FM-1 test for control mapping, timing, lane routing, and saved project behavior.
 
-The first implementation slice now contains the standalone C algorithm core and the original 25-node / Euclidean lookup resources. It is compiled into Felucca's single translation unit. It is not yet called by the sequencer, has no UI controls or project persistence, and has not yet been built or run on an FM-1. The host regression test has been added to `tests/run_tests.sh` but has not yet been executed in this environment.
+The first implementation slice contains the standalone C algorithm core and the original 25-node / Euclidean lookup resources. The current integration now advances Grids from `events_block()` using Felucca's transport phase: external MIDI Clock phase units are consumed directly, while the internal sample clock is converted with a fractional carry. Grids step duration is 3000 units (eight steps per quarter); Felucca track-4 plus global swing is applied once by alternating the three-pulse step intervals. On track 4 with the DRUM engine, Grids triggers Kick/Snare/Closed Hat through `trk_note_on()`, and ordinary track-4 playback filters those three lanes (including explicit GM lane notes) while leaving Clap/Open Hat/Tom/Rim/Bell intact. `tests/hostsim.c` now compiles the Grids core, and `tests/grids_test.c` covers 24-PPQN phase, internal-clock fractional conversion, native swing, and lane ownership. The tests have not yet been executed; no FM-1 target build, memory/CPU budget check, or physical-device test has been performed. UI controls and project persistence remain pending.
 
 ## First implementation slice
 
 Files added:
 - `firmware/src/grids.h`: C state/settings API.
-- `firmware/src/grids.c`: original Grids pattern-generation logic in C, including exact LFSR polynomial/seed, update order, 5×5 node-map interpolation, density thresholds, accent bits, 32-step / 3-PPQN phase, Euclidean mode, and the original mode-dependent settings union (X/Y/Randomness become the three Euclidean lengths).
+- `firmware/src/grids.c`: original Grids pattern-generation logic in C, including exact LFSR polynomial/seed, update order, 5×5 node-map interpolation, density thresholds, accent bits, 32-step / 24-PPQN phase (three clock pulses per 32nd-note step; eight steps per quarter note), Euclidean mode, and the original mode-dependent settings union (X/Y/Randomness become the three Euclidean lengths).
 - `firmware/src/grids_resources.c`: original 25 × 96-byte node maps and 1024-entry Euclidean lookup table, kept as const data.
 - `tests/grids_test.c`: deterministic checks for the node-map corner, RNG sequence, PPQN step advance, Euclidean LUT and maximum table index.
 - `tests/run_tests.sh`: invokes the new host test.
