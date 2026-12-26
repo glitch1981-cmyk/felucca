@@ -4500,11 +4500,9 @@ static int test_grids_pages(void)
     ok = p1 < NPAGES && p2 < NPAGES && PAGES[p1].fam == FAM_ARP && PAGES[p2].fam == FAM_ARP &&
          str_eq(PAGES[p1 - 2u].title, "ARP") && str_eq(PAGES[p1 - 1u].title, "ARP 2");
     song.sel = 0;
-    ok &= !page_visible(p1) && !page_visible(p2);
-    song.sel = 3;
-    set_engine_of(&trk[3], ENGI_DRUM);
-    trk[3].engine = trk[3].eng_req;
-    ok &= page_visible(p1) && page_visible(p2);
+    set_engine_of(&trk[0], ENGI_DRUM);
+    trk[0].engine = trk[0].eng_req;
+    ok &= page_visible(p1) && page_visible(p2); /* any DRUM track can host the one module */
     ui.home = 0; ui.page = (uint8_t)p1; page_entered(); frame();
     turn(EN_K1, 1); frame();
     ok &= grids_param[3] == 129 && grids_settings.density[0] == 129u;
@@ -4522,7 +4520,7 @@ static int test_grids_pages(void)
     turn(EN_K3, -1); frame();                 /* MODE defaults to DRUMS (1); left selects EUCL (0) */
     ok &= grids_param[6] == 0 && grids_settings.mode == GRIDS_MODE_EUCLIDEAN;
     turn(EN_K4, 1); frame();
-    ok &= grids_param[7] == 1;
+    ok &= grids_param[7] == 1 && grids_param[8] == 0; /* OFF -> ON assigns selected Track 1 */
     turn(EN_K4, -1); frame();
     ok &= grids_param[7] == 0;
     if (!ok)
@@ -4531,7 +4529,7 @@ static int test_grids_pages(void)
                p1 >= 2u ? (uint32_t)str_eq(PAGES[p1 - 2u].title, "ARP") : 0u,
                p1 >= 1u ? (uint32_t)str_eq(PAGES[p1 - 1u].title, "ARP 2") : 0u,
                p1 < NPAGES ? (uint32_t)page_visible(p1) : 0u, p2 < NPAGES ? (uint32_t)page_visible(p2) : 0u,
-               trk[3].eng_req, grids_param[0], grids_param[1], grids_param[2], grids_param[3],
+               trk[0].eng_req, grids_param[0], grids_param[1], grids_param[2], grids_param[3],
                grids_param[4], grids_param[5], grids_param[6], grids_settings.mode);
     if (!ok) printf("  grids UI enable=%d mode-param=%d settings-mode=%u\n", grids_param[7], grids_param[6], grids_settings.mode);
     bad += check("ARP family: GRIDS has BD/SD/HH/X; GRIDS 2 has Y/CHAOS/MODE/GRID ON-OFF",
