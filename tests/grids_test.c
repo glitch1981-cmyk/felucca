@@ -133,13 +133,15 @@ int main(void)
     bad += check("subsequent external clock pulses continue generator phase independently",
                  generator_clock_advance(1040u) == 1000u && !song.playing);
 
-    /* Grids is fixed to Track 1; Track 4 remains a normal Felucca track. */
+    /* Grids is assigned to the selected Felucca track; the other tracks remain ordinary. */
     host_tracks_init();
     host_drums(&trk[0]);
     host_drums(&trk[3]);
     song.playing = 0u;
-    grids_param[7] = 1;
-    grids_param[8] = 0;
+    song.sel = 3u;
+    grids_param[7] = 0; grids_params_changed();
+    grids_param[8] = 3;
+    grids_param[7] = 1; grids_params_changed();
     grids_settings.options.drums.x = 0u;
     grids_settings.options.drums.y = 0u;
     grids_settings.options.drums.randomness = 0u;
@@ -153,8 +155,8 @@ int main(void)
             t1 += trk[0].v[i].active && trk[0].v[i].note == 36u;
             t4 += trk[3].v[i].active && trk[3].v[i].note == 36u;
         }
-        bad += check("Grids routes BD to Track 1 only", 
-                     grids_track_active(&trk[0]) && !grids_track_active(&trk[3]) && t1 == 1u && t4 == 0u);
+        bad += check("Grids routes BD to the assigned Track 4 only",
+                     !grids_track_active(&trk[0]) && grids_track_active(&trk[3]) && t1 == 0u && t4 == 1u);
     }
     {
         step_t step;
@@ -164,12 +166,13 @@ int main(void)
         step.vel = 96u;
         seq_step(&trk[0], &step, 0u, div_samples(2u), SEQ_ROLLED);
         seq_step(&trk[3], &step, 0u, div_samples(2u), SEQ_ROLLED);
-        bad += check("Grids ON excludes all Track 1 STEP events and leaves Track 4 untouched",
-                     trk[0].seq_n == 0u && trk[3].seq_n == 8u);
+        bad += check("Grids ON excludes all STEP events on its assigned track only",
+                     trk[0].seq_n == 8u && trk[3].seq_n == 0u);
     }
-    /* Explicit OFF restores the complete STEP path on Track 1. */
+    /* Explicit OFF restores the complete STEP path on the assigned Track 4. */
     host_tracks_init();
-    host_drums(&trk[0]);
+    host_drums(&trk[3]);
+    song.sel = 3u;
     song.playing = 0u;
     grids_param[0] = 0; grids_param[1] = 0; grids_param[2] = 0;
     grids_param[3] = grids_param[4] = grids_param[5] = 255; grids_param[6] = 1;
