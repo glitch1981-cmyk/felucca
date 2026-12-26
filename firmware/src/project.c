@@ -233,9 +233,9 @@ static uint32_t proj_hash(const void *p, uint32_t n)   /* FNV-1a over n bytes */
     return s;
 }
 static uint32_t proj_sum(const project_t *p) { return proj_hash(p, sizeof *p - 4u); }
-#define PROJ_GRIDS_MAGIC 0x31445247u             /* "GRD1", a backward-compatible FUNA reserved-tail extension */
-#define PROJ_GRIDS_BYTES 11u
-#define PROJ_GRIDS_OFF (PROJ_MIDI_OFF - PROJ_GRIDS_BYTES)
+#define PROJ_GRIDS_MAGIC 0xA7u                   /* marker in FM6 patch-byte high bits; older firmware masks these off */
+#define PROJ_GRIDS_META_OFF (16u * NTRK)          /* first 64 patch high bits already carry the User Bank metadata */
+_Static_assert(PROJ_GRIDS_META_OFF + 64u <= NTRK * FM6_PACKED, "FUN10 has room for Grids metadata in patch high bits");
 static void proj_grids_defaults(project_t *p)
 {
     static const uint8_t defaults[7] = {128u, 128u, 0u, 128u, 128u, 128u, 1u};
@@ -688,21 +688,24 @@ static int proj_pack(project_store_t *out, const project_t *q)
             b[pos++] = (uint8_t)(s->probability | (r >> 1) << 7);
         }
     }
-    if (pos + sizeof q->chain + sizeof q->motion > PROJ_GRIDS_OFF) return 0;
+    if (pos + sizeof q->chain + sizeof q->motion > PROJ_MIDI_OFF) return 0;
     memcpy(b + pos, &q->chain, sizeof q->chain); pos += sizeof q->chain;
     memcpy(b + pos, &q->motion, sizeof q->motion);
-    {
-        uint32_t grids_magic = PROJ_GRIDS_MAGIC, k;
-        for (k = 0; k < 7u; k++)
-            if (q->grids[k] > 255u) return 0;
-        if (q->grids[6] > 1u) return 0;
-        memcpy(b + PROJ_GRIDS_OFF, &grids_magic, sizeof grids_magic);
-        memcpy(b + PROJ_GRIDS_OFF + sizeof grids_magic, q->grids, sizeof q->grids);
-    }
     proj_midi_pack(b, q);
     memcpy(b + PROJ_FM6_OFF, q->fm6, sizeof q->fm6);
     for (i = 0; i < 16u * NTRK; i++)                    /* (PROJ_FM6_OFF: the User Bank sounds) */
         b[PROJ_FM6_OFF + i] |= (uint8_t)(((i / 8u < NTRK ? q->user[i / 8u] : q->utag[i / 8u - NTRK]) >> (i % 8u) & 1u) << 7);
+    {
+        uint32_t k, bit;
+        for (k = 0; k < 7u; k++)
+            if (q->grids[k] > 255u) return 0;
+        if (q->grids[6] > 1u) return 0;
+        for (bit = 0; bit < 8u; bit++)
+            b[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + bit] |= (uint8_t)(((PROJ_GRIDS_MAGIC >> bit) & 1u) << 7);
+        for (k = 0; k < 7u; k++)
+            for (bit = 0; bit < 8u; bit++)
+                b[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + 8u + k * 8u + bit] |= (uint8_t)(((q->grids[k] >> bit) & 1u) << 7);
+    }
     {   /* the name (0-padded; stops at the first 0) */
         char n[PROJ_NAME_LEN + 1u];
         memcpy(b + PROJ_NAME_OFF, n, proj_name_get(n, (const uint8_t *)q->name));
@@ -803,13 +806,18 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
     if (!proj_motion_ids(&q->motion, np) || !chain_valid(&q->chain) || !motion_valid(&q->motion)) return 0;
     proj_grids_defaults(q);
     if (v10) {
-        uint32_t grids_magic;
+        uint32_t grids_magic = 0u, k, bit;
         proj_midi_unpack(q, b);                         /* (1.5.5: 0 in every FUN10 before, FUN9..FUN7 have none) */
         for (i = 0; i < 16u * NTRK; i++)                /* (1.8.6: 0 in every FUN10 before; proj_user_of checks) */
             *(i / 8u < NTRK ? &q->user[i / 8u] : &q->utag[i / 8u - NTRK]) |= (uint8_t)((b[PROJ_FM6_OFF + i] >> 7) << (i % 8u));
-        memcpy(&grids_magic, b + PROJ_GRIDS_OFF, sizeof grids_magic);
+        for (bit = 0; bit < 8u; bit++)
+            grids_magic |= (uint32_t)(b[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + bit] >> 7) << bit;
         if (grids_magic == PROJ_GRIDS_MAGIC) {
-            memcpy(q->grids, b + PROJ_GRIDS_OFF + sizeof grids_magic, sizeof q->grids);
+            for (k = 0; k < 7u; k++) {
+                q->grids[k] = 0u;
+                for (bit = 0; bit < 8u; bit++)
+                    q->grids[k] |= (uint8_t)((b[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + 8u + k * 8u + bit] >> 7) << bit);
+            }
             if (q->grids[6] <= 1u)
                 q->grids_version = 1u;
             else
