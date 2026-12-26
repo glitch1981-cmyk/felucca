@@ -182,8 +182,8 @@ int main(void)
     grids_clock_block(0u, 1u);
     {
         uint32_t i, active = 0u;
-        for (i = 0; i < NVOICE; i++) active += trk[0].v[i].active != 0u;
-        bad += check("Grids OFF: no generated percussion trigger", !grids_track_active(&trk[0]) && !active);
+        for (i = 0; i < NVOICE; i++) active += trk[3].v[i].active != 0u;
+        bad += check("Grids OFF: no generated percussion trigger", !grids_track_active(&trk[3]) && !active);
     }
     grids_param[7] = 1;
     grids_params_changed();
@@ -191,17 +191,18 @@ int main(void)
     grids_clock_block(0u, 1u);
     {
         uint32_t i, kick = 0u, hat = 0u;
-        for (i = 0; i < NVOICE; i++) if (trk[0].v[i].active) {
-            kick += trk[0].v[i].note == 36u;
-            hat += trk[0].v[i].note == 42u;
+        for (i = 0; i < NVOICE; i++) if (trk[3].v[i].active) {
+            kick += trk[3].v[i].note == 36u;
+            hat += trk[3].v[i].note == 42u;
         }
-        bad += check("Grids ON: BD and HH trigger Track 1 through the DRUM Engine", grids_track_active(&trk[0]) && kick == 1u && hat == 1u);
+        bad += check("Grids ON: BD and HH trigger the assigned Track 4 through its engine", grids_track_active(&trk[3]) && kick == 1u && hat == 1u);
     }
 
     /* Reset voices so the following checks count only their own trigger path. */
     host_tracks_init();
     host_drums(&trk[0]);
     host_drums(&trk[3]);
+    song.sel = 3u;
     song.playing = 0u;
     /* OFF: all eight STEP lanes play. ON: the whole assigned track is owned. */
     {
@@ -211,16 +212,16 @@ int main(void)
         step.hit = 0xFFu;
         step.vel = 96u;
         grids_param[7] = 0;
-        seq_step(&trk[0], &step, 0u, div_samples(2u), SEQ_ROLLED);
-        bad += check("Grids OFF: Track 1 STEP sequencer retains all eight drum lanes", trk[0].seq_n == 8u);
+        seq_step(&trk[3], &step, 0u, div_samples(2u), SEQ_ROLLED);
+        bad += check("Grids OFF: assigned Track 4 STEP sequencer retains all eight drum lanes", trk[3].seq_n == 8u);
         grids_param[7] = 1;
-        seq_step(&trk[0], &step, 1u, div_samples(2u), SEQ_ROLLED);
-        bad += check("Grids ON: all Track 1 STEP events are suppressed", trk[0].seq_n == 0u);
         seq_step(&trk[3], &step, 1u, div_samples(2u), SEQ_ROLLED);
-        bad += check("Track 4 STEP events remain unchanged", trk[3].seq_n == 8u);
+        bad += check("Grids ON: all assigned Track 4 STEP events are suppressed", trk[3].seq_n == 0u);
+        seq_step(&trk[0], &step, 1u, div_samples(2u), SEQ_ROLLED);
+        bad += check("Track 1 STEP events remain unchanged", trk[0].seq_n == 8u);
     }
     grids_param[7] = 1;
-    host_drums(&trk[0]);
+    host_drums(&trk[3]);
     grids_settings.options.drums.x = 0u;
     grids_settings.options.drums.y = 0u;
     grids_settings.options.drums.randomness = 0u;
@@ -231,12 +232,12 @@ int main(void)
     {
         uint32_t i, kick = 0u, snare = 0u, hat = 0u, hat_vel = 0u;
         for (i = 0; i < NVOICE; i++)
-            if (trk[0].v[i].active) {
-                if (trk[0].v[i].note == 36u) kick++;
-                if (trk[0].v[i].note == 38u) snare++;
-                if (trk[0].v[i].note == 42u) { hat++; hat_vel = trk[0].v[i].vel; }
+            if (trk[3].v[i].active) {
+                if (trk[3].v[i].note == 36u) kick++;
+                if (trk[3].v[i].note == 38u) snare++;
+                if (trk[3].v[i].note == 42u) { hat++; hat_vel = trk[3].v[i].vel; }
             }
-        bad += check("Grids step zero triggers BD and accented HH through the DRUM Engine",
+        bad += check("Grids step zero triggers BD and accented HH through the assigned engine",
                      kick == 1u && snare == 0u && hat == 1u && hat_vel == 127u);
     }
     {
@@ -247,27 +248,26 @@ int main(void)
         step.time = ST_NOTE;
         step.hit = 0xFFu;
         step.vel = 96u;
-        seq_step(&trk[3], &step, 0u, div_samples(2u), SEQ_ROLLED);
-        for (i = 0; i < trk[3].seq_n; i++)
+        seq_step(&trk[0], &step, 0u, div_samples(2u), SEQ_ROLLED);
+        for (i = 0; i < trk[0].seq_n; i++)
             for (uint32_t j = 0; j < 5u; j++)
-                if (trk[3].seq_notes[i] == expected[j]) found |= 1u << j;
-        bad += check("ordinary track-4 pattern still triggers Clap/Open Hat/Tom/Rim/Bell only",
-                     trk[3].seq_n == 5u && found == 0x1Fu);
+                if (trk[0].seq_notes[i] == expected[j]) found |= 1u << j;
+        bad += check("ordinary Track 1 pattern still triggers Clap/Open Hat/Tom/Rim/Bell only",
+                     trk[0].seq_n == 5u && found == 0x1Fu);
         memset(&step, 0, sizeof step);
         step.time = ST_NOTE;
         step.n = 3u;
         step.note[0] = 36u; step.note[1] = 38u; step.note[2] = 42u;
         step.vel = 96u;
         seq_step(&trk[3], &step, 1u, div_samples(2u), SEQ_ROLLED);
-        seq_step(&trk[0], &step, 1u, div_samples(2u), SEQ_ROLLED);
         bad += check("explicit GM Kick/Snare/Closed Hat notes cannot bypass Grids ownership",
-                     trk[0].seq_n == 0u);
+                     trk[3].seq_n == 0u);
         song.playing = 0u;
         step.hit = 0xFFu;
         step.n = 0u;
-        seq_step(&trk[3], &step, 2u, div_samples(2u), SEQ_ROLLED);
-        bad += check("stopped STEP preview still exposes all eight ordinary drum lanes",
-                     trk[3].seq_n == 8u);
+        seq_step(&trk[0], &step, 2u, div_samples(2u), SEQ_ROLLED);
+        bad += check("stopped STEP preview still exposes all eight lanes on an unassigned track",
+                     trk[0].seq_n == 8u);
     }
     song.playing = 0u;
     grids_clock_reset();
