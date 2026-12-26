@@ -240,7 +240,7 @@ static uint32_t proj_sum(const project_t *p) { return proj_hash(p, sizeof *p - 4
 _Static_assert(PROJ_GRIDS_META_OFF + 80u <= NTRK * FM6_PACKED, "FUN10 has room for Grids metadata in patch high bits");
 static void proj_grids_defaults(project_t *p)
 {
-    static const uint8_t defaults[9] = {128u, 128u, 0u, 128u, 128u, 128u, 1u, 0u, NTRK - 1u};
+    static const uint8_t defaults[9] = {128u, 128u, 0u, 128u, 128u, 128u, 1u, 0u, 0u};
     memcpy(p->grids, defaults, sizeof defaults);
     p->grids_version = 3u;
 }
