@@ -216,6 +216,11 @@ static int grids_track_active(const track_t *t)
     /* Generator ownership is independent of sequencer transport. */
     return t == &trk[grids_target_index()] && drum_track(t) && grids_param[7] != 0;
 }
+
+int track_generator_owned(uint32_t index)
+{
+    return index == 0u && grids_param[7] != 0 && drum_track(&trk[0]);
+}
 /* the 27 keys from F: black or white, and the key's place among the keys of its colour (white 0..15, black
  * 0..10). The DRUM grid: white keys are steps, black keys 1..8 lanes, 9 ACC, 10 / 11 the page */
 static int key_black(uint32_t k) { return (int)((0x54Au >> ((k + 5u) % 12u)) & 1u); }
