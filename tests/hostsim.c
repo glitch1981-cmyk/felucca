@@ -41,6 +41,10 @@ static void fm1_delay_ms(uint32_t ms) { (void)ms; }
 #include "../firmware/src/song_chain.c"
 #include "../firmware/src/grids_resources.c"
 #include "../firmware/src/grids.c"
+/* The target protects Grids parameter updates with IRQ masking. Host tests are
+ * single-threaded, so provide no-op implementations for that target-only API. */
+static void fm1_irq_off(void) { }
+static void fm1_irq_on(void) { }
 #include "../firmware/src/seq.c"
 #define inst (trk[0])                   /* the single-part renders below: part 1 */
 
