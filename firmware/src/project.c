@@ -824,8 +824,8 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
                     q->grids[k] |= (uint8_t)((b[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + 8u + k * 8u + bit] >> 7) << bit);
             }
             if (grids_magic == PROJ_GRIDS_MAGIC_V1) {
-                q->grids[7] = 1u;                  /* legacy ON state; Grids is now fixed to Track 1 */
-                q->grids[8] = 0u;
+                q->grids[7] = 1u;                  /* legacy ON state; earlier builds assigned the module to Track 4 */
+                q->grids[8] = NTRK - 1u;
                 q->grids_version = 1u;
             } else if (grids_magic == PROJ_GRIDS_MAGIC) {
                 q->grids[8] = NTRK - 1u;           /* legacy target ignored; current assignment is fixed to Track 1 */
