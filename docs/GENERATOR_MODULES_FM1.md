@@ -12,10 +12,10 @@ Felucca has four tracks. The target assignment is fixed:
 
 | Track | Owner while module is ON | Musical output |
 |---|---|---|
-| 1 | Grids | BD / SD / HH |
-| 2 | One Marbles instance, X1 line | First melodic voice |
-| 3 | The same Marbles instance, X2 line | Second related melodic voice |
-| 4 | Native Felucca sequencer | Unchanged |
+| 1 | Grids by default; assignable to any unowned track | BD / SD / HH trigger stream |
+| 2 | Marbles X1 while Marbles is ON | First related melodic voice |
+| 3 | Marbles X2 while Marbles is ON | Second related melodic voice |
+| 4 | Native Felucca sequencer by default | Unchanged |
 
 Grids and Marbles are independent generator modules, not alternate modes of the STEP sequencer.
 
@@ -26,8 +26,8 @@ Grids and Marbles are independent generator modules, not alternate modes of the 
 - While owned, STEP editing/recording on those tracks is unavailable. The active pattern's data is neither read as a musical source nor written/modified by the generator.
 - Switching patterns must not change generator state or its output.
 - When OFF, the track(s) return to ordinary Felucca STEP playback and editing, with the stored pattern unchanged.
-- Grids ON/OFF assigns the currently selected track (any of the four); while ON, only that track is generator-owned. Marbles ON/OFF owns Tracks 2 and 3 together; it is one generator, not two instances.
-- The assigned-track byte remains active; legacy projects without it migrate to the default Track 4 assignment.
+- Grids ON assigns the currently selected track; the module may own any one track that is not already reserved by another active generator. New projects default to Track 1. Marbles ON/OFF owns Tracks 2 and 3 together; it is one generator, not two instances.
+- The assigned-track byte remains active. Older A7/A8 Grids payloads retain their historical Track 4 assignment during migration.
 - The generators must not alter the selected pattern, song rows, STEP data, or sequencer transport state.
 
 ## Sound engines remain Felucca's
@@ -57,7 +57,7 @@ Grids must trigger the Felucca percussion voices through the existing sound/voic
 ## Grids behavior and UI
 
 - Preserve the original Mutable Instruments Grids algorithm and controls: original 5x5 drum-map interpolation, X/Y, randomness/chaos, BD/SD/HH density, original DRUMS and Euclidean modes, accent behavior, LFSR polynomial/seed/update order, and original timing semantics.
-- Grids is assigned to Track 1 in this project layout. It uses Felucca's selected drum KIT and the existing BD/SD/HH percussion voices.
+- Grids defaults to Track 1 but can be assigned to another available track. It uses that track's selected Felucca sound/preset; selecting a DRUM kit gives the original BD/SD/HH percussion timbres.
 - Provide dedicated Grids control pages and an independent ON/OFF control. Keep the original Grids control model; Felucca owns clock source and tempo, so do not add a duplicate Grids tempo control.
 - The generator's UI must not expose STEP editing while Grids is ON, but must leave instrument preset, sound parameters, effects and mixer controls accessible.
 
