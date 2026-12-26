@@ -39,6 +39,7 @@ static uint32_t song_probe(uint32_t *blocks)
         /* Keep this legacy SONG golden focused on lane/clock behavior: Grids has its own
          * integration tests and intentionally owns track 4 when that track is DRUM. */
         set_engine_of(&trk[NTRK - 1u], 0u);
+        trk[NTRK - 1u].engine = trk[NTRK - 1u].eng_req; /* host probe: apply the engine without a main-loop frame */
         project_save(s);
     }
     chain_config.count = 3;
