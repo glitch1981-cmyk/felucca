@@ -23,6 +23,9 @@ static unsigned char host_samples[3][0x14000];
 #if !defined(FELUCCA_CPU2) || FELUCCA_CPU2
 #include "c1_host.h"
 #endif
+static void fm1_irq_off(void);
+static void fm1_irq_on(void);
+#define HOSTSIM_EXTERNAL_IRQ_STUBS 1
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
