@@ -4503,21 +4503,21 @@ static int test_grids_pages(void)
     ok &= page_visible(p1) && page_visible(p2);
     ui.home = 0; ui.page = (uint8_t)p1; page_entered(); frame();
     turn(EN_K1, 1); frame();
-    ok &= grids_param[0] == 129 && grids_settings.options.drums.x == 129u;
-    turn(EN_K2, -1); frame();
-    ok &= grids_param[1] == 127 && grids_settings.options.drums.y == 127u;
-    turn(EN_K3, 1); frame();
-    ok &= grids_param[2] == 1 && grids_settings.options.drums.randomness == 1u;
-    turn(EN_K4, -1); frame();
-    ok &= grids_param[6] == 0 && grids_settings.mode == GRIDS_MODE_EUCLIDEAN;
-    ui.page = (uint8_t)p2; page_entered(); frame();
-    turn(EN_K1, 1); frame();
     ok &= grids_param[3] == 129 && grids_settings.density[0] == 129u;
     turn(EN_K2, -1); frame();
     ok &= grids_param[4] == 127 && grids_settings.density[1] == 127u;
     turn(EN_K3, 1); frame();
     ok &= grids_param[5] == 129 && grids_settings.density[2] == 129u;
-    bad += check("ARP family: first Grids page has X/Y/CHAOS/MODE; second has BD/SD/HH",
+    turn(EN_K4, -1); frame();
+    ok &= grids_param[0] == 127 && grids_settings.options.drums.x == 127u;
+    ui.page = (uint8_t)p2; page_entered(); frame();
+    turn(EN_K1, 1); frame();
+    ok &= grids_param[1] == 129 && grids_settings.options.drums.y == 129u;
+    turn(EN_K2, -1); frame();
+    ok &= grids_param[2] == 127 && grids_settings.options.drums.randomness == 127u;
+    turn(EN_K3, 1); frame();
+    ok &= grids_param[6] == 0 && grids_settings.mode == GRIDS_MODE_EUCLIDEAN;
+    bad += check("ARP family: first Grids page has BD/SD/HH/X; second has Y/CHAOS/MODE",
                  ok);
     grids_param[0] = 128; grids_param[1] = 128; grids_param[2] = 0;
     grids_param[3] = grids_param[4] = grids_param[5] = 128; grids_param[6] = 1;
