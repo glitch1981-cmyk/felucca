@@ -4540,7 +4540,7 @@ static int test_grids_pages(void)
     bad += check("ARP family: GRIDS has BD/SD/HH/X; GRIDS 2 has Y/CHAOS/MODE/GRID ON-OFF",
                  ok);
     grids_param[0] = 128; grids_param[1] = 128; grids_param[2] = 0;
-    grids_param[3] = grids_param[4] = grids_param[5] = 128; grids_param[6] = 1; grids_param[7] = 0;
+    grids_param[3] = grids_param[4] = grids_param[5] = 128; grids_param[6] = 1; grids_param[7] = 0; grids_param[8] = NTRK - 1u;
     grids_params_changed();
     ui_power_on();
     return bad;
