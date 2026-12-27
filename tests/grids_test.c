@@ -151,7 +151,7 @@ int main(void)
     grids_settings.density[0] = grids_settings.density[1] = grids_settings.density[2] = 255u;
     grids_settings.mode = GRIDS_MODE_DRUMS;
     grids_clock_reset();
-    grids_clock_block(0u, 1u);
+    events_block(0u); /* production order: consume pending panic before the generator emits */
     {
         uint32_t i, t1 = 0u, t4 = 0u;
         for (i = 0; i < NVOICE; i++) {
@@ -191,9 +191,8 @@ int main(void)
     grids_param[3] = grids_param[4] = grids_param[5] = 255; grids_param[6] = 1;
     grids_param[7] = 0;
     grids_params_changed();
-    trk_all_off(&trk[3]); /* discard voices triggered by the preceding ON test */
     grids_clock_reset();
-    grids_clock_block(0u, 1u);
+    events_block(0u); /* OFF hand-back must release voices through the normal block path */
     {
         uint32_t i, active = 0u;
         for (i = 0; i < NVOICE; i++) active += trk[3].v[i].active != 0u;
@@ -212,7 +211,7 @@ int main(void)
     grids_param[7] = 1;
     grids_params_changed();
     grids_clock_reset();
-    grids_clock_block(0u, 1u);
+    events_block(0u);
     {
         uint32_t i, kick = 0u, hat = 0u;
         for (i = 0; i < NVOICE; i++) if (trk[3].v[i].active) {
@@ -252,7 +251,7 @@ int main(void)
     grids_settings.density[0] = grids_settings.density[1] = grids_settings.density[2] = 255u;
     grids_settings.mode = GRIDS_MODE_DRUMS;
     grids_clock_reset();
-    grids_clock_block(0u, 1u);
+    events_block(0u);
     {
         uint32_t i, kick = 0u, snare = 0u, hat = 0u, hat_vel = 0u;
         for (i = 0; i < NVOICE; i++)
