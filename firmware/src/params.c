@@ -222,7 +222,7 @@ static const param_desc_t GP[G_COUNT] = {
     [G_INFO] = PD("RAND", F_PCT, 0, 127, 0),    /* Grids randomness; former INFO value was display-only */
 
     [G_SLOT] = {"SLOT", F_INT, 1, 4, 1, N_SLOT, 0},   /* 1.8: A..D as the list, the header and SONG (values 1..4) */
-    [G_NAME] = PE("NAME", N_DASH, 0),
+    [G_NAME] = PE("MARB", N_ONOFF, 0), /* Marbles generator enable; legacy NAME action was unused */
     [G_LOAD] = PE("LOAD", N_GO, 0),
     [G_SAVE] = PE("SAVE", N_GO, 0),
     [G_ENGSEL] = PE("ENG", N_ENGNAME, 0),
@@ -510,6 +510,9 @@ static const page_t PAGES[] = {
                                                                              * list, PLAY and CLEAR (ui_events.c) */
     {"GRIDS", FAM_SEQ, SC_GLOBAL, GR_NONE, {G_SYNC, G_DRLVL, G_DRREV, G_INFO}},
     {"GRID DENS", FAM_SEQ, SC_TRACK, GR_NONE, {P_GRIDS_BD, P_GRIDS_SD, P_GRIDS_HH, 0xFF}},
+    {"MARBLES", FAM_ARP, SC_GLOBAL, GR_NONE, {G_NAME, 0xFF, 0xFF, 0xFF}},
+    {"MARBLES T", FAM_ARP, SC_TRACK, GR_NONE, {P_GRIDS_BD, P_GRIDS_SD, P_GRIDS_HH, 0xFF}},
+    {"MARBLES X", FAM_ARP, SC_TRACK, GR_NONE, {P_GRIDS_HH, P_GRIDS_SD, P_GRIDS_BD, 0xFF}},
     /* HOME's pages (1.2): HOME tapped on HOME the MIXER (up to 1.1.5 GLO's; LEVEL PAN REV MUTE), again CLOCK (up to 1.1.5
      * GLO > GLOBAL; its TUNE is MENU > AUDIO's now), again HOME (ui.c home_tap) */
     {"MIXER", FAM_TRK, SC_TRK, GR_TRK, {0, 1, 2, 3}},
@@ -518,12 +521,27 @@ static const page_t PAGES[] = {
 #define NPAGES (sizeof(PAGES) / sizeof(PAGES[0]))
 static uint8_t mod_ui_slot;      /* the MOD page: the matrix slot (0..3) KNOB 2..4 edit */
 
+static const param_desc_t marbles_t_desc[3] = {
+    PD("RATE", F_PCT, 0, 127, 64), PD("BIAS", F_PCT, 0, 127, 64), PD("JIT", F_PCT, 0, 127, 64)
+};
+static const param_desc_t marbles_x_desc[3] = {
+    PD("SPRD", F_PCT, 0, 127, 64), PD("BIAS", F_PCT, 0, 127, 64), PD("STEPS", F_PCT, 0, 127, 64)
+};
+
 static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **valp)
 {
     uint32_t id = pg->id[slot];
     if (id == 0xFFu) {
         *valp = 0;
         return 0;
+    }
+    if (pg->fam == FAM_ARP && pg->id[0] == P_GRIDS_BD) {
+        *valp = &TSEL->p[id];
+        return &marbles_t_desc[slot];
+    }
+    if (pg->fam == FAM_ARP && pg->id[0] == P_GRIDS_HH) {
+        *valp = &TSEL->p[id];
+        return &marbles_x_desc[slot];
     }
     if (pg->scope == SC_STEP || pg->scope == SC_TRK) {
         *valp = 0;
