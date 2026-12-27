@@ -34,6 +34,24 @@
 
 namespace stmlib {
 
+/* Marbles uses small integer step counts here. Construct their exact
+ * IEEE-754 representation without requiring a target int-to-float helper. */
+inline float IntegerToFloatSmall(int32_t value) {
+  union { float f; uint32_t u; } result;
+  uint32_t magnitude = value < 0 ? static_cast<uint32_t>(-value) :
+                                   static_cast<uint32_t>(value);
+  uint32_t msb = 0u;
+  if (!magnitude) {
+    result.u = 0u;
+    return result.f;
+  }
+  while (magnitude >> (msb + 1u)) ++msb;
+  uint32_t significand = magnitude << (23u - msb);
+  result.u = (value < 0 ? 0x80000000u : 0u) |
+             ((msb + 127u) << 23) | (significand & 0x7FFFFFu);
+  return result.f;
+}
+
 class HysteresisQuantizer {
  public:
   HysteresisQuantizer() { }
@@ -88,7 +106,7 @@ class HysteresisQuantizer2 {
     num_steps_ = num_steps;
     hysteresis_ = hysteresis;
 
-    scale_ = static_cast<float>(symmetric ? num_steps - 1 : num_steps);
+    scale_ = IntegerToFloatSmall(symmetric ? num_steps - 1 : num_steps);
     offset_ = symmetric ? 0.0f : -0.5f;
 
     quantized_value_ = 0;
