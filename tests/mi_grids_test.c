@@ -40,6 +40,12 @@ int main(void)
     check("32-step phase wraps after 96 clock pulses", mi_grids_step(&a) == 0u);
 
     mi_grids_reset(&a);
+    for (i = 0; i < 7u; ++i)
+        mi_grids_tick_clock(&a, 1u);
+    check("phase advances before transport reset", mi_grids_step(&a) != 0u);
+    mi_grids_reset(&a);
+    check("transport reset returns Grids to step zero", mi_grids_step(&a) == 0u);
+
     mi_grids_set_drum_settings(&a, 128u, 128u, 0u, full);
     for (i = 0; i < 96u; ++i) {
         mi_grids_tick_clock(&a, 1u);
