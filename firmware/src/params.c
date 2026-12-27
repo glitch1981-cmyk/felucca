@@ -594,7 +594,7 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
         (pg->id[0] == P_M_DV || (pg->id[0] >= P_M_TMODEL && pg->id[0] <= P_M_TPWS))) {
         *valp = &trk[1].p[id];
         if (pg->id[0] == P_M_TMODEL && slot == 1u) {
-            uint8_t model = (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 5);
+            uint8_t model = (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 6);
             uint8_t range = (uint8_t)clamp(trk[1].p[P_M_TRANGE], 0, 2);
             uint16_t bpm = (uint16_t)clamp(song.g[G_BPM], 40, 240);
             if (mi_generator_marbles_range_limit(range, bpm, model) != range)
