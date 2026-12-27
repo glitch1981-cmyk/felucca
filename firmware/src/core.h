@@ -351,7 +351,27 @@ typedef struct track {
 /* the audio ISR indexes trk[] with a multiply by a small immediate and a shift while the size is a multiple of 16; 1.5's
  * new track parameters (the INSERT, the filter TYPE, ENV SYNC) and state would make it no multiple (the constant
  * loaded first: +3 % on the ISR's static cost, target_budget.py): one pad, rsv_sz, keeps it */
+#define FELUCCA_TRACK_SIZE_DIAGNOSTIC 1
+#if FELUCCA_TRACK_SIZE_DIAGNOSTIC
+_Static_assert(sizeof(track_t) % 16u == 0u, "track_t mod16 = 0");
+_Static_assert(sizeof(track_t) % 16u == 1u, "track_t mod16 = 1");
+_Static_assert(sizeof(track_t) % 16u == 2u, "track_t mod16 = 2");
+_Static_assert(sizeof(track_t) % 16u == 3u, "track_t mod16 = 3");
+_Static_assert(sizeof(track_t) % 16u == 4u, "track_t mod16 = 4");
+_Static_assert(sizeof(track_t) % 16u == 5u, "track_t mod16 = 5");
+_Static_assert(sizeof(track_t) % 16u == 6u, "track_t mod16 = 6");
+_Static_assert(sizeof(track_t) % 16u == 7u, "track_t mod16 = 7");
+_Static_assert(sizeof(track_t) % 16u == 8u, "track_t mod16 = 8");
+_Static_assert(sizeof(track_t) % 16u == 9u, "track_t mod16 = 9");
+_Static_assert(sizeof(track_t) % 16u == 10u, "track_t mod16 = 10");
+_Static_assert(sizeof(track_t) % 16u == 11u, "track_t mod16 = 11");
+_Static_assert(sizeof(track_t) % 16u == 12u, "track_t mod16 = 12");
+_Static_assert(sizeof(track_t) % 16u == 13u, "track_t mod16 = 13");
+_Static_assert(sizeof(track_t) % 16u == 14u, "track_t mod16 = 14");
+_Static_assert(sizeof(track_t) % 16u == 15u, "track_t mod16 = 15");
+#else
 _Static_assert(sizeof(track_t) % 16u == 0, "track_t: a multiple of 16 bytes (a cheap trk[] index on the target)");
+#endif
 
 typedef struct {
     int16_t g[G_COUNT];
