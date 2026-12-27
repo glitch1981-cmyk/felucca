@@ -79,15 +79,19 @@ enum {                          /* per-track parameters */
     P_FTYPE,                                   /* 1.5 (#104): ANALOG's filter TYPE, LP (as before) / BP / HP (eng_analog.c) */
     P_ESYNC,                                   /* 1.5 (#175): ENV SYNC: ATK DEC REL as note values of the tempo (voice.c) */
     P_ATSNS, P_ATDST, P_ATAMT,                 /* 1.8: AFTERTOUCH: the keys' pressure (keytouch.c) and its routing (mod.c) */
-    /* Grids controls plus 13 compact Marbles controls. Y DIV reuses P_ED_FX; Y RANGE reuses G_MIDI.
+    /* 13 compact Marbles controls. Y DIV reuses P_ED_FX; Y RANGE reuses G_MIDI.
      * T/X Deja Vu modes share one 9-state field; Y Deja Vu/length/scale are fixed by the original module. */
-    P_GRIDS_BD, P_GRIDS_SD, P_GRIDS_HH,
     P_M_TMODEL, P_M_TRANGE, P_M_TDEJA, P_M_TLEN, P_M_TPW, P_M_TPWS,
     P_M_XMODE, P_M_XRANGE, P_M_DV, P_M_XSCALE,
     P_M_YSPREAD, P_M_YBIAS, P_M_YSTEPS,
     P_E0, P_E1, P_E2, P_E3, P_E4, P_E5, P_E6, P_E7,
     P_COUNT
 };
+/* Generator-only per-track controls stay outside P[]: the 7-bit motion
+ * parameter namespace and FUN10's fixed parameter stream must remain intact. */
+#define P_GRIDS_BD 0xF0u
+#define P_GRIDS_SD 0xF1u
+#define P_GRIDS_HH 0xF2u
 
 enum {                          /* global parameters */
     G_BPM, G_SWING, G_CLOCK, G_TUNE,
@@ -326,9 +330,9 @@ typedef struct track {
     uint8_t lfo_wrap;            /* the LFO's phase wrapped this block: its S&H is drawn after the parts (voice.c) */
     uint32_t esync_k[3];         /* ATK's step, DEC's and REL's coefficient (Q16) this block (voice.c esync_coef) */
     uint8_t spread_on;           /* SPREAD this block (fx.c mix_part, voice.c track_render) */
-    uint8_t rsv_sz[21];          /* preserve the 16-byte track stride after Grids + Marbles modulation state (+4 B) */
+    uint8_t rsv_sz[27];          /* preserve the 16-byte track stride after Grids + Marbles modulation state (+4 B) */
 #else
-    uint8_t rsv_sz[18];          /* preserve the 16-byte track stride after Grids + Marbles modulation state (+4 B) */
+    uint8_t rsv_sz[24];          /* preserve the 16-byte track stride after Grids + Marbles modulation state (+4 B) */
 #endif
     int16_t armp, aholdp;        /* P_AMODE / P_AHOLD as last seen by the ISR */
     /* engine switch (voice.c engine_block): the old engine's voices fade out, then it switches */
