@@ -1,0 +1,120 @@
+#include "mi_marbles.h"
+#include <new>
+#include <stdint.h>
+#include <math.h>
+
+#include "marbles/random/random_generator.h"
+#include "marbles/random/random_stream.h"
+#include "marbles/random/t_generator.h"
+#include "marbles/random/x_y_generator.h"
+#include "marbles/random/quantizer.h"
+
+namespace {
+alignas(marbles::RandomGenerator) uint8_t random_generator_storage[sizeof(marbles::RandomGenerator)];
+alignas(marbles::RandomStream) uint8_t random_stream_storage[sizeof(marbles::RandomStream)];
+alignas(marbles::TGenerator) uint8_t t_generator_storage[sizeof(marbles::TGenerator)];
+alignas(marbles::XYGenerator) uint8_t xy_generator_storage[sizeof(marbles::XYGenerator)];
+
+marbles::RandomGenerator* random_generator;
+marbles::RandomStream* random_stream;
+marbles::TGenerator* t_generator;
+marbles::XYGenerator* xy_generator;
+
+float ramp_external[MI_MARBLES_MAX_BLOCK];
+float ramp_master[MI_MARBLES_MAX_BLOCK];
+float ramp_slave_1[MI_MARBLES_MAX_BLOCK];
+float ramp_slave_2[MI_MARBLES_MAX_BLOCK];
+
+inline float unit(uint8_t value) {
+    return static_cast<float>(value) * (1.0f / 127.0f);
+}
+}
+
+extern "C" double fabs(double x) { return x < 0.0 ? -x : x; }
+extern "C" float fabsf(float x) { return x < 0.0f ? -x : x; }
+extern "C" float sqrtf(float x) {
+    if (x <= 0.0f)
+        return 0.0f;
+    union { float f; uint32_t u; } v;
+    v.f = x;
+    v.u = (v.u >> 1) + 0x1fc00000u;
+    float y = v.f;
+    for (uint32_t i = 0; i < 5u; ++i)
+        y = 0.5f * (y + x / y);
+    return y;
+}
+
+extern "C" void mi_marbles_init(uint32_t seed, uint32_t sample_rate) {
+    random_generator = new (random_generator_storage) marbles::RandomGenerator();
+    random_stream = new (random_stream_storage) marbles::RandomStream();
+    t_generator = new (t_generator_storage) marbles::TGenerator();
+    xy_generator = new (xy_generator_storage) marbles::XYGenerator();
+
+    random_generator->Init(seed ? seed : 1u);
+    random_stream->Init(random_generator);
+    t_generator->Init(random_stream, static_cast<float>(sample_rate));
+    xy_generator->Init(random_stream, static_cast<float>(sample_rate));
+
+    marbles::Scale major;
+    major.InitMajor();
+    xy_generator->LoadScale(0, major);
+}
+
+extern "C" void mi_marbles_process(const uint8_t *clock_flags, uint32_t n, uint8_t reset,
+                                   float t_rate, float t_bias, float t_jitter,
+                                   float x_spread, float x_bias, float x_steps,
+                                   uint8_t *gate_out, float *voltage_out) {
+    if (!t_generator || !xy_generator || !clock_flags || !gate_out || !voltage_out ||
+        n == 0u || n > MI_MARBLES_MAX_BLOCK)
+        return;
+
+    t_generator->set_model(marbles::T_GENERATOR_MODEL_COMPLEMENTARY_BERNOULLI);
+    t_generator->set_range(marbles::T_GENERATOR_RANGE_1X);
+    t_generator->set_rate(t_rate);
+    t_generator->set_bias(t_bias);
+    t_generator->set_jitter(t_jitter);
+    t_generator->set_deja_vu(0.0f);
+    t_generator->set_length(16);
+    t_generator->set_pulse_width_mean(0.5f);
+    t_generator->set_pulse_width_std(0.0f);
+
+    marbles::GroupSettings x;
+    x.control_mode = marbles::CONTROL_MODE_IDENTICAL;
+    x.voltage_range = marbles::VOLTAGE_RANGE_FULL;
+    x.register_mode = false;
+    x.register_value = 0.0f;
+    x.spread = x_spread;
+    x.bias = x_bias;
+    x.steps = x_steps;
+    x.deja_vu = 0.0f;
+    x.scale_index = 0;
+    x.length = 16;
+    x.ratio.p = 1;
+    x.ratio.q = 1;
+
+    marbles::GroupSettings y;
+    y.control_mode = marbles::CONTROL_MODE_IDENTICAL;
+    y.voltage_range = marbles::VOLTAGE_RANGE_FULL;
+    y.register_mode = false;
+    y.register_value = 0.0f;
+    y.spread = 0.5f;
+    y.bias = 0.5f;
+    y.steps = 0.0f;
+    y.deja_vu = 0.0f;
+    y.scale_index = 0;
+    y.length = 16;
+    y.ratio.p = 1;
+    y.ratio.q = 1;
+
+    marbles::Ramps ramps = {
+        ramp_external,
+        ramp_master,
+        {ramp_slave_1, ramp_slave_2}
+    };
+    bool reset_t = reset != 0u;
+    bool reset_xy = reset != 0u;
+    const stmlib::GateFlags* clock = reinterpret_cast<const stmlib::GateFlags*>(clock_flags);
+    t_generator->Process(true, &reset_t, clock, ramps, reinterpret_cast<bool*>(gate_out), n);
+    xy_generator->Process(marbles::CLOCK_SOURCE_INTERNAL_T1_T2_T3, x, y,
+                          &reset_xy, clock, ramps, voltage_out, n);
+}
