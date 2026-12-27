@@ -28,8 +28,9 @@ and `firmware/src/mi_grids_resources.c` retains its original `GPL-3.0-or-later` 
 repository's GPL-3.0 license text is in `LICENSE`.
 
 The Mutable Instruments Marbles T/X-Y algorithms and the included STMLib support files are from
-the same upstream commit and retain their MIT notices. Their source is in `firmware/third_party/mi/`
-with the FM-1 C/C++ boundary in `firmware/src/mi_marbles.{h,cpp}`; the MIT terms are also collected
+the same upstream commit and retain their MIT notices. Their source is in `firmware/third_party/mi/`;
+the STMLib lookup-table and RNG translation units are in `firmware/src/mi/stmlib/`. The FM-1 C/C++
+boundary is in `firmware/src/mi_marbles.{h,cpp}`; the MIT terms are also collected
 in `LICENSES/MIT-Marbles.txt`. The firmware built with them is distributed with the source notices
 and corresponding licences intact.
 
