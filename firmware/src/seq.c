@@ -940,6 +940,7 @@ static void seq_start(void)
     midi_grid_reset();
     mi_grids_release();
     mi_grids_clock_reset();
+    mi_marbles_reset_pending = 1u;
     if (mi_grids_initialized) mi_grids_reset(&mi_grids);
     motion_begin();
     chain_start();
@@ -978,6 +979,8 @@ static void seq_stop(void)
     uint32_t i;
     song.playing = 0;
     mi_grids_release();
+    mi_marbles_release();
+    mi_marbles_reset_pending = 1u;
     mi_grids_clock_reset();
     cin_left = 0;                                  /* (a count-in: cancelled, nothing recorded) */
     cin_flush = 0;
