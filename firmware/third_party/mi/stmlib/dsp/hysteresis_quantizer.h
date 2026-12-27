@@ -70,9 +70,9 @@ class HysteresisQuantizer {
   }
 
   inline int Process(int base, float value, int num_steps, float hysteresis) {
-    value *= static_cast<float>(num_steps - 1);
-    value += static_cast<float>(base);
-    float hysteresis_feedback = value > static_cast<float>(quantized_value_)
+    value *= IntegerToFloatSmall(num_steps - 1);
+    value += IntegerToFloatSmall(base);
+    float hysteresis_feedback = value > IntegerToFloatSmall(quantized_value_)
         ? -hysteresis
         : hysteresis;
     int q = static_cast<int>(value + hysteresis_feedback + 0.5f);
@@ -119,9 +119,9 @@ class HysteresisQuantizer2 {
   inline int Process(int base, float value) {
     value *= scale_;
     value += offset_;
-    value += static_cast<float>(base);
+    value += IntegerToFloatSmall(base);
 
-    float hysteresis_sign = value > static_cast<float>(quantized_value_)
+    float hysteresis_sign = value > IntegerToFloatSmall(quantized_value_)
         ? -1.0f
         : +1.0f;
     int q = static_cast<int>(value + hysteresis_sign * hysteresis_ + 0.5f);
