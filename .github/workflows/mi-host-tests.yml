@@ -1,0 +1,57 @@
+name: Mutable Instruments host tests
+
+on:
+  push:
+    branches:
+      - restart/fm1-grids-marbles
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'firmware/src/mi_*'
+      - 'firmware/third_party/mi/marbles/**'
+      - 'firmware/third_party/mi/stmlib/**'
+      - 'tests/mi_*'
+      - '.github/workflows/mi-host-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mi-host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build and test Grids adapter
+        run: |
+          cc -std=c11 -O2 -w -Ifirmware/src \
+            -o /tmp/mi_grids_test \
+            tests/mi_grids_test.c \
+            firmware/src/mi_grids.c \
+            firmware/src/mi_grids_resources.c
+          /tmp/mi_grids_test
+
+      - name: Build and test original Marbles algorithms
+        run: |
+          c++ -std=c++11 -O2 -fno-exceptions -fno-rtti \
+            -Ifirmware/src \
+            -Ifirmware/third_party/mi \
+            -Ifirmware/third_party/mi/ministd \
+            -o /tmp/mi_marbles_test \
+            tests/mi_marbles_test.cpp \
+            firmware/src/mi_marbles.cpp \
+            firmware/third_party/mi/marbles/random/t_generator.cc \
+            firmware/third_party/mi/marbles/random/x_y_generator.cc \
+            firmware/third_party/mi/marbles/random/output_channel.cc \
+            firmware/third_party/mi/marbles/random/quantizer.cc \
+            firmware/third_party/mi/marbles/random/discrete_distribution_quantizer.cc \
+            firmware/third_party/mi/marbles/random/lag_processor.cc \
+            firmware/third_party/mi/marbles/ramp/ramp_extractor.cc \
+            firmware/third_party/mi/marbles/resources.cc \
+            firmware/third_party/mi/stmlib/dsp/units.cc \
+            firmware/third_party/mi/stmlib/utils/random.cc \
+            -lm
+          /tmp/mi_marbles_test
