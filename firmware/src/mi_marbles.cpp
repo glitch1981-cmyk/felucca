@@ -67,7 +67,8 @@ extern "C" void mi_marbles_process(const uint8_t *clock_flags, uint32_t n, uint8
 
     t_generator->set_model(marbles::T_GENERATOR_MODEL_COMPLEMENTARY_BERNOULLI);
     t_generator->set_range(marbles::T_GENERATOR_RANGE_1X);
-    t_generator->set_rate(t_rate);
+    /* The original TGenerator rate control is 0..96; the FM-1 page stores 0..127. */
+    t_generator->set_rate(t_rate * 96.0f);
     t_generator->set_bias(t_bias);
     t_generator->set_jitter(t_jitter);
     t_generator->set_deja_vu(0.0f);
