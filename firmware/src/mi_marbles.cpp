@@ -25,9 +25,6 @@ float ramp_master[MI_MARBLES_MAX_BLOCK];
 float ramp_slave_1[MI_MARBLES_MAX_BLOCK];
 float ramp_slave_2[MI_MARBLES_MAX_BLOCK];
 
-inline float unit(uint8_t value) {
-    return static_cast<float>(value) * (1.0f / 127.0f);
-}
 }
 
 extern "C" double fabs(double x) { return x < 0.0 ? -x : x; }
