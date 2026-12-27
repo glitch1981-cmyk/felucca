@@ -32,8 +32,18 @@ const marbles::Ratio y_divider_ratios[12] = {
 
 }
 
-extern "C" double fabs(double x) { return x < 0.0 ? -x : x; }
-extern "C" float fabsf(float x) { return x < 0.0f ? -x : x; }
+extern "C" double fabs(double x) {
+    union { double d; uint64_t u; } bits;
+    bits.d = x;
+    bits.u &= 0x7FFFFFFFFFFFFFFFULL;
+    return bits.d;
+}
+extern "C" float fabsf(float x) {
+    union { float f; uint32_t u; } bits;
+    bits.f = x;
+    bits.u &= 0x7FFFFFFFu;
+    return bits.f;
+}
 extern "C" float sqrtf(float x) {
     if (x <= 0.0f)
         return 0.0f;
