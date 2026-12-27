@@ -1643,7 +1643,7 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
     if (mi_marbles_enabled) {
         uint8_t x_range = (uint8_t)clamp(trk[2].p[P_M_XRANGE], 0, 2);
         uint8_t y_range = (uint8_t)clamp(trk[2].p[P_M_YRANGE], 0, 2);
-        uint8_t t_model = (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 6);
+        uint8_t t_model = (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 5);
         uint8_t t_requested_range = (uint8_t)clamp(trk[1].p[P_M_TRANGE], 0, 2);
         uint16_t t_bpm = (uint16_t)clamp(song.g[G_BPM], 40, 240);
         uint8_t t_range = mi_generator_marbles_range_limit(t_requested_range, t_bpm, t_model);
