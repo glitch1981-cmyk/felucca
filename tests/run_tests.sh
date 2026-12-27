@@ -292,7 +292,7 @@ run "update loader: other app -> this build" "$OUT/ldr_test" "$OUT/old.fwsc" bui
 if [ -f build/gen/felucca_tables.h ]; then
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/hostsim" tests/hostsim.c -lm
     $CC -O2 -w -Ifirmware/src -o "$OUT/mi_grids_test" tests/mi_grids_test.c firmware/src/mi_grids.c firmware/src/mi_grids_resources.c
-    run "Mutable Instruments Grids: deterministic phase, density, 1 ms pulse timeout and swing perturbation" "$OUT/mi_grids_test"
+    run "Mutable Instruments Grids: upstream gate/accent golden vector, phase, live density, pulse timeout and perturbation" "$OUT/mi_grids_test"
     c++ -std=c++11 -O2 -fno-exceptions -fno-rtti -Ifirmware/src -Ifirmware/third_party/mi -Ifirmware/third_party/mi/ministd \
         -o "$OUT/mi_marbles_test" tests/mi_marbles_test.cpp firmware/src/mi_marbles.cpp \
         firmware/third_party/mi/marbles/random/t_generator.cc \
