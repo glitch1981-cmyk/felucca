@@ -1451,8 +1451,8 @@ static uint32_t mi_generator_step_length(uint32_t beat)
     uint32_t base = beat / 8u;
     uint32_t swing = (uint32_t)clamp(song.g[G_SWING], 0, 100);
     uint32_t amount = (uint32_t)((uint64_t)base * swing / 250u);
-    /* Upstream Grids alternates swing polarity every two 32nd-note steps (step & 2). */
-    return (mi_generators_step_index & 2u) ? base - amount : base + amount;
+    /* Use Felucca's native global swing phase: even 32nd steps lengthen, odd steps shorten. */
+    return (mi_generators_step_index & 1u) ? base - amount : base + amount;
 }
 
 static uint8_t mi_marbles_cv_note(float cv)
