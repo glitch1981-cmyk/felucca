@@ -46,6 +46,33 @@ extern "C" float sqrtf(float x) {
     return y;
 }
 
+
+extern "C" float mi_marbles_deja_vu(float amount) {
+    if (amount < 0.47f)
+        amount *= 1.06382978723f;
+    else if (amount > 0.53f)
+        amount = 0.5f + (amount - 0.53f) * 1.06382978723f;
+    else
+        amount = 0.5f;
+    if (amount < 0.0f) amount = 0.0f;
+    if (amount > 1.0f) amount = 1.0f;
+    return amount;
+}
+
+extern "C" int16_t mi_marbles_cv_to_bipolar(float voltage, uint8_t range) {
+    float bipolar;
+    if (range == 0u)          /* +2 V: 0..2 V -> -1..+1 */
+        bipolar = voltage - 1.0f;
+    else if (range == 1u)     /* +5 V: 0..5 V -> -1..+1 */
+        bipolar = voltage * 0.4f - 1.0f;
+    else                      /* +/-5 V: -5..+5 V -> -1..+1 */
+        bipolar = voltage * 0.2f;
+    if (bipolar < -1.0f) bipolar = -1.0f;
+    if (bipolar > 1.0f) bipolar = 1.0f;
+    bipolar *= 32767.0f;
+    return static_cast<int16_t>(bipolar >= 0.0f ? bipolar + 0.5f : bipolar - 0.5f);
+}
+
 extern "C" void mi_marbles_init(uint32_t seed, uint32_t sample_rate) {
     random_generator = new (random_generator_storage) marbles::RandomGenerator();
     random_stream = new (random_stream_storage) marbles::RandomStream();

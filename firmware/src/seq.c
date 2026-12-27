@@ -1414,7 +1414,10 @@ static void mi_grids_update_enable(void)
             mi_grids_param_u8(song.g[G_DRLVL]),
             mi_grids_param_u8(song.g[G_DRREV]),
             mi_grids_param_u8(song.g[G_INFO]), density);
-        mi_grids_set_options(&mi_grids, MI_GRIDS_DRUMS, 0u, 0u, (uint8_t)(song.g[G_SWING] != 0));
+        /* Felucca's shared Swing shifts the generator clock below. Keep Grids' own
+         * option off: upstream uses it to suppress random perturbation and to
+         * derive a separate swing CV, not as a second swing amount. */
+        mi_grids_set_options(&mi_grids, MI_GRIDS_DRUMS, 0u, 0u, 0u);
     }
 }
 
@@ -1464,11 +1467,6 @@ static float mi_marbles_param(int16_t value)
 }
 
 /* Marbles X2/Y are bipolar -5..+5 V outputs; the modulation matrix uses bipolar Q15. */
-static int16_t mi_marbles_cv_mod(float cv)
-{
-    return (int16_t)clamp((int32_t)(cv * 6553.4f), -32767, 32767);
-}
-
 static void mi_marbles_emit_lane(uint32_t lane, uint32_t cv_lane, uint32_t block_samples)
 {
     uint32_t i;
@@ -1604,6 +1602,9 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
     mi_grids_gate_mask = grids_block_hits;
 
     if (mi_marbles_enabled) {
+        uint8_t x_range = (uint8_t)clamp(trk[2].p[P_M_XRANGE], 0, 2);
+        uint8_t y_range = (uint8_t)clamp(trk[2].p[P_M_YRANGE], 0, 2);
+        float deja_vu = mi_marbles_deja_vu(mi_marbles_param(trk[1].p[P_M_DV]));
         mi_marbles_process(mi_marbles_clock, block_samples, mi_marbles_reset_pending,
             mi_marbles_param(trk[1].p[P_GRIDS_BD]),
             mi_marbles_param(trk[1].p[P_GRIDS_SD]),
@@ -1612,7 +1613,7 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
             (uint8_t)clamp(trk[1].p[P_M_TRANGE], 0, 2),
             (uint8_t)clamp(trk[1].p[P_M_TDEJA], 0, 2),
             (uint8_t)clamp(trk[1].p[P_M_TLEN], 1, 16),
-            mi_marbles_param(trk[1].p[P_M_DV]),
+            deja_vu,
             mi_marbles_param(trk[1].p[P_M_TPW]),
             mi_marbles_param(trk[1].p[P_M_TPWS]),
             mi_marbles_param(trk[2].p[P_GRIDS_HH]),
@@ -1631,8 +1632,8 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
         mi_marbles_reset_pending = 0u;
         {
             uint32_t last = (block_samples - 1u) * 4u;
-            int16_t x2 = mi_marbles_cv_mod(mi_marbles_cv[last + 1u]);
-            int16_t y = mi_marbles_cv_mod(mi_marbles_cv[last + 3u]);
+            int16_t x2 = mi_marbles_cv_to_bipolar(mi_marbles_cv[last + 1u], x_range);
+            int16_t y = mi_marbles_cv_to_bipolar(mi_marbles_cv[last + 3u], y_range);
             trk[1].marbles_x2 = trk[2].marbles_x2 = x2;
             trk[1].marbles_y = trk[2].marbles_y = y;
         }

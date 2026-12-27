@@ -187,9 +187,31 @@ static int test_stock_t_models(uint32_t sample_rate)
     return 1;
 }
 
+
+static int test_host_cv_mapping(void)
+{
+    int ok = 1;
+    ok &= mi_marbles_cv_to_bipolar(0.0f, 0u) == -32767;
+    ok &= mi_marbles_cv_to_bipolar(1.0f, 0u) == 0;
+    ok &= mi_marbles_cv_to_bipolar(2.0f, 0u) == 32767;
+    ok &= mi_marbles_cv_to_bipolar(0.0f, 1u) == -32767;
+    ok &= mi_marbles_cv_to_bipolar(2.5f, 1u) == 0;
+    ok &= mi_marbles_cv_to_bipolar(5.0f, 1u) == 32767;
+    ok &= mi_marbles_cv_to_bipolar(-5.0f, 2u) == -32767;
+    ok &= mi_marbles_cv_to_bipolar(0.0f, 2u) == 0;
+    ok &= mi_marbles_cv_to_bipolar(5.0f, 2u) == 32767;
+    ok &= mi_marbles_deja_vu(0.0f) == 0.0f;
+    ok &= mi_marbles_deja_vu(0.47f) == 0.5f;
+    ok &= mi_marbles_deja_vu(0.5f) == 0.5f;
+    ok &= mi_marbles_deja_vu(0.53f) == 0.5f;
+    ok &= mi_marbles_deja_vu(1.0f) == 1.0f;
+    printf("Marbles host CV normalization and original Deja Vu curve: %s\\n", ok ? "ok" : "FAIL");
+    return ok;
+}
+
 int main(void)
 {
-    if (!test_sample_rate(32000u) || !test_sample_rate(44100u) ||
+    if (!test_host_cv_mapping() || !test_sample_rate(32000u) || !test_sample_rate(44100u) ||
         !test_xy_variants(32000u) || !test_xy_variants(44100u) ||
         !test_xy_group_ranges(32000u) || !test_xy_group_ranges(44100u) ||
         !test_y_divider(32000u) || !test_y_divider(44100u) ||
