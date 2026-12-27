@@ -13,7 +13,7 @@ static uint8_t clock_flags[kSamples];
 static uint8_t gates_a[kSamples * 2u], gates_b[kSamples * 2u];
 static float cv_a[kSamples * 4u], cv_b[kSamples * 4u];
 
-static int run(uint32_t seed, uint32_t sample_rate, uint8_t *gates, float *cv)
+static int run(uint32_t seed, uint32_t sample_rate, uint8_t variant, uint8_t *gates, float *cv)
 {
     uint32_t block, i;
     uint32_t pulse_samples = (sample_rate + 24u) / 48u; /* 120 BPM, 24 PPQN */
@@ -31,8 +31,11 @@ static int run(uint32_t seed, uint32_t sample_rate, uint8_t *gates, float *cv)
                            0.5f, 0.5f, 0.0f,
                            0u, 1u, 0.0f, 16u, 0.0f, 0.0f,
                            0.5f, 0.5f, 0.5f,
-                           0u, 2u, 0.0f, 16u, 0u,
-                           0.5f, 0.5f, 0.0f, 0u, 2u, 0.0f, 16u, 0u,
+                           variant ? 1u : 0u, variant ? 0u : 2u, variant ? 0.65f : 0.0f,
+                           variant ? 8u : 16u, variant ? 1u : 0u,
+                           variant ? 0.25f : 0.5f, variant ? 0.75f : 0.5f, variant ? 0.8f : 0.0f,
+                           variant ? 2u : 0u, variant ? 1u : 2u, variant ? 0.4f : 0.0f,
+                           variant ? 12u : 16u, variant ? 0u : 0u,
                            &gates[block * kBlock * 2u],
                            &cv[block * kBlock * 4u]);
     }
@@ -52,8 +55,8 @@ static int test_sample_rate(uint32_t sample_rate)
     memset(gates_b, 0, sizeof gates_b);
     memset(cv_a, 0, sizeof cv_a);
     memset(cv_b, 0, sizeof cv_b);
-    if (run(0x13579BDFu, sample_rate, gates_a, cv_a) ||
-        run(0x13579BDFu, sample_rate, gates_b, cv_b)) {
+    if (run(0x13579BDFu, sample_rate, 0u, gates_a, cv_a) ||
+        run(0x13579BDFu, sample_rate, 0u, gates_b, cv_b)) {
         printf("Marbles: invalid gate representation at %u Hz\n", (unsigned)sample_rate);
         return 0;
     }
@@ -76,9 +79,40 @@ static int test_sample_rate(uint32_t sample_rate)
     return deterministic && gate_count && finite_range && hi > lo;
 }
 
+static int test_xy_variants(uint32_t sample_rate)
+{
+    uint32_t i;
+    float x_lo = 1000.0f, x_hi = -1000.0f, y_lo = 1000.0f, y_hi = -1000.0f;
+    memset(gates_a, 0, sizeof gates_a);
+    memset(gates_b, 0, sizeof gates_b);
+    memset(cv_a, 0, sizeof cv_a);
+    memset(cv_b, 0, sizeof cv_b);
+    if (run(0x2468ACE1u, sample_rate, 1u, gates_a, cv_a) ||
+        run(0x2468ACE1u, sample_rate, 1u, gates_b, cv_b))
+        return 0;
+    for (i = 0; i < kSamples; ++i) {
+        float x1 = cv_a[i * 4u], x2 = cv_a[i * 4u + 1u], x3 = cv_a[i * 4u + 2u];
+        float y = cv_a[i * 4u + 3u];
+        if (cv_a[i * 4u] != cv_b[i * 4u] ||
+            cv_a[i * 4u + 1u] != cv_b[i * 4u + 1u] ||
+            cv_a[i * 4u + 2u] != cv_b[i * 4u + 2u] ||
+            y != cv_b[i * 4u + 3u])
+            return 0;
+        if (x1 < x_lo) x_lo = x1; if (x1 > x_hi) x_hi = x1;
+        if (x2 < x_lo) x_lo = x2; if (x2 > x_hi) x_hi = x2;
+        if (x3 < x_lo) x_lo = x3; if (x3 > x_hi) x_hi = x3;
+        if (y < y_lo) y_lo = y; if (y > y_hi) y_hi = y;
+    }
+    printf("Marbles X/Y %u Hz: deterministic=yes X=%.3f..%.3f V Y=%.3f..%.3f V\n",
+           (unsigned)sample_rate, x_lo, x_hi, y_lo, y_hi);
+    return x_lo >= -0.001f && x_hi <= 2.001f && y_lo >= -0.001f && y_hi <= 5.001f &&
+           x_hi > x_lo && y_hi > y_lo;
+}
+
 int main(void)
 {
-    if (!test_sample_rate(32000u) || !test_sample_rate(44100u))
+    if (!test_sample_rate(32000u) || !test_sample_rate(44100u) ||
+        !test_xy_variants(32000u) || !test_xy_variants(44100u))
         return 1;
     return 0;
 }
