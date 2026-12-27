@@ -256,11 +256,14 @@ static int test_max_rate_block_edges(uint8_t model, uint16_t bpm,
     for (lane = 0u; lane < 2u; ++lane) {
         uint8_t was_high = 0u;
         uint8_t rises_in_control_block = 0u;
+        uint32_t first_rise_in_control_block = 0u;
         for (i = 0u; i < kSamples; ++i) {
             uint8_t high = gates_a[i * 2u + lane] != 0u;
             if ((i & 31u) == 0u)
                 rises_in_control_block = 0u;
             if (high && !was_high) {
+                if (!rises_in_control_block)
+                    first_rise_in_control_block = i;
                 ++rises_in_control_block;
                 ++gate_rises[lane];
                 if (rises_in_control_block > 1u) {
