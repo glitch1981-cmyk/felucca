@@ -721,9 +721,7 @@ static void input_on(track_t *t, uint32_t note, uint32_t vel)
         cin_keep(t, note, vel);
     if (rec_on(t) && !t->p[P_AMODE])               /* (ARP on: arp_tick records its notes) */
         rec_note(t, note, vel);
-    if (mi_generator_owns_track(t))
-        trk_note_on(t, note, vel);                 /* generator owns STEP/ARP, but live keys still play */
-    else if (t->p[P_AMODE])
+    if (t->p[P_AMODE])
         arp_add(t, note);
     else
         trk_note_on(t, note, vel);
@@ -1414,10 +1412,6 @@ static void mi_grids_update_enable(void)
         mi_grids_enabled = enabled;
         if (enabled) {
             seq_release(t);
-            if (t->arp_note)
-                arp_silence(t);
-            t->nheld = t->arp_phys = 0u;
-            arp_forget(t);
             mi_grids_reset(&mi_grids);
         }
     }
@@ -1456,10 +1450,6 @@ static void mi_marbles_update_enable(void)
         for (i = 1u; i <= 2u; ++i) {
             track_t *t = &trk[i];
             seq_release(t);
-            if (t->arp_note)
-                arp_silence(t);
-            t->nheld = t->arp_phys = 0u;
-            arp_forget(t);
         }
         mi_marbles_reset_pending = 1u;
     }
@@ -1888,8 +1878,7 @@ static void events_block(uint32_t n)
         click_tick(seq_n);
     for (i = 0; i < NPART; i++) {
         uint32_t arp_n = clock_mode ? midi_grid_advance(&midi_arp_grid[i], seq_n, (uint32_t)trk[i].p[P_ARATE]) : n;
-        if (!mi_generator_owns_track(&trk[i]))
-            arp_step(&trk[i], arp_n, clock_mode && song.playing ? arp_n : n);
+        arp_step(&trk[i], arp_n, clock_mode && song.playing ? arp_n : n);
     }
     beat_pos += clock_mode ? midi_grid_advance(&midi_beat_grid, seq_n, 0u) : n; /* ARP LED beat */
     if (beat_pos >= beat_samples()) {
