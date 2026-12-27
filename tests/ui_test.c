@@ -1107,7 +1107,7 @@ static int test_marbles_length_mapping(void)
 {
     static const uint8_t expected[12] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 10u, 12u, 14u, 16u};
     uint32_t i;
-    int ok = 1;
+    int bad = 0, ok = 1;
     for (i = 0; i < 12u; ++i)
         ok &= mi_marbles_length_from_index((int16_t)i) == expected[i];
     ok &= mi_marbles_length_from_index(-1) == 1u;
