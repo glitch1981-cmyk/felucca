@@ -25,6 +25,10 @@ float ramp_master[MI_MARBLES_MAX_BLOCK];
 float ramp_slave_1[MI_MARBLES_MAX_BLOCK];
 float ramp_slave_2[MI_MARBLES_MAX_BLOCK];
 bool gate_buffer[MI_MARBLES_MAX_BLOCK * 2u];
+const marbles::Ratio y_divider_ratios[12] = {
+    {1, 64}, {1, 48}, {1, 32}, {1, 24}, {1, 16}, {1, 12},
+    {1, 8}, {1, 6}, {1, 4}, {1, 3}, {1, 2}, {1, 1}
+};
 
 }
 
@@ -67,26 +71,26 @@ extern "C" void mi_marbles_init(uint32_t seed, uint32_t sample_rate) {
 
 extern "C" void mi_marbles_process(const uint8_t *clock_flags, uint32_t n, uint8_t reset,
                                    float t_rate, float t_bias, float t_jitter,
-                                   uint8_t t_model, uint8_t t_range, float t_deja_vu,
-                                   uint8_t t_length, float t_pulse_width_mean, float t_pulse_width_std,
+                                   uint8_t t_model, uint8_t t_range, uint8_t t_deja_mode,
+                                   uint8_t t_length, float deja_vu_amount,
+                                   float t_pulse_width_mean, float t_pulse_width_std,
                                    float x_spread, float x_bias, float x_steps,
-                                   uint8_t x_mode, uint8_t x_range, float x_deja_vu,
-                                   uint8_t x_length, uint8_t x_scale,
+                                   uint8_t x_mode, uint8_t x_range, uint8_t x_deja_mode,
+                                   uint8_t x_scale,
                                    float y_spread, float y_bias, float y_steps,
-                                   uint8_t y_mode, uint8_t y_range, float y_deja_vu,
-                                   uint8_t y_length, uint8_t y_scale,
+                                   uint8_t y_divider, uint8_t y_range,
                                    uint8_t *gate_out, float *voltage_out) {
     if (!t_generator || !xy_generator || !clock_flags || !gate_out || !voltage_out ||
         n == 0u || n > MI_MARBLES_MAX_BLOCK)
         return;
 
-    t_generator->set_model(static_cast<marbles::TGeneratorModel>(t_model <= marbles::T_GENERATOR_MODEL_MARKOV ? t_model : 0u));
+    t_generator->set_model(static_cast<marbles::TGeneratorModel>(t_model <= 5u ? t_model : 0u));
     t_generator->set_range(static_cast<marbles::TGeneratorRange>(t_range <= marbles::T_GENERATOR_RANGE_4X ? t_range : marbles::T_GENERATOR_RANGE_1X));
     /* The original TGenerator rate control is 0..96; the FM-1 page stores 0..127. */
     t_generator->set_rate(t_rate * 96.0f);
     t_generator->set_bias(t_bias);
     t_generator->set_jitter(t_jitter);
-    t_generator->set_deja_vu(t_deja_vu);
+    t_generator->set_deja_vu(t_deja_mode == 2u ? 0.5f : (t_deja_mode == 1u ? deja_vu_amount : 0.0f));
     t_generator->set_length(t_length < 1u ? 1 : t_length > 16u ? 16 : t_length);
     t_generator->set_pulse_width_mean(t_pulse_width_mean);
     t_generator->set_pulse_width_std(t_pulse_width_std);
@@ -99,25 +103,24 @@ extern "C" void mi_marbles_process(const uint8_t *clock_flags, uint32_t n, uint8
     x.spread = x_spread;
     x.bias = x_bias;
     x.steps = x_steps;
-    x.deja_vu = x_deja_vu;
+    x.deja_vu = x_deja_mode == 2u ? 0.5f : (x_deja_mode == 1u ? deja_vu_amount : 0.0f);
     x.scale_index = x_scale <= 1u ? x_scale : 0u;
-    x.length = x_length < 1u ? 1 : x_length > 16u ? 16 : x_length;
+    x.length = t_length < 1u ? 1 : t_length > 16u ? 16 : t_length;
     x.ratio.p = 1;
     x.ratio.q = 1;
 
     marbles::GroupSettings y;
-    y.control_mode = static_cast<marbles::ControlMode>(y_mode <= 2u ? y_mode : 0u);
+    y.control_mode = marbles::CONTROL_MODE_IDENTICAL;
     y.voltage_range = static_cast<marbles::VoltageRange>(y_range <= 2u ? y_range : 2u);
     y.register_mode = false;
     y.register_value = 0.0f;
     y.spread = y_spread;
     y.bias = y_bias;
     y.steps = y_steps;
-    y.deja_vu = y_deja_vu;
-    y.scale_index = y_scale <= 1u ? y_scale : 0u;
-    y.length = y_length < 1u ? 1 : y_length > 16u ? 16 : y_length;
-    y.ratio.p = 1;
-    y.ratio.q = 1;
+    y.deja_vu = 0.0f;
+    y.scale_index = x.scale_index;
+    y.length = 1;
+    y.ratio = y_divider_ratios[y_divider <= 11u ? y_divider : 6u];
 
     marbles::Ramps ramps = {
         ramp_external,

@@ -82,8 +82,8 @@ enum {                          /* per-track parameters */
     /* Grids generator controls. Common parameters stay before P_E0 so old project/preset layouts map by count. */
     P_GRIDS_BD, P_GRIDS_SD, P_GRIDS_HH,
     P_M_TMODEL, P_M_TRANGE, P_M_TDEJA, P_M_TLEN, P_M_TPW, P_M_TPWS,
-    P_M_XMODE, P_M_XRANGE, P_M_XDEJA, P_M_XLEN, P_M_XSCALE,
-    P_M_YSPREAD, P_M_YBIAS, P_M_YSTEPS, P_M_YMODE, P_M_YRANGE, P_M_YDEJA, P_M_YLEN, P_M_YSCALE,
+    P_M_XMODE, P_M_XRANGE, P_M_XDEJA, P_M_DV, P_M_XSCALE,
+    P_M_YSPREAD, P_M_YBIAS, P_M_YSTEPS, P_M_YDIV, P_M_YRANGE, P_M_YDEJA, P_M_YLEN, P_M_YSCALE,
     P_E0, P_E1, P_E2, P_E3, P_E4, P_E5, P_E6, P_E7,
     P_COUNT
 };
