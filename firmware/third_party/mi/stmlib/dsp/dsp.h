@@ -132,15 +132,16 @@ inline float SoftClip(float x) {
     }
   }
 #else
+  /* Portable FM-1 implementation: the original ssat/usat inline assembly is ARM-specific. */
   inline int32_t Clip16(int32_t x) {
-    int32_t result;
-    __asm ("ssat %0, %1, %2" : "=r" (result) :  "I" (16), "r" (x) );
-    return result;
+    if (x < -32768) return -32768;
+    if (x > 32767) return 32767;
+    return x;
   }
   inline uint32_t ClipU16(int32_t x) {
-    uint32_t result;
-    __asm ("usat %0, %1, %2" : "=r" (result) :  "I" (16), "r" (x) );
-    return result;
+    if (x < 0) return 0u;
+    if (x > 65535) return 65535u;
+    return static_cast<uint32_t>(x);
   }
 #endif
   
