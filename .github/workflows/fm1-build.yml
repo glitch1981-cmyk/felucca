@@ -40,7 +40,7 @@ jobs:
         run: |
           mkdir -p build
           g++ -std=c++11 -O2 -fno-exceptions -fno-rtti \
-            -Ifirmware/src -Ifirmware/third_party/mi -Ifirmware/third_party/mi/ministd \
+            -Ifirmware/src -Ifirmware/third_party/mi \
             -o build/mi_marbles_test tests/mi_marbles_test.cpp \
             firmware/src/mi_marbles.cpp \
             firmware/third_party/mi/marbles/random/t_generator.cc \
