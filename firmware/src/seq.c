@@ -287,7 +287,7 @@ static __attribute__((noinline)) uint32_t midi_grid_advance(midi_grid_t *g, uint
     return samples;
 }
 
-/* Grids and Marbles consume the same 24-PPQN clock, swung in eighth-note pairs. */
+/* Grids advances on 24-PPQN pulses; original Marbles T expects quarter-note clock pulses. */
 static void mi_grids_clock_reset(void)
 {
     memset(&mi_grids_clock_grid, 0, sizeof mi_grids_clock_grid);
@@ -1595,8 +1595,9 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
         sample_index = sample_pos ? sample_pos - 1u : 0u;
         if (sample_index >= block_samples)
             sample_index = block_samples - 1u;
-        if (mi_marbles_enabled) {
-            mi_marbles_clock[sample_index] = 3u;   /* stmlib: RISING | HIGH */
+        if (mi_marbles_enabled && mi_generators_step_index % 8u == 0u &&
+            mi_generators_pulse_in_step == 0u) {
+            mi_marbles_clock[sample_index] = 3u;   /* original Marbles T clock: quarter-note RISING | HIGH */
             if (sample_index + 1u < block_samples)
                 mi_marbles_clock[sample_index + 1u] = 4u; /* FALLING */
             else
