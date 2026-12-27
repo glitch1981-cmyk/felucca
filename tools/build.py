@@ -221,12 +221,32 @@ def build_app():
     cmain = (("cc", *flags, "-S", "-emit-llvm", "-Xclang", "-disable-llvm-optzns", "-c",
               FW / "src" / "felucca.c", "-o", OUT / "felucca.ll") if size else
              ("cc", *flags, "-c", FW / "src" / "felucca.c", "-o", OUT / "felucca.o"))
+
+    # Original Mutable Instruments Marbles control algorithms. Keep them as
+    # separate C++ objects; the Felucca host remains the existing C translation unit.
+    marbles_sources = [
+        FW / "src" / "mi_marbles.cpp",
+        FW / "third_party" / "mi" / "marbles" / "random" / "t_generator.cc",
+        FW / "third_party" / "mi" / "marbles" / "random" / "x_y_generator.cc",
+        FW / "third_party" / "mi" / "marbles" / "random" / "output_channel.cc",
+        FW / "third_party" / "mi" / "marbles" / "random" / "quantizer.cc",
+        FW / "third_party" / "mi" / "marbles" / "random" / "discrete_distribution_quantizer.cc",
+        FW / "third_party" / "mi" / "marbles" / "random" / "lag_processor.cc",
+        FW / "third_party" / "mi" / "marbles" / "ramp" / "ramp_extractor.cc",
+        FW / "third_party" / "mi" / "marbles" / "resources.cc",
+    ]
+    marbles_objects = [OUT / ("mi_" + src.stem + ".o") for src in marbles_sources]
+    marbles_flags = [*flags, "-x", "c++", "-std=c++11", "-fno-exceptions", "-fno-rtti",
+                     "-fno-threadsafe-statics", "-fno-use-cxa-atexit", "-nostdinc++",
+                     "-Ifirmware/third_party/mi", "-Ifirmware/third_party/mi/ministd"]
+    marbles_cmds = [("cc", *marbles_flags, "-c", src, "-o", obj)
+                    for src, obj in zip(marbles_sources, marbles_objects)]
     (OUT / "fm1_cpu1.o").unlink(missing_ok=True)
     tc_all(("cc", "-c", hal_file("crt0.S"), "-o", OUT / "crt0.o"),
            ("cc", "-c", hal_file("fm1_vec.S"), "-o", OUT / "fm1_vec.o"),
            ("cc", "-c", hal_file("fm1_isr.S"), "-o", OUT / "fm1_isr.o"),
            *([("cc", "-c", hal_file("fm1_cpu1.S"), "-o", OUT / "fm1_cpu1.o")] if CPU2 else []),
-           cmain)
+           cmain, *marbles_cmds)
     if size:
         subprocess.run([sys.executable, SRC / "tools" / "size_fns.py", OUT / "felucca.ll", OUT / "felucca_size.ll"],
                        check=True)
@@ -234,7 +254,7 @@ def build_app():
            OUT / "felucca_size.ll", "-o", OUT / "felucca.o")
     elf = OUT / "felucca.elf"
     tc("pi32v2/bin/ld", "-T", FW / "app.ld", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
-       *([OUT / "fm1_cpu1.o"] if CPU2 else []), OUT / "felucca.o", "-o", elf)
+       *([OUT / "fm1_cpu1.o"] if CPU2 else []), OUT / "felucca.o", *marbles_objects, "-o", elf)
     for sect in ("text.bin", "data.bin", "ramtext.bin", "c1text.bin"):   # (c1text.bin: before the BSP, its own section)
         (OUT / sect).unlink(missing_ok=True)
     *_, syms, dis, rt = tc_all(("common/bin/objcopy", "-O", "binary", "-j", ".text", elf, OUT / "text.bin"),
