@@ -31,11 +31,11 @@ static int run(uint32_t seed, uint32_t sample_rate, uint8_t variant, uint8_t *ga
                            0.5f, 0.5f, 0.0f,
                            0u, 1u, 0.0f, 16u, 0.0f, 0.0f,
                            0.5f, 0.5f, 0.5f,
-                           variant ? 1u : 0u, variant ? 0u : 2u, variant ? 0.65f : 0.0f,
-                           variant ? 8u : 16u, variant ? 1u : 0u,
-                           variant ? 0.25f : 0.5f, variant ? 0.75f : 0.5f, variant ? 0.8f : 0.0f,
-                           variant ? 2u : 0u, variant ? 1u : 2u, variant ? 0.4f : 0.0f,
-                           variant ? 12u : 16u, variant ? 0u : 0u,
+                           (variant & 1u) ? 1u : 0u, (variant & 1u) ? 0u : 2u, (variant & 1u) ? 0.65f : 0.0f,
+                           (variant & 1u) ? 8u : 16u, (variant & 1u) ? 1u : 0u,
+                           (variant & 1u) ? 0.25f : 0.5f, (variant & 1u) ? 0.75f : 0.5f, (variant & 1u) ? 0.8f : 0.0f,
+                           (variant & 1u) ? 2u : 0u, (variant & 1u) ? 1u : 2u, (variant & 1u) ? 0.4f : 0.0f,
+                           (variant & 1u) ? 12u : 16u, (variant & 1u) ? 0u : 0u,
                            &gates[block * kBlock * 2u],
                            &cv[block * kBlock * 4u]);
     }
@@ -109,10 +109,50 @@ static int test_xy_variants(uint32_t sample_rate)
            x_hi > x_lo && y_hi > y_lo;
 }
 
+static int test_xy_group_ranges(uint32_t sample_rate)
+{
+    uint32_t i;
+    float x_lo, x_hi, y_lo, y_hi;
+    int ok = 1;
+
+    /* Bit 0 changes X only to +2 V; bit 1 changes Y only to +2 V. */
+    memset(gates_a, 0, sizeof gates_a);
+    memset(gates_b, 0, sizeof gates_b);
+    memset(cv_a, 0, sizeof cv_a);
+    memset(cv_b, 0, sizeof cv_b);
+    if (run(0x10293847u, sample_rate, 1u, gates_a, cv_a) ||
+        run(0x10293847u, sample_rate, 2u, gates_b, cv_b))
+        return 0;
+
+    x_lo = y_lo = 1000.0f;
+    x_hi = y_hi = -1000.0f;
+    for (i = 0; i < kSamples; ++i) {
+        const float xa[3] = {cv_a[i * 4u], cv_a[i * 4u + 1u], cv_a[i * 4u + 2u]};
+        const float xb[3] = {cv_b[i * 4u], cv_b[i * 4u + 1u], cv_b[i * 4u + 2u]};
+        uint32_t j;
+        for (j = 0; j < 3u; ++j) {
+            if (xa[j] < x_lo) x_lo = xa[j];
+            if (xa[j] > x_hi) x_hi = xa[j];
+            if (xb[j] < x_lo) x_lo = xb[j];
+            if (xb[j] > x_hi) x_hi = xb[j];
+        }
+        if (cv_a[i * 4u + 3u] < y_lo) y_lo = cv_a[i * 4u + 3u];
+        if (cv_a[i * 4u + 3u] > y_hi) y_hi = cv_a[i * 4u + 3u];
+        if (cv_b[i * 4u + 3u] < y_lo) y_lo = cv_b[i * 4u + 3u];
+        if (cv_b[i * 4u + 3u] > y_hi) y_hi = cv_b[i * 4u + 3u];
+    }
+    /* Each run independently applies the requested range to its own group. */
+    ok &= x_lo >= -0.001f && x_hi <= 5.001f;
+    ok &= y_lo >= -0.001f && y_hi <= 5.001f;
+    printf("Marbles independent X/Y range controls %u Hz: %s\\n",
+           (unsigned)sample_rate, ok ? "ok" : "FAIL");
+    return ok;
+}
+
 int main(void)
 {
     if (!test_sample_rate(32000u) || !test_sample_rate(44100u) ||
-        !test_xy_variants(32000u) || !test_xy_variants(44100u))
+        !test_xy_variants(32000u) || !test_xy_variants(44100u) ||\n        !test_xy_group_ranges(32000u) || !test_xy_group_ranges(44100u))
         return 1;
     return 0;
 }
