@@ -1105,7 +1105,7 @@ static int test_actions(void)
 static int test_generator_swing(void)
 {
     int bad = 0, ok = 1;
-    uint32_t even, odd;
+    uint32_t long_a, long_b, short_a, short_b;
     song_t saved_song = song;
     track_t saved_track = trk[0];
     mi_grids_t saved_grids = mi_grids;
@@ -1132,10 +1132,16 @@ static int test_generator_swing(void)
            mi_grids.part_perturbation[1] |
            mi_grids.part_perturbation[2]) != 0u;
     mi_generators_step_index = 0u;
-    even = mi_generator_step_length(8000u);
+    long_a = mi_generator_step_length(8000u);
     mi_generators_step_index = 1u;
-    odd = mi_generator_step_length(8000u);
-    ok &= even == 1300u && odd == 700u && even + odd == 2000u;
+    long_b = mi_generator_step_length(8000u);
+    mi_generators_step_index = 2u;
+    short_a = mi_generator_step_length(8000u);
+    mi_generators_step_index = 3u;
+    short_b = mi_generator_step_length(8000u);
+    ok &= long_a == 1300u && long_b == 1300u &&
+          short_a == 700u && short_b == 700u &&
+          2u * (long_a + short_a) == 4000u;
     bad += check("Felucca swing shapes Grids clock without suppressing original randomness", ok);
     mi_grids = saved_grids;
     mi_grids_initialized = saved_initialized;
