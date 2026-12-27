@@ -135,7 +135,7 @@ extern "C" int16_t mi_marbles_cv_to_bipolar(float voltage, uint8_t range) {
     return (int16_t)result;
 }
 
-extern "C" void mi_marbles_init(uint32_t seed, float sample_rate) {
+extern "C" void mi_marbles_init(uint32_t seed, uint32_t sample_rate) {
     random_generator = new (random_generator_storage) marbles::RandomGenerator();
     random_stream = new (random_stream_storage) marbles::RandomStream();
     t_generator = new (t_generator_storage) marbles::TGenerator();
