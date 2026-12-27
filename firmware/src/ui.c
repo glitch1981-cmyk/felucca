@@ -429,6 +429,16 @@ static uint32_t layer_btn(void);
  * track's (its patch's operators, ui_fm6op.c) */
 static int page_visible(uint32_t i)
 {
+    /* A generator-owned track exposes its own control pages instead of stale STEP/ARP controls.
+     * Sound, mixer and FX pages are deliberately unaffected. */
+    {
+        uint8_t owned = (uint8_t)((song.sel == 0u && song.g[G_SYNC]) ||
+                                  ((song.sel == 1u || song.sel == 2u) && song.g[G_NAME]));
+        if (owned &&
+            ((PAGES[i].fam == FAM_SEQ && (PAGES[i].scope == SC_STEP || PAGES[i].id[0] == 0xFFu)) ||
+             (PAGES[i].fam == FAM_ARP && (PAGES[i].id[0] == P_AMODE || PAGES[i].id[0] == P_ASWING))))
+            return 0;
+    }
     if (PAGES[i].id[0] == G_SYNC ||
         (PAGES[i].fam == FAM_SEQ && PAGES[i].id[0] >= P_GRIDS_BD && PAGES[i].id[0] <= P_GRIDS_HH))
         return song.sel == 0u;                    /* Grids controls belong to Track 1 only */
