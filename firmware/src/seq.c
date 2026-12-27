@@ -68,7 +68,8 @@ static uint32_t trk_index(const track_t *t) { return (uint32_t)(t - trk); }
 static mi_grids_t mi_grids;
 static uint8_t mi_grids_initialized, mi_grids_enabled, mi_grids_gate_mask;
 static uint8_t mi_marbles_initialized, mi_marbles_enabled, mi_marbles_reset_pending;
-static uint8_t mi_marbles_gate_active[2], mi_marbles_note[2] = {60u, 60u};
+static uint8_t mi_marbles_gate_active[2], mi_marbles_gate_release_pending[2];
+static uint8_t mi_marbles_note[2] = {60u, 60u};
 static uint8_t mi_marbles_clock_fall_pending, mi_generators_was_active;
 static uint8_t mi_generators_step_index, mi_generators_pulse_in_step;
 static uint8_t mi_marbles_clock[CTL], mi_marbles_gate[CTL * 2u];
@@ -1371,6 +1372,22 @@ static void mi_grids_release(void)
     mi_grids_gate_mask = 0u;
 }
 
+/* Trigger mode in the original Grids holds each gate for 1 ms. The host
+ * advances this state in sample time, so release only after its pulse expires,
+ * not at every 32-sample audio-block boundary. */
+static void mi_grids_release_expired(void)
+{
+    uint32_t i;
+    uint8_t state = mi_grids_state(&mi_grids);
+    for (i = 0; i < MI_GRIDS_PARTS; ++i) {
+        uint8_t bit = (uint8_t)(1u << i);
+        if ((mi_grids_gate_mask & bit) && !(state & bit)) {
+            trk_note_off(&trk[0], MI_GRIDS_NOTE[i]);
+            mi_grids_gate_mask &= (uint8_t)~bit;
+        }
+    }
+}
+
 static void mi_marbles_release(void)
 {
     uint32_t i;
@@ -1378,6 +1395,7 @@ static void mi_marbles_release(void)
         if (mi_marbles_gate_active[i])
             trk_note_off(&trk[i + 1u], mi_marbles_note[i]);
         mi_marbles_gate_active[i] = 0u;
+        mi_marbles_gate_release_pending[i] = 0u;
     }
     trk[1].marbles_x2 = trk[1].marbles_y = 0;
     trk[2].marbles_x2 = trk[2].marbles_y = 0;
@@ -1481,17 +1499,29 @@ static float mi_marbles_param(int16_t value)
     return (float)clamp(value, 0, 127) * (1.0f / 127.0f);
 }
 
-/* Marbles X2/Y are normalized to bipolar Q15 using their selected output range. */
+/* Marbles X2/Y are normalized to bipolar Q15 using their selected output range.
+ * Felucca starts/stops notes at 32-sample control boundaries. If an original
+ * Marbles pulse both rises and falls inside one block, keep its event instead
+ * of losing the short pulse; release it at the next boundary (minimum 32 samples). */
 static void mi_marbles_emit_lane(uint32_t lane, uint32_t cv_lane, uint32_t block_samples)
 {
     uint32_t i;
-    uint8_t was_high = mi_marbles_gate_active[lane];
-    uint8_t gate_end = was_high, rose = 0u, note = mi_marbles_note[lane];
+    uint8_t was_high, gate_end, rose = 0u, fell = 0u;
+    uint8_t note = mi_marbles_note[lane];
+    if (mi_marbles_gate_release_pending[lane]) {
+        trk_note_off(&trk[lane + 1u], mi_marbles_note[lane]);
+        mi_marbles_gate_release_pending[lane] = 0u;
+        mi_marbles_gate_active[lane] = 0u;
+    }
+    was_high = mi_marbles_gate_active[lane];
+    gate_end = was_high;
     for (i = 0; i < block_samples; ++i) {
         uint8_t high = mi_marbles_gate[i * 2u + lane] != 0u;
         if (high && !gate_end) {
             rose = 1u;
             note = mi_marbles_cv_note(mi_marbles_cv[i * 4u + cv_lane]);
+        } else if (!high && gate_end) {
+            fell = 1u;
         }
         gate_end = high;
     }
@@ -1501,11 +1531,13 @@ static void mi_marbles_emit_lane(uint32_t lane, uint32_t cv_lane, uint32_t block
         mi_marbles_note[lane] = note;
         trk_note_on(&trk[lane + 1u], note, 100u);
         mi_marbles_gate_active[lane] = 1u;
+        if (fell && !gate_end)
+            mi_marbles_gate_release_pending[lane] = 1u;
     } else if (!gate_end && was_high) {
         trk_note_off(&trk[lane + 1u], mi_marbles_note[lane]);
         mi_marbles_gate_active[lane] = 0u;
-    } else if (gate_end) {
-        mi_marbles_gate_active[lane] = 1u;
+    } else {
+        mi_marbles_gate_active[lane] = gate_end;
     }
 }
 
@@ -1536,9 +1568,9 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
     }
     if (!block_samples || block_samples > CTL)
         return;
-    /* The FM-1 note API is block-boundary based. Release the previous Grids
-     * trigger here: the shortest gate this event path can represent is one block. */
-    mi_grids_release();
+    /* Grids' trigger-mode pulse is sample-timed (44 samples at 44.1 kHz).
+     * Keep the host note gate active until the original pulse state expires. */
+    mi_grids_release_expired();
     memset(mi_marbles_clock, 0, block_samples);
     if (mi_marbles_clock_fall_pending) {
         mi_marbles_clock[0] = 4u;                  /* falling edge from a pulse at the previous block's end */
@@ -1614,7 +1646,7 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
             ++grids_cursor;
         }
     }
-    mi_grids_gate_mask = grids_block_hits;
+    mi_grids_gate_mask |= grids_block_hits;
 
     if (mi_marbles_enabled) {
         uint8_t x_range = (uint8_t)clamp(trk[2].p[P_M_XRANGE], 0, 2);
