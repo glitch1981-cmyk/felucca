@@ -1464,8 +1464,28 @@ static uint32_t mi_generator_step_length(uint32_t beat)
 
 static uint8_t mi_marbles_cv_note(float cv)
 {
-    float semitones = cv * 8.0f + cv * 4.0f;
-    int32_t note = 60 + (int32_t)(semitones >= 0.0f ? semitones + 0.5f : semitones - 0.5f);
+    union { float f; uint32_t u; } bits;
+    uint32_t exponent, mantissa, shift;
+    uint64_t scaled;
+    int32_t semitones, note;
+    uint8_t negative;
+
+    bits.f = cv;
+    negative = (uint8_t)(bits.u >> 31);
+    exponent = (bits.u >> 23) & 0xFFu;
+    mantissa = bits.u & 0x7FFFFFu;
+    if (exponent == 0u)
+        return 60u;                         /* zero / subnormal: less than one semitone */
+    if (exponent == 0xFFu)
+        return negative ? 0u : 127u;        /* clamp infinities; NaN is treated as positive full scale */
+    mantissa |= 0x800000u;
+    scaled = (uint64_t)mantissa * 12u;
+    shift = 150u - exponent;                /* cv * 12 = mantissa * 12 / 2^(150-exponent) */
+    if (shift >= 64u)
+        semitones = 0;
+    else
+        semitones = (int32_t)((scaled + (1ULL << (shift - 1u))) >> shift);
+    note = negative ? 60 - semitones : 60 + semitones;
     return (uint8_t)clamp(note, 0, 127);
 }
 
