@@ -327,6 +327,21 @@ static void proj_drums_to_part(project_t *q)
     q->sum = proj_sum(q);
 }
 
+/* Run only after proj_drums_to_part: legacy projects still need G_DRLVL/G_DRREV
+ * to restore the old GM drum part's LEVEL/REV before those inert slots become
+ * Grids X/Y. G_MIDI marks projects that have already received this migration. */
+static void proj_generators_migrate(project_t *q)
+{
+    if (q->g[G_MIDI] < 64) {
+        q->g[G_SYNC] = 0;
+        q->g[G_DRLVL] = 64;
+        q->g[G_DRREV] = 64;
+        q->g[G_INFO] = 0;
+        q->g[G_MIDI] = 127;
+        q->sum = proj_sum(q);
+    }
+}
+
 /* PHYS tracks of a project written before PROJ_PHYS (see the top) -> today's: DUST as MODAL bowed, MODEL
  * DRUM as the DRUM engine (its E values moved, the preset its first). Idempotent */
 static void proj_phys(project_t *q)
@@ -555,11 +570,13 @@ static int proj_import_any(project_t *q, const void *b, int n)
         memcpy(q, b, sizeof *q);
         proj_drums_to_part(q);
         proj_phys(q);
+        proj_generators_migrate(q);
         return 1;
     }
     if (!proj_import_old(q, b, n))
         return 0;
     proj_fm6_init(q);
+    proj_generators_migrate(q);
     return 1;
 }
 static int proj_import_old(project_t *q, const void *b, int n)
@@ -745,16 +762,6 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
         return 0;
     memset(q, 0, sizeof *q); q->magic = PROJ_MAGIC; q->size = sizeof *q;
     memcpy(q->g, b + 8, sizeof q->g); q->sel = b[62]; q->parts = b[63]; q->phys = b[64];
-    /* The old G_MIDI/G_SYNC/G_INFO/G_DRLVL/G_DRREV slots were inert. G_MIDI
-     * now marks initialized generator settings; migrate every pre-Grids project
-     * to a centered map, disabled Grids and zero randomness. */
-    if (q->g[G_MIDI] < 64) {
-        q->g[G_SYNC] = 0;
-        q->g[G_DRLVL] = 64;
-        q->g[G_DRREV] = 64;
-        q->g[G_INFO] = 0;
-        q->g[G_MIDI] = 127;
-    }
     if (v7 && (q->g[G_RTYPE] < 0 || q->g[G_RTYPE] > 1))   /* a FUN7 may still hold the old drum channel there */
         proj_rtype_room(q->g);
     for (t = 0; t < NTRK; t++) {
@@ -811,7 +818,7 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
         char n[PROJ_NAME_LEN + 1u];
         memcpy(q->name, n, proj_name_get(n, b + name_off));
     }
-    q->sum = proj_sum(q); proj_drums_to_part(q); proj_phys(q);
+    q->sum = proj_sum(q); proj_drums_to_part(q); proj_phys(q); proj_generators_migrate(q);
     return 1;
 }
 
