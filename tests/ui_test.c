@@ -1102,15 +1102,51 @@ static int test_actions(void)
     return bad;
 }
 
+static int test_generator_swing(void)
+{
+    int bad = 0, ok = 1;
+    uint32_t even, odd;
+    ui_power_on();
+    mi_grids_initialized = 0u;
+    mi_grids_enabled = 0u;
+    mi_grids_gate_mask = 0u;
+    song.g[G_SYNC] = 1;
+    song.g[G_SWING] = 75;
+    song.g[G_INFO] = 127;
+    trk[0].p[P_GRIDS_BD] = 127;
+    trk[0].p[P_GRIDS_SD] = 127;
+    trk[0].p[P_GRIDS_HH] = 127;
+    mi_grids_update_enable();
+    ok &= mi_grids_enabled && !mi_grids.settings.swing &&
+          mi_grids.settings.randomness == 255u;
+    mi_grids.random_state = 0x1234u;
+    mi_grids_tick_clock(&mi_grids, 1u);
+    ok &= (mi_grids.part_perturbation[0] |
+           mi_grids.part_perturbation[1] |
+           mi_grids.part_perturbation[2]) != 0u;
+    mi_generators_step_index = 0u;
+    even = mi_generator_step_length(8000u);
+    mi_generators_step_index = 1u;
+    odd = mi_generator_step_length(8000u);
+    ok &= even == 1300u && odd == 700u && even + odd == 2000u;
+    bad += check("Felucca swing shapes Grids clock without suppressing original randomness", ok);
+    song.g[G_SYNC] = 0u;
+    mi_grids_update_enable();
+    mi_grids_initialized = 0u;
+    mi_grids_enabled = 0u;
+    mi_generators_step_index = 0u;
+    return bad;
+}
+
 static int test_marbles_page_ownership(void)
 {
     static const char *const page_names[] = {
         "MARBLES T", "MARBLES X", "MARBLES X2", "MARBLES X3",
-        "MARBLES Y", "MARBLES Y2", "MARBLES Y3"
+        "MARBLES Y", "MARBLES Y2"
     };
     static const uint8_t first_ids[] = {
         P_GRIDS_BD, P_GRIDS_HH, P_M_XMODE, P_M_XSCALE,
-        P_M_YSPREAD, P_M_YMODE, P_M_YSCALE
+        P_M_YSPREAD, P_M_YRANGE
     };
     int bad = 0, ok = 1;
     uint32_t i, j, pages[sizeof page_names / sizeof page_names[0]];
@@ -1128,8 +1164,7 @@ static int test_marbles_page_ownership(void)
     trk[2].p[P_M_XMODE] = 23;
     trk[2].p[P_M_XSCALE] = 24;
     trk[2].p[P_M_YSPREAD] = 25;
-    trk[2].p[P_M_YMODE] = 26;
-    trk[2].p[P_M_YSCALE] = 27;
+    trk[2].p[P_M_YRANGE] = 26;
     trk[3].p[P_GRIDS_BD] = 33;
     trk[3].p[P_GRIDS_HH] = 44;
     song.sel = 3;                                    /* deliberately select Track 4 */
@@ -1142,7 +1177,7 @@ static int test_marbles_page_ownership(void)
     ok &= trk[1].p[P_GRIDS_BD] == 60 &&
           trk[2].p[P_GRIDS_HH] == 61 && trk[2].p[P_M_XMODE] == 62 &&
           trk[2].p[P_M_XSCALE] == 63 && trk[2].p[P_M_YSPREAD] == 64 &&
-          trk[2].p[P_M_YMODE] == 65 && trk[2].p[P_M_YSCALE] == 66 &&
+          trk[2].p[P_M_YRANGE] == 65 &&
           trk[3].p[P_GRIDS_BD] == 33 && trk[3].p[P_GRIDS_HH] == 44;
     song.sel = 1u;
     for (j = 1u; j < sizeof page_names / sizeof page_names[0]; ++j)
@@ -10103,6 +10138,7 @@ int main(void)
     bad += test_save();
     bad += test_actions();
     bad += test_tracks();
+    bad += test_generator_swing();
     bad += test_marbles_page_ownership();
     bad += test_grid();
     bad += test_screen();
