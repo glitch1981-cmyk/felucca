@@ -294,6 +294,7 @@ static void mi_grids_clock_reset(void)
     mi_generators_step_index = 0u;
     mi_generators_pulse_in_step = 0u;
     mi_marbles_clock_fall_pending = 0u;
+    mi_generators_was_active = 0u;
 }
 static __attribute__((noinline)) uint32_t midi_seq_preview(const track_t *t, uint32_t n)
 {
@@ -1457,12 +1458,12 @@ static float mi_marbles_param(int16_t value)
     return (float)clamp(value, 0, 127) * (1.0f / 127.0f);
 }
 
-static void mi_marbles_emit_lane(uint32_t lane, uint32_t cv_lane)
+static void mi_marbles_emit_lane(uint32_t lane, uint32_t cv_lane, uint32_t block_samples)
 {
     uint32_t i;
     uint8_t was_high = mi_marbles_gate_active[lane];
     uint8_t gate_end = was_high, rose = 0u, note = mi_marbles_note[lane];
-    for (i = 0; i < CTL; ++i) {
+    for (i = 0; i < block_samples; ++i) {
         uint8_t high = mi_marbles_gate[i * 2u + lane] != 0u;
         if (high && !gate_end) {
             rose = 1u;
@@ -1515,7 +1516,7 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
      * the internal clock already advances in samples. */
     samples = song.g[G_CLOCK] ? midi_grid_advance(&mi_grids_clock_grid, clock_advance, 6u) : block_samples;
     beat = beat_samples();
-    if (!beat || !samples)
+    if (!beat)
         return;
     step_len = mi_generator_step_length(beat);
     interval = step_len / 3u + (mi_generators_pulse_in_step < step_len % 3u ? 1u : 0u);
@@ -1585,8 +1586,8 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
             mi_marbles_param(trk[2].p[P_GRIDS_BD]),
             mi_marbles_gate, mi_marbles_cv);
         mi_marbles_reset_pending = 0u;
-        mi_marbles_emit_lane(0u, 0u);              /* T1 + X1 -> Track 2 */
-        mi_marbles_emit_lane(1u, 2u);              /* T2 + X3 -> Track 3 */
+        mi_marbles_emit_lane(0u, 0u, block_samples); /* T1 + X1 -> Track 2 */
+        mi_marbles_emit_lane(1u, 2u, block_samples); /* T2 + X3 -> Track 3 */
     }
 }
 
