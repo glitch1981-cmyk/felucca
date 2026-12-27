@@ -239,9 +239,10 @@ def build_app():
         FW / "third_party" / "mi" / "stmlib" / "utils" / "random.cc",
     ]
     marbles_objects = [OUT / ("mi_" + src.stem + ".o") for src in marbles_sources]
-    marbles_flags = [*flags, "-x", "c++", "-std=c++11", "-fno-exceptions", "-fno-rtti",
-                     "-fno-threadsafe-statics", "-fno-use-cxa-atexit", "-nostdinc++",
-                     "-Ifirmware/third_party/mi", "-Ifirmware/third_party/mi/ministd"]
+    marbles_flags = [f for f in flags if f != "-Os"] + ["-Oz", "-x", "c++", "-std=c++11",
+                     "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics",
+                     "-fno-use-cxa-atexit", "-fno-unwind-tables", "-fno-asynchronous-unwind-tables",
+                     "-nostdinc++", "-Ifirmware/third_party/mi", "-Ifirmware/third_party/mi/ministd"]
     marbles_cmds = [("cc", *marbles_flags, "-c", src, "-o", obj)
                     for src, obj in zip(marbles_sources, marbles_objects)]
     (OUT / "fm1_cpu1.o").unlink(missing_ok=True)
