@@ -69,6 +69,8 @@ static uint8_t mi_grids_pulse_in_step;
 static void mi_grids_clock_reset(void);
 static const uint8_t MI_GRIDS_NOTE[MI_GRIDS_PARTS] = {36u, 38u, 42u}; /* BD, SD, closed HH */
 static void mi_grids_release(void);
+static void mi_grids_update_enable(void);
+static void mi_grids_process(uint32_t clock_advance);
 
 /* MENU > MIDI > MIDI IN (G_ROUTE, up to 1.1.5 GLO > SYSTEM ROUT): the first channel (0..15) of the block of four that
  * plays tracks 1..4, -1 with SEL, -2 with TRACK (each track its own: song.mch). Stored
