@@ -132,6 +132,8 @@ static void midi_note_event(uint32_t ch, uint32_t note, uint32_t vel)
     uint32_t id = midi_notes[ch][note] & 0x7Fu;
     if (vel) {
         track_t *t = midi_track(ch);
+        if (track_generator_owned(trk_index(t)))
+            return;                                 /* MIDI note input cannot bypass generator ownership */
         /* Repeated notes replace the previous press, including a pedal-held one. */
         if (id)
             midi_release(ch, note);

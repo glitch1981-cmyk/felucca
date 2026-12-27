@@ -39,6 +39,14 @@ static void fm1_delay_ms(uint32_t ms) { (void)ms; }
 #include "../firmware/bsp/chip/usb.c"
 #include "../firmware/src/midi_uart.c"                /* TRS MIDI IN: its parser (um_byte) feeds midi_in_q */
 #include "../firmware/src/song_chain.c"
+#include "../firmware/src/grids_resources.c"
+#include "../firmware/src/grids.c"
+#ifndef HOSTSIM_EXTERNAL_IRQ_STUBS
+/* The target protects Grids parameter updates with IRQ masking. Host tests are
+ * single-threaded, so provide no-op implementations for that target-only API. */
+static void fm1_irq_off(void) { }
+static void fm1_irq_on(void) { }
+#endif
 #include "../firmware/src/seq.c"
 #define inst (trk[0])                   /* the single-part renders below: part 1 */
 
@@ -182,12 +190,12 @@ static void drum_hit(uint32_t k)
     last = (uint8_t)n;
 }
 
-/* t's voices started since the voice clock (vage) was a0 */
-static uint32_t started_since(const track_t *t, uint32_t a0)
+/* voices of a particular drum note started since the voice clock (vage) was a0 */
+static uint32_t started_note_since(const track_t *t, uint32_t a0, uint32_t note)
 {
     uint32_t i, n = 0;
     for (i = 0; i < NVOICE; i++)
-        n += t->v[i].active && t->v[i].age > a0;
+        n += t->v[i].active && t->v[i].age > a0 && t->v[i].note == note;
     return n;
 }
 
@@ -261,12 +269,12 @@ static int tracks_demo(const char *dir, const char *name, uint32_t solo)
             song.rec = 0;
         /* (a) a clap into the drums, late in step 3: lands on step 4, sounds now, step 4 does not repeat it */
         if (song.rec && !clap_done && td->seq_idx == 3u && td->seq_pos > period * 3u / 4u) {
+            clap_age = vage;                    /* include the live note-on, then ensure step 4 does not retrigger it */
             input_on(td, 39, 110);
             clap_done = 1;
-            clap_age = vage;
             clap_pass = 1;
         } else if (clap_pass == 1u && td->seq_idx == 4u) {
-            clap_hits = started_since(td, clap_age);   /* what step 4 triggered right after (36, 38, 42; not 39) */
+            clap_hits = started_note_since(td, clap_age, 39u); /* Grids owns kick/snare/closed hat; Clap remains sequenced */
             clap_pass = 2;
         }
         /* (b) MIDI ch 3 into the lead, early in its step 1 */
@@ -304,11 +312,11 @@ static int tracks_demo(const char *dir, const char *name, uint32_t solo)
         const step_t *s4 = &td->step[4], *l1 = &t3->step[1], *p14 = &t2->step[14];
         /* (DRUM: the clap goes into the grid, its lane's hit, seq.c; a sampled kit took it as a 4th note) */
         int clap = drum_track(td) ? s4->n == 3u && ((s4->hit >> DV_CLAP) & 1u) : s4->n == 4u && s4->note[3] == 39u;
-        int ok_clap = clap && clap_hits == 3u;
+        int ok_clap = clap && clap_hits == 1u;
         int ok_lead = l1->n == 1u && l1->note[0] == 84u && l1->time == ST_NOTE;
         int ok_keys = p14->n == 2u && p14->time == ST_NOTE && p14->note[0] == 60u && p14->note[1] == 64u;
         printf("tracks: recording: drums step 4 = %u notes (kick snare hat) + clap 39: %s, hits when step 4 played right "
-               "after: %u (want 3: the clap is not triggered twice) %s\n", s4->n, clap ? "yes" : "no", clap_hits,
+               "after: %u (want 1: Clap remains on the ordinary sequence) %s\n", s4->n, clap ? "yes" : "no", clap_hits,
                ok_clap ? "ok" : "FAIL");
         printf("tracks: recording: MIDI ch 3 -> lead step 1 = %u (want 84) %s; keys -> pad step 14 = %u notes %u %u %s\n",
                l1->note[0], ok_lead ? "ok" : "FAIL", p14->n, p14->note[0], p14->note[1], ok_keys ? "ok" : "FAIL");

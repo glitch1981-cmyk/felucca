@@ -172,6 +172,21 @@ int main(void)
     uint32_t i, t;
     int bad = 0, ok;
 
+    /* Every Grids control is project state and must invalidate the autosave signature. */
+    {
+        int16_t saved[9];
+        uint32_t base;
+        memcpy(saved, grids_param, sizeof saved);
+        for (i = 0; i < 9u; ++i) {
+            base = autosave_sig();
+            grids_param[i] = (int16_t)(saved[i] ^ 1);
+            ok = autosave_sig() != base;
+            grids_param[i] = saved[i];
+            ok &= autosave_sig() == base;
+            bad += check("autosave signature tracks and restores Grids parameter", ok);
+        }
+    }
+
     bad += check("layout: SLICER after DETUNE, then the matrix just before P_E0",
                  P_SLCR == P_DETUNE + 1 && P_SLDEPTH + 1 == P_M1SRC && P_M4AMT + 1 == P_FM1_ATK && P_FM4_LEVEL + 1 == P_CHRD && P_VOIC + 1 == P_LN0 &&
                  P_LN7 + 1 == P_LSYNC && P_LSYNC + 3 == P_SQNT && P_SQNT + 1 == P_SPRD && P_SPRD + 1 == P_ITYPE &&
@@ -194,6 +209,9 @@ int main(void)
     memcpy(&buf, &v2, sizeof v2);
     ok = proj_import(&q, &buf, (int)sizeof v2);
     bad += check("FUN2 -> FUN6: converted, valid format 5 slot", ok && proj_ok(&q) && q.magic == PROJ_MAGIC);
+    bad += check("legacy projects receive default Grids settings", q.grids_version == 3u &&
+                 q.grids[0] == 128u && q.grids[1] == 128u && q.grids[2] == 0u &&
+                 q.grids[3] == 128u && q.grids[4] == 128u && q.grids[5] == 128u && q.grids[6] == 1u && q.grids[7] == 0u && q.grids[8] == 0u);
     ok = q.sel == 2;
     for (i = 0; i < G_COUNT; i++)
         ok &= q.g[i] == (i == G_RTYPE ? 0 : (int16_t)(500 + i));
@@ -467,13 +485,47 @@ int main(void)
             a.t[k].engine = ENGI_FM6;
             a.t[k].p[P_E7] = (int16_t)(k * 2u);
         }
+        a.grids[0] = 17u; a.grids[1] = 231u; a.grids[2] = 93u;
+        a.grids[3] = 201u; a.grids[4] = 77u; a.grids[5] = 155u; a.grids[6] = 0u; a.grids[7] = 1u; a.grids[8] = 1u;
+        a.grids_version = 3u;
         memcpy(a.name, "FM SONG", 7);
         a.sum = proj_sum(&a);
         ok = proj_pack(&st, &a) && ((uint32_t *)st.raw)[0] == 0x46554E41u && proj_import(&c, &st, sizeof st);
-        for (k = 0; k < NTRK; k++)
-            ok &= !memcmp(c.fm6[k], FM6_FACTORY[k * 2u], FM6_PACKED) && c.t[k].engine == ENGI_FM6 &&
-                  !memcmp(st.raw + PROJ_FM6_OFF + k * FM6_PACKED, FM6_FACTORY[k * 2u], FM6_PACKED);
-        bad += check("FUN10: the four FM6 patches round trip (bytes at PROJ_FM6_OFF)", ok && !memcmp(c.name, "FM SONG", 7));
+        for (k = 0; k < NTRK; k++) {
+            uint32_t j;
+            ok &= !memcmp(c.fm6[k], FM6_FACTORY[k * 2u], FM6_PACKED) && c.t[k].engine == ENGI_FM6;
+            for (j = 0; j < FM6_PACKED; j++)
+                ok &= (st.raw[PROJ_FM6_OFF + k * FM6_PACKED + j] & 0x7Fu) == FM6_FACTORY[k * 2u][j];
+        }
+        ok &= c.grids_version == 3u && !memcmp(c.grids, a.grids, sizeof a.grids);
+        bad += check("FUN10: FM6 patches and Grids controls, ON/OFF and assigned track round trip",
+                     ok && !memcmp(c.name, "FM SONG", 7));
+        /* The previous A7 payload had seven values and always owned the three lanes. */
+        {
+            uint32_t bit, sum;
+            for (bit = 0; bit < 8u; bit++)
+                st.raw[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + bit] = (uint8_t)((st.raw[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + bit] & 0x7Fu) | (((PROJ_GRIDS_MAGIC_V1 >> bit) & 1u) << 7));
+            for (bit = 0; bit < 8u; bit++)
+                st.raw[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + 64u + bit] &= 0x7Fu;
+            sum = proj_hash(st.raw, PROJ_STORE_SIZE - 4u);
+            memcpy(st.raw + PROJ_STORE_SIZE - 4u, &sum, 4u);
+            ok = proj_import(&c, &st, sizeof st) && c.grids_version == 1u && c.grids[7] == 1u &&
+                 c.grids[8] == NTRK - 1u && !memcmp(c.grids, a.grids, 7u);
+            bad += check("FUN10 legacy A7 payload: Grids remains ON after upgrade", ok);
+            /* The eight-value A8 format also belonged to track 4; migrate it to the explicit target field. */
+            for (bit = 0; bit < 8u; bit++)
+                st.raw[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + bit] = (uint8_t)((st.raw[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + bit] & 0x7Fu) | (((PROJ_GRIDS_MAGIC >> bit) & 1u) << 7));
+            for (bit = 0; bit < 8u; bit++) {
+                uint32_t at = PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + 64u + bit;
+                st.raw[at] = (uint8_t)((st.raw[at] & 0x7Fu) | (((a.grids[7] >> bit) & 1u) << 7));
+                st.raw[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + 72u + bit] &= 0x7Fu;
+            }
+            sum = proj_hash(st.raw, PROJ_STORE_SIZE - 4u);
+            memcpy(st.raw + PROJ_STORE_SIZE - 4u, &sum, 4u);
+            ok = proj_import(&c, &st, sizeof st) && c.grids_version == 2u && c.grids[7] == a.grids[7] &&
+                 c.grids[8] == NTRK - 1u && !memcmp(c.grids, a.grids, 7u);
+            bad += check("FUN10 legacy A8 payload: assigned track defaults to former track 4", ok);
+        }
         st.raw[PROJ_FM6_OFF + 5] ^= 1u;
         bad += check("FUN10: a patch byte changed: the hash refuses it", !proj_import(&c, &st, sizeof st));
         st.raw[PROJ_FM6_OFF + 5] ^= 1u;

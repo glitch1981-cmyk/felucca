@@ -18,6 +18,9 @@ static uint32_t song_probe(uint32_t *blocks)
     static const int16_t LEN[2][NTRK] = {{16, 12, 7, 5}, {8, 16, 10, 3}}, DIV[2][NTRK] = {{2, 1, 2, 3}, {1, 2, 0, 2}};
     uint32_t s, k, i, h = 2166136261u, n = 0;
     ui_power_on();
+    /* Legacy golden must run with Grids explicitly OFF: it tests the ordinary sequencer path. */
+    grids_param[7] = 0;
+    grids_params_changed();
     for (s = 0; s < 2u; s++) {
         for (k = 0; k < NTRK; k++) {
             track_t *t = &trk[k];
@@ -36,6 +39,7 @@ static uint32_t song_probe(uint32_t *blocks)
             motion_set_enabled(t, 1);
             motion_set_event(t, (uint32_t)(2u + s), P_REV, (int16_t)(20 + 30 * (int16_t)s + (int16_t)k));
         }
+        /* Grids is explicitly OFF for this legacy sequencer golden; keep all four engines unchanged. */
         project_save(s);
     }
     chain_config.count = 3;

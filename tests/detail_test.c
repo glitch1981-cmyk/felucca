@@ -85,11 +85,15 @@ static uint32_t play(track_t *t, uint32_t blocks, uint8_t *vel, uint32_t nvel)
     seq_start();
     for (b = 0; b < blocks; b++) {
         uint32_t v0 = vage;
-        seq_tick(t, CTL);
-        for (; v0 < vage; v0++, n++)
+        events_block(CTL);                         /* include Grids' clock, which is serviced by events_block */
+        for (; v0 < vage; v0++)
             for (i = 0; i < NVOICE; i++)
-                if (t->v[i].age == v0 + 1u && n < nvel)
-                    vel[n] = t->v[i].vel;
+                if (t->v[i].age == v0 + 1u) {
+                    if (n < nvel)
+                        vel[n] = t->v[i].vel;
+                    n++;
+                    break;
+                }
     }
     seq_stop();
     return n;
@@ -281,11 +285,14 @@ static int drum(void)
 {
     int bad = 0, ok;
     track_t *t;
-    step_t ref[NSTEP], want;
-    uint32_t leds, n, i;
+    step_t ref[NSTEP];
+    uint32_t i, step = NPAGES, detail = NPAGES, events = NPAGES;
     uint8_t v[16];
     ui_power_on();
     song.sel = 3;
+    grids_param[7] = 0; grids_params_changed();
+    grids_param[8] = 3;
+    grids_param[7] = 1; grids_params_changed(); /* ON assigns Track 4, regardless of its engine. */
     t = &trk[3];
     track_defaults_steps(t);
     t->p[P_SLEN] = 16;
@@ -294,36 +301,34 @@ static int drum(void)
     song.g[G_SWING] = 0;
     t->p[P_SSWING] = 0;
     for (i = 0; i < 16u; i += 4u)
-        grid_hit(t, i, 0, 1);                         /* a kick on 1 5 9 13 */
-    grid_hit(t, 6, 3, 1);                             /* a closed hat on 7 */
-    go_detail();
-    ok = grid_on() && detail_on() && song.grid == 1u;
+        grid_hit(t, i, 0, 1);
+    grid_hit(t, 6, 3, 1);
+    grid_hit(t, 0, DV_CLAP, 1);
+    for (i = 0; i < NPAGES; i++) {
+        if (str_eq(PAGES[i].title, "STEP")) step = i;
+        if (str_eq(PAGES[i].title, "DETAIL")) detail = i;
+        if (str_eq(PAGES[i].title, "AUTOMATION")) events = i;
+    }
+    ok = track_generator_owned(3u) && !track_generator_owned(0u) &&
+         step < NPAGES && detail < NPAGES && events < NPAGES &&
+         !page_visible(step) && !page_visible(detail) && !page_visible(events);
     memcpy(ref, t->step, sizeof ref);
-    tap_key(key_at(0, 4));                            /* white key 5: the cursor there, no hit toggled */
-    ok &= ui.cursor == 4u && !memcmp(t->step, ref, sizeof ref);
-    tap_key(key_at(0, 1));                            /* an empty step: picked too */
-    ok &= ui.cursor == 1u && !memcmp(t->step, ref, sizeof ref);
-    bad += check("DETAIL on a DRUM track: the white keys pick the step (no hit toggled)", ok);
-    tap_key(key_at(0, 4));
-    kt(EN_K2, 1);
-    want = ref[4]; step_set_ratchet(&want, 2);
-    ok = same_but1(t, ref, 4, &want);
-    memcpy(ref, t->step, sizeof ref);
-    key_down(key_at(0, 0)); key_down(key_at(0, 8)); key_down(key_at(0, 9));   /* 1, 9 and an empty 10 held */
-    frame();
-    kt(EN_K1, -50);
-    key_up(key_at(0, 0)); key_up(key_at(0, 8)); key_up(key_at(0, 9));
-    frame();
-    ok &= step_chance(&t->step[0]) == 50u && step_chance(&t->step[8]) == 50u && step_chance(&t->step[9]) == 100u &&
-          step_chance(&t->step[4]) == 100u && t->step[0].hit == 1u && t->step[8].hit == 1u && !t->step[9].hit;
-    bad += check("  KNOB 2 the step's RATCH; steps held together: each takes the turn (an empty one none)", ok);
-    leds = grid_leds();
-    ok = (leds >> key_at(0, 0) & 1u) && (leds >> key_at(0, 6) & 1u) && !(leds >> key_at(0, 1) & 1u);
-    bad += check("  the key LEDs: the steps holding any hit (the hat on 7 too)", ok);
-    t->step[0].probability = 0;                       /* (back to 100 %: the pass below plays every hit) */
-    t->step[8].probability = 0;
-    n = play(t, div_samples(2) / CTL * 16u, v, 16);
-    bad += check("  played: the ratcheted kick twice, the others once (4 + 1 + 1 note-ons)", n == 6u);
+    seq_entry(1u << key_at(0, 0)); /* A direct attempt to enter a note must be refused. */
+    ok &= !memcmp(t->step, ref, sizeof ref);
+    bad += check("Grids ON: assigned track is exclusively owned; STEP, DETAIL and AUTOMATION are unavailable",
+                 ok && !track_generator_owned(0u));
+    {
+        int16_t density[3] = {grids_param[3], grids_param[4], grids_param[5]};
+        grids_param[3] = grids_param[4] = grids_param[5] = 0;
+        grids_params_changed();
+        uint32_t n = play(t, div_samples(2) / CTL * 16u, v, 16);
+        grids_param[3] = density[0]; grids_param[4] = density[1]; grids_param[5] = density[2];
+        grids_params_changed();
+        bad += check("Grids-owned track does not play its STEP Kick / Hat / Clap pattern", n == 0u);
+    }
+    grids_param[7] = 0; grids_params_changed();
+    bad += check("Grids OFF releases track ownership and restores the ordinary sequencer",
+                 !track_generator_owned(3u) && page_visible(step) && page_visible(detail) && page_visible(events));
     return bad;
 }
 

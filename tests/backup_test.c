@@ -5,6 +5,9 @@
  * project formats, settings values and user preset banks kept byte for byte. */
 static unsigned char host_samples[3][0x14000];
 #define SMP_USER_XIP(k) host_samples[k]
+static void fm1_irq_off(void);
+static void fm1_irq_on(void);
+#define HOSTSIM_EXTERNAL_IRQ_STUBS 1
 #define main hostsim_main
 #include "hostsim.c"
 #undef main

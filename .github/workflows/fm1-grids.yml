@@ -1,0 +1,61 @@
+name: FM-1 Grids verification
+
+on:
+  push:
+    branches:
+      - feature/fm1-grids-integration
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fm1-grids-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fm1-build-and-host-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out source and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang gcc g++ make python3 python3-pip xz-utils curl git
+          python3 -m pip install --user --break-system-packages Pillow fonttools
+
+      - name: Install JieLi toolchain
+        run: |
+          sh tools/get_toolchain.sh "$HOME/.jieli"
+          echo "JIELI_TOOLCHAIN=$HOME/.jieli/toolchain" >> "$GITHUB_ENV"
+
+      - name: Fetch pinned AC79 SDK
+        run: |
+          git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 \
+            https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"
+          echo "AC79_SDK=$HOME/fw-AC79_AIoT_SDK" >> "$GITHUB_ENV"
+
+      - name: Build FM-1 firmware package
+        run: ./build.sh
+
+      - name: Run host regression suite
+        run: tests/run_tests.sh
+
+      - name: Upload installable firmware and build outputs
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: felucca-fm1-grids-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            build/felucca.fwsc
+            build/felucca.bin
+            build/loader/ota.bin

@@ -594,6 +594,7 @@ static int rec_tap(void)                                /* 1: the arming changed
 {
     uint8_t bit = (uint8_t)(1u << song.sel);
     uint32_t f;
+    if (track_generator_owned(song.sel)) { ui_message("GENERATOR OWNS TRACK"); return 0; }
     if (chain_busy()) {
         ui_message("STOP TO RECORD");
         return 0;
@@ -635,6 +636,7 @@ static void step_rec_toggle(void)
 {
     uint32_t bit = 1u << song.sel, f;
     track_t *t = TSEL;
+    if (track_generator_owned(song.sel)) { ui_message("GENERATOR OWNS TRACK"); return; }
     if (!roll_on()) { ui_message("OPEN SEQ STEP"); return; }
     if (chain_busy()) { ui_message("STOP SONG FIRST"); return; }
     if (fm1_in.notes || t->nheld) { ui_message("RELEASE KEYS"); return; }
@@ -993,7 +995,7 @@ static void edit_param(uint32_t slot, int32_t steps)
     int16_t *vp;
     const page_t *pg = cur_page();
     const param_desc_t *d;
-    int32_t v;
+    int32_t v, old;
     if (pg->graph == GR_EVENTS) {                         /* AUTOMATION (ui_events.c) */
         ev_knob(slot, steps);
         return;
@@ -1021,6 +1023,9 @@ static void edit_param(uint32_t slot, int32_t steps)
             r->repeat = (uint8_t)clamp((int32_t)r->repeat + steps, 1, 16);
         return;
     }
+    if (track_generator_owned(song.sel) && (pg->scope == SC_STEP || pg->graph == GR_STEPS)) {
+        ui_message("GENERATOR OWNS TRACK"); return;
+    }
     if (chain_busy() && (pg->scope == SC_STEP || pg->graph == GR_STEPS ||
         0)) {
         ui_message("STOP TO EDIT"); return;
@@ -1037,6 +1042,7 @@ static void edit_param(uint32_t slot, int32_t steps)
         if (slot == 0u) {
             preset_step(steps);
         } else if (slot == 1u) {
+            if (track_generator_owned(song.sel)) { ui_message("KIT ONLY"); return; }
             select_engine(eng_step(TSEL->eng_req, steps));
         } else if (slot == 2u) {
             preset_mark(steps > 0);
@@ -1094,11 +1100,16 @@ static void edit_param(uint32_t slot, int32_t steps)
     d = page_desc(pg, slot, &vp);
     if (!d || !vp || d->max == d->min)
         return;
-    v = param_turn(d, *vp, accel(EN_K1 + slot, steps, d->fmt == F_ENUM ? 0 : d->max - d->min));
+    old = *vp;
+    v = param_turn(d, old, accel(EN_K1 + slot, steps, d->fmt == F_ENUM ? 0 : d->max - d->min));
     if (vp == &TSEL->p[P_ATSNS] && !*vp && v)             /* AFTERTOUCH on (1.8): the engine's routing, if none */
         at_turn_on(TSEL);
     *vp = (int16_t)v;
-    if (pg->scope != SC_GLOBAL) {
+    if (pg->graph == GR_GRIDS) {
+        if (vp == &grids_param[7] && *vp)
+            grids_param[8] = (int16_t)song.sel; /* ON assigns the currently selected track; project loads never do this */
+        grids_params_changed();
+    } else if (pg->scope != SC_GLOBAL) {
         motion_capture(TSEL, (uint32_t)(vp - TSEL->p), *vp);
         ml_knob(TSEL, (uint32_t)(vp - TSEL->p));        /* (MIDI LEARN: picked) */
     }
@@ -1268,6 +1279,11 @@ static void step_toggle(const track_t *t, step_t *st, const uint8_t *ch, uint32_
 static void seq_entry(uint32_t pressed)
 {
     track_t *t = TSEL;
+    if (track_generator_owned(song.sel)) {
+        ui.entry_open = 0;
+        ui_message("GENERATOR OWNS TRACK");
+        return;
+    }
     uint32_t cursor = ui.cursor, f;
     step_t next = t->step[cursor], *st = &next;     /* prepare off-line, publish one coherent step */
     uint32_t k, add = (ui_prefs2 & (PREF_CHORD_ADD >> 16)) != 0u, done = 0;
@@ -1278,6 +1294,7 @@ static void seq_entry(uint32_t pressed)
         uint32_t note, n, i, j;
         if (!((pressed >> k) & 1u))
             continue;
+        if (track_generator_owned(song.sel)) { ui_message("GENERATOR OWNS TRACK"); continue; }
         note = kb_map(t, k);
         if (note == KB_SILENT)
             continue;

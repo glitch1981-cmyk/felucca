@@ -43,6 +43,10 @@
 #include <stdint.h>
 static uint32_t host_slots[3u * 0x14000u / 4u];          /* USR1..3 (zero: empty), as the flash at 0xA0000 */
 #define SMP_USER_XIP(k) ((const uint8_t *)host_slots + (k) * SMP_USER_SIZE)
+/* hostsim.c includes seq.c, which calls the target IRQ API before the HAL stubs below. */
+static void fm1_irq_off(void);
+static void fm1_irq_on(void);
+#define HOSTSIM_EXTERNAL_IRQ_STUBS 1
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
@@ -4481,6 +4485,70 @@ static int test_chord_page(void)
     return bad;
 }
 
+static int test_grids_pages(void)
+{
+    int bad = 0;
+    uint32_t i, p1 = NPAGES, p2 = NPAGES, step = NPAGES, detail = NPAGES, events = NPAGES;
+    ui_power_on();
+    grids_param[0] = 128; grids_param[1] = 128; grids_param[2] = 128;
+    grids_param[3] = grids_param[4] = grids_param[5] = 128;
+    grids_param[6] = 1; grids_param[7] = 0; grids_param[8] = 0;
+    grids_params_changed();
+    for (i = 0; i < NPAGES; i++) {
+        if (str_eq(PAGES[i].title, "GRIDS")) p1 = i;
+        if (str_eq(PAGES[i].title, "GRIDS 2")) p2 = i;
+        if (str_eq(PAGES[i].title, "STEP")) step = i;
+        if (str_eq(PAGES[i].title, "DETAIL")) detail = i;
+        if (str_eq(PAGES[i].title, "AUTOMATION")) events = i;
+    }
+    bad += check("Grids page descriptors: two ARP-family pages in the expected order",
+                 p1 >= 2u && p2 == p1 + 1u && PAGES[p1].fam == FAM_ARP &&
+                 PAGES[p2].fam == FAM_ARP && str_eq(PAGES[p1 - 2u].title, "ARP") &&
+                 str_eq(PAGES[p1 - 1u].title, "ARP 2"));
+    song.sel = 0; set_engine_of(&trk[0], 0u); trk[0].engine = trk[0].eng_req;
+    bad += check("Grids pages visible while OFF on ANALOG Track 1", page_visible(p1) && page_visible(p2));
+    song.sel = 3; set_engine_of(&trk[3], ENGI_FM6); trk[3].engine = trk[3].eng_req;
+    bad += check("Grids pages visible while OFF on FM6 Track 4", page_visible(p1) && page_visible(p2));
+    ui.home = 0; ui.page = (uint8_t)p1; page_entered(); frame();
+    turn(EN_K1, 1); frame();
+    turn(EN_K2, -1); frame();
+    turn(EN_K3, 1); frame();
+    turn(EN_K4, -1); frame();
+    ui.page = (uint8_t)p2; page_entered(); frame();
+    turn(EN_K1, 1); frame();
+    turn(EN_K2, -1); frame();
+    turn(EN_K3, -1); frame();
+     bad += check("Grids controls map to BD/SD/HH, X/Y/CHAOS and MODE",
+                 grids_param[3] == 129 && grids_settings.density[0] == 129u &&
+                 grids_param[4] == 127 && grids_settings.density[1] == 127u &&
+                 grids_param[5] == 129 && grids_settings.density[2] == 129u &&
+                 grids_param[0] == 127 && grids_settings.options.drums.x == 127u &&
+                 grids_param[1] == 129 && grids_settings.options.drums.y == 129u &&
+                 grids_param[2] == 127 && grids_settings.options.drums.randomness == 127u &&
+                 grids_param[6] == 0 && grids_settings.mode == GRIDS_MODE_EUCLIDEAN);
+    grids_param[8] = 0; /* prove ON moves the assignment from Track 1 to selected Track 4 */
+    turn(EN_K4, 1); frame();
+    bad += check("Grids ON assigns the currently selected Track 4",
+                 grids_param[7] == 1 && grids_param[8] == 3 && track_generator_owned(3u) &&
+                 !track_generator_owned(0u));
+    song.sel = 0;
+    bad += check("Grids pages hidden on non-owner while ON", !page_visible(p1) && !page_visible(p2));
+    song.sel = 3;
+    bad += check("Grids pages remain visible on owner while STEP/DETAIL/AUTOMATION are hidden",
+                 page_visible(p1) && page_visible(p2) && step < NPAGES && detail < NPAGES &&
+                 events < NPAGES && !page_visible(step) && !page_visible(detail) && !page_visible(events));
+    turn(EN_K4, -1); frame();
+    song.sel = 0;
+    bad += check("Grids OFF releases ownership and restores module pages on other tracks",
+                 grids_param[7] == 0 && !track_generator_owned(3u) && page_visible(p1) && page_visible(p2));
+    grids_param[0] = 128; grids_param[1] = 128; grids_param[2] = 0;
+    grids_param[3] = grids_param[4] = grids_param[5] = 128;
+    grids_param[6] = 1; grids_param[7] = 0; grids_param[8] = 0;
+    grids_params_changed();
+    ui_power_on();
+    return bad;
+}
+
 /* the STEP page's piano roll (ui_graph.c graph_roll), read back from the screen: per column the rows whose centre
  * pixel (the bar's middle, x + 6) is a bar colour, against the notes the step sounds (its own; a TIE: the note
  * before's; a REST: none) */
@@ -8790,6 +8858,7 @@ static int test_song_lanes(void)
 {
     int bad = 0, ok;
     uint32_t n = 0, h, k, i, st, rev[NTRK];
+    grids_param[7] = 0; grids_params_changed(); /* isolate legacy SONG timing from generator module state */
     h = song_probe(&n);
     bad += check("SONG of rows (one slot each): bit for bit as before lanes, block by block (song_probe.h)",
                  h == SONG_PROBE_GOLDEN && n == SONG_PROBE_BLOCKS);
@@ -10100,6 +10169,7 @@ int main(void)
     bad += test_sample_alert();
     bad += test_quick_layers();
     bad += test_chord_page();
+    bad += test_grids_pages();
     bad += test_bughunt_ui();
     bad += test_bughunt_ui2();
     bad += test_piano_roll();

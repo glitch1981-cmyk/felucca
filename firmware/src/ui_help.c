@@ -49,6 +49,8 @@ static const struct { const char *title, *hint; } HELP_PAGE[] = {
     {"TOOLS", "[K1]CLEAR[K2]INIT, CLEAN[OCT+]DO"},   /* (1.5.5, #190: KNOB 2 on, CLEAN INIT) */
     {"ARP", "[K1]MODE[KEYS]CHORD[ARP]ARP 2"},
     {"ARP 2", "[K3]HOLD[K4]ORDER[ARP]ARP"},   /* (1.8: as its card) */
+    {"GRIDS", "[K1]BD[K2]SD[K3]HH[K4]X"},
+    {"GRIDS 2", "[K1]Y[K2]CHAOS[K3]MODE[K4]ASSIGN"},
     {"STEP", "[REC]WRITE[K1]STEP[SEQ]DETAIL"},   /* (1.5.1: SEQ to DETAIL; 1.8: the keys write once armed) */
     {"DETAIL", "[PRESETS]STEP[K1]CHANCE, 1:4, FILL"},   /* (1.5.5: the conditions past 100 %) */
     {"AUTOMATION", "[K1]ROW[OCT+]DO[EDIT]DELETE"},
@@ -87,7 +89,7 @@ static uint32_t help_parse(const char *s, khint_t *kh, char *b, uint32_t bn)
 {
     uint32_t n = 0, i = 0, len;
     int32_t id;
-    while (s && n < 3u && (id = kc_tag(s, &len)) >= 0) {
+    while (s && n < 4u && (id = kc_tag(s, &len)) >= 0) {
         s += len;
         kh[n].key = (uint8_t)id;
         kh[n++].act = b + i;
@@ -100,8 +102,8 @@ static uint32_t help_parse(const char *s, khint_t *kh, char *b, uint32_t bn)
 /* a hint as a row of key hints from x 8 to 232 at y (the footer's rows: 2, 21); 0 = nothing to draw */
 static int help_row(const char *s, int32_t y)
 {
-    khint_t kh[3];
-    char b[48];
+    khint_t kh[4];
+    char b[64];
     uint32_t n = help_parse(s, kh, b, sizeof b);
     if (n)
         cv_key_row(8, 232, y, kh, n, 7u, T_BG);

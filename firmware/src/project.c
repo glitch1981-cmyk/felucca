@@ -131,6 +131,8 @@ typedef struct {
     uint8_t user[NTRK], utag[NTRK];            /* the User Bank slot + 1 each track's sound came from (0 none) and
                                                 * that sound's tag (PROJ_FM6_OFF) */
     char name[PROJ_NAME_LEN];                  /* the project's name: upper-case ASCII 32..126, 0-padded; "" = none */
+    uint8_t grids[9];                           /* X Y CHAOS BD SD HH MODE ON/OFF, assigned track */
+    uint8_t grids_version;                      /* 1 = legacy seven, 2 = eight, 3 = assigned-track payload */
     uint32_t sum;
 } project_t;
 /* Historical FUN5/6 types are frozen, independent of today's P_COUNT/step_t. */
@@ -231,6 +233,17 @@ static uint32_t proj_hash(const void *p, uint32_t n)   /* FNV-1a over n bytes */
     return s;
 }
 static uint32_t proj_sum(const project_t *p) { return proj_hash(p, sizeof *p - 4u); }
+#define PROJ_GRIDS_MAGIC_V1 0xA7u                /* original seven-value Grids payload */
+#define PROJ_GRIDS_MAGIC 0xA8u                   /* eight values, including explicit ON/OFF */
+#define PROJ_GRIDS_MAGIC_V3 0xA9u                /* nine values, including assigned track */
+#define PROJ_GRIDS_META_OFF (16u * NTRK)          /* first 64 patch high bits already carry User Bank metadata */
+_Static_assert(PROJ_GRIDS_META_OFF + 80u <= NTRK * FM6_PACKED, "FUN10 has room for Grids metadata in patch high bits");
+static void proj_grids_defaults(project_t *p)
+{
+    static const uint8_t defaults[9] = {128u, 128u, 0u, 128u, 128u, 128u, 1u, 0u, 0u};
+    memcpy(p->grids, defaults, sizeof defaults);
+    p->grids_version = 3u;
+}
 #ifdef FELUCCA_UPRESET                          /* (host tests without upreset.c: no User Bank) */
 /* User Bank slot k's sound: a byte of its engine and values (not its name: a rename keeps it) */
 static uint8_t proj_user_tag(uint32_t k)
@@ -529,6 +542,10 @@ static int proj_import(project_t *q, const void *b, int n)
 {
     if (!proj_import_any(q, b, n) || !proj_engines_ok(q))
         return 0;
+    if (q->grids_version < 1u || q->grids_version > 3u) {
+        proj_grids_defaults(q);                    /* projects predating Grids get the original defaults */
+        q->sum = proj_sum(q);
+    }
     proj_fm4(q);
     proj_perc(q);
     return 1;
@@ -647,6 +664,8 @@ static void proj_midi_unpack(project_t *q, const uint8_t *b)
  * np, format flags, then four byte-param tracks and nine-byte steps; FUN8: the patches at PROJ_FM6_OFF. */
 static int proj_pack(project_store_t *out, const project_t *q)
 {
+    static const uint8_t grids_default[9] = {128u, 128u, 0u, 128u, 128u, 128u, 1u, 0u, 0u};
+    const uint8_t *grids = q->grids_version >= 1u && q->grids_version <= 3u ? q->grids : grids_default;
     uint8_t *b = out->raw; uint32_t pos = 68u, t, i; uint32_t magic = PROJ_MAGIC, size = PROJ_STORE_SIZE, sum;
     for (t = 0; t < NTRK; t++)
         for (i = 0; i < FM6_PACKED; i++)
@@ -682,6 +701,15 @@ static int proj_pack(project_store_t *out, const project_t *q)
     memcpy(b + PROJ_FM6_OFF, q->fm6, sizeof q->fm6);
     for (i = 0; i < 16u * NTRK; i++)                    /* (PROJ_FM6_OFF: the User Bank sounds) */
         b[PROJ_FM6_OFF + i] |= (uint8_t)(((i / 8u < NTRK ? q->user[i / 8u] : q->utag[i / 8u - NTRK]) >> (i % 8u) & 1u) << 7);
+    {
+        uint32_t k, bit;
+        if (grids[6] > 1u || grids[7] > 1u || grids[8] >= NTRK) return 0;
+        for (bit = 0; bit < 8u; bit++)
+            b[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + bit] |= (uint8_t)(((PROJ_GRIDS_MAGIC_V3 >> bit) & 1u) << 7);
+        for (k = 0; k < 9u; k++)
+            for (bit = 0; bit < 8u; bit++)
+                b[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + 8u + k * 8u + bit] |= (uint8_t)(((grids[k] >> bit) & 1u) << 7);
+    }
     {   /* the name (0-padded; stops at the first 0) */
         char n[PROJ_NAME_LEN + 1u];
         memcpy(b + PROJ_NAME_OFF, n, proj_name_get(n, (const uint8_t *)q->name));
@@ -780,10 +808,34 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
     else if (!proj_motion_v9(&q->motion, b + pos))
         return 0;
     if (!proj_motion_ids(&q->motion, np) || !chain_valid(&q->chain) || !motion_valid(&q->motion)) return 0;
+    proj_grids_defaults(q);
     if (v10) {
+        uint32_t grids_magic = 0u, k, bit;
         proj_midi_unpack(q, b);                         /* (1.5.5: 0 in every FUN10 before, FUN9..FUN7 have none) */
         for (i = 0; i < 16u * NTRK; i++)                /* (1.8.6: 0 in every FUN10 before; proj_user_of checks) */
             *(i / 8u < NTRK ? &q->user[i / 8u] : &q->utag[i / 8u - NTRK]) |= (uint8_t)((b[PROJ_FM6_OFF + i] >> 7) << (i % 8u));
+        for (bit = 0; bit < 8u; bit++)
+            grids_magic |= (uint32_t)(b[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + bit] >> 7) << bit;
+        if (grids_magic == PROJ_GRIDS_MAGIC_V3 || grids_magic == PROJ_GRIDS_MAGIC || grids_magic == PROJ_GRIDS_MAGIC_V1) {
+            uint32_t count = grids_magic == PROJ_GRIDS_MAGIC_V3 ? 9u : grids_magic == PROJ_GRIDS_MAGIC ? 8u : 7u;
+            for (k = 0; k < count; k++) {
+                q->grids[k] = 0u;
+                for (bit = 0; bit < 8u; bit++)
+                    q->grids[k] |= (uint8_t)((b[PROJ_FM6_OFF + PROJ_GRIDS_META_OFF + 8u + k * 8u + bit] >> 7) << bit);
+            }
+            if (grids_magic == PROJ_GRIDS_MAGIC_V1) {
+                q->grids[7] = 1u;                  /* legacy ON state; earlier builds assigned the module to Track 4 */
+                q->grids[8] = NTRK - 1u;
+                q->grids_version = 1u;
+            } else if (grids_magic == PROJ_GRIDS_MAGIC) {
+                q->grids[8] = NTRK - 1u;           /* legacy target ignored; current assignment is fixed to Track 1 */
+                q->grids_version = 2u;
+            } else if (q->grids[6] <= 1u && q->grids[7] <= 1u && q->grids[8] < NTRK) {
+                q->grids_version = 3u;
+            } else {
+                proj_grids_defaults(q);
+            }
+        }
     }
     for (t = 0; t < NTRK; t++) {
         if (v7)
@@ -798,6 +850,44 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
     }
     q->sum = proj_sum(q); proj_drums_to_part(q); proj_phys(q);
     return 1;
+}
+
+static char proj_name[PROJ_NAME_LEN + 1u]    /* the name of the music as it is now (loaded, saved, the editor's */
+    __attribute__((section(".pool")));       /* runtime restore); "" = none. A save takes it unless one is given */
+
+static uint32_t as_mix(uint32_t h, const void *p, uint32_t n)   /* FNV-1a, continued */
+{
+    const uint8_t *b = p;
+    while (n--) {
+        h ^= *b++;
+        h *= 16777619u;
+    }
+    return h;
+}
+
+/* what an autosave would hold, hashed (no copy, no RAM): project_capture's values */
+static uint32_t autosave_sig(void)
+{
+    uint32_t h = 2166136261u, i, j;
+    for (i = 0; i < NTRK; i++) {
+        const track_t *t = &trk[i];
+        for (j = 0; j < P_COUNT; j++) {
+            int16_t v = motion_base_value(t, j);
+            h = as_mix(h, &v, sizeof v);
+        }
+        h = as_mix(h, &t->eng_req, 1);
+        h = as_mix(h, &t->preset, 1);
+        h = as_mix(h, t->step, sizeof t->step);
+        h = as_mix(h, fm6_patch[i], sizeof fm6_patch[i]);
+    }
+    for (i = 0; i < G_COUNT; i++)
+        if (i != G_SLOT && i != G_NAME && i != G_LOAD && i != G_SAVE)
+            h = as_mix(h, &song.g[i], sizeof song.g[i]);
+    h = as_mix(h, song.mch, sizeof song.mch);           /* (1.5.5: MIDI IN TRACK's channels, the project's) */
+    h = as_mix(h, &motion, sizeof motion);
+    h = as_mix(h, grids_param, sizeof grids_param); /* Grids settings are part of the saved project */
+    h = as_mix(h, &chain_config, sizeof chain_config);
+    return as_mix(h, proj_name, sizeof proj_name);
 }
 
 #ifndef PROJ_HOST
@@ -827,8 +917,6 @@ static void proj_legacy_drums(track_t *t)
 
 static project_t proj_scratch               /* decoded main-loop work, never audio ISR */
     __attribute__((section(".pool")));
-static char proj_name[PROJ_NAME_LEN + 1u]    /* the name of the music as it is now (loaded, saved, the editor's */
-    __attribute__((section(".pool")));       /* runtime restore); "" = none. A save takes it unless one is given */
 #define PROJ_NO_SLOT 0xFFu
 static uint8_t proj_cur = PROJ_NO_SLOT;      /* the slot the music was loaded from or last saved to (a rename of it
                                               * renames the music too); PROJ_NO_SLOT none (the editor's restore) */
@@ -916,6 +1004,9 @@ static void project_capture(project_t *p)
     }
     p->motion = motion;
     memcpy(p->mch, song.mch, sizeof p->mch);
+    for (i = 0; i < 9u; i++)
+        p->grids[i] = (uint8_t)clamp(grids_param[i], 0, i == 8u ? NTRK - 1 : i >= 6u ? 1 : 255);
+    p->grids_version = 3u;
     motion_unguard(f);
     memcpy(p->name, proj_name, str_len(proj_name));
     p->sum = proj_sum(p);
@@ -1145,7 +1236,10 @@ static int project_restore_runtime(const project_t *input)
         }
     }
     song.sel = (uint8_t)(p->sel < NTRK ? p->sel : 0u);
+    for (i = 0; i < 9u; i++)
+        grids_param[i] = p->grids[i];
     fm1_irq_on();
+    grids_params_changed();
     proj_name_get(proj_name, (const uint8_t *)p->name);
     proj_cur = PROJ_NO_SLOT;                            /* (project_load: its slot) */
     pat_from_set(0);                                    /* (project_load: its slot; the header's letter) */
@@ -1188,6 +1282,7 @@ static int project_new(void)
     q->magic = PROJ_MAGIC;
     q->size = sizeof *q;
     q->parts = NPART;
+    proj_grids_defaults(q);
     for (i = 0; i < G_COUNT; i++)
         q->g[i] = GP[i].def;
     chain_defaults(&q->chain);
@@ -1375,40 +1470,6 @@ static struct {
     uint32_t writes;                             /* (written since power-on: the host tests count them) */
     uint8_t wrote, err;                          /* a write since power-on (last is valid); the last one failed */
 } as __attribute__((section(".pool")));
-
-static uint32_t as_mix(uint32_t h, const void *p, uint32_t n)   /* FNV-1a, continued */
-{
-    const uint8_t *b = p;
-    while (n--) {
-        h ^= *b++;
-        h *= 16777619u;
-    }
-    return h;
-}
-
-/* what an autosave would hold, hashed (no copy, no RAM): project_capture's values */
-static uint32_t autosave_sig(void)
-{
-    uint32_t h = 2166136261u, i, j;
-    for (i = 0; i < NTRK; i++) {
-        const track_t *t = &trk[i];
-        for (j = 0; j < P_COUNT; j++) {
-            int16_t v = motion_base_value(t, j);
-            h = as_mix(h, &v, sizeof v);
-        }
-        h = as_mix(h, &t->eng_req, 1);
-        h = as_mix(h, &t->preset, 1);
-        h = as_mix(h, t->step, sizeof t->step);
-        h = as_mix(h, fm6_patch[i], sizeof fm6_patch[i]);
-    }
-    for (i = 0; i < G_COUNT; i++)
-        if (i != G_SLOT && i != G_NAME && i != G_LOAD && i != G_SAVE)
-            h = as_mix(h, &song.g[i], sizeof song.g[i]);
-    h = as_mix(h, song.mch, sizeof song.mch);           /* (1.5.5: MIDI IN TRACK's channels, the project's) */
-    h = as_mix(h, &motion, sizeof motion);
-    h = as_mix(h, &chain_config, sizeof chain_config);
-    return as_mix(h, proj_name, sizeof proj_name);
-}
 
 /* 1.8: the music as a stored project holds it, when it last was one (a PROJECT load or save, CLEAR ALL, power-on):
  * PROJECT LOAD asks first when it has changed since (ui_input.c CF_LOAD_PROJ) */

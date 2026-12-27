@@ -80,6 +80,156 @@ static uint32_t trk_midi_ch(uint32_t i)
 
 static int drum_track(const track_t *t) { return ENGINES[eng_idx(t->eng_req)] == &ENG_DRUM; }
 
+#define GRIDS_CLOCK_GRID 24000u
+
+/* One Grids module can be assigned to any of the four tracks. Turning GRID ON
+ * assigns the currently selected track; while ON only that track is owned. The
+ * module has its own clock and never reads or writes STEP patterns. */
+int16_t grids_param[9] = {128, 128, 0, 128, 128, 128, 1, 0, 0};
+static uint32_t grids_target_index(void)
+{
+    return (uint32_t)clamp(grids_param[8], 0, NTRK - 1);
+}
+static grids_settings_t grids_settings = {
+    .options.drums = {128u, 128u, 0u},
+    .density = {128u, 128u, 128u},
+    .mode = GRIDS_MODE_DRUMS
+};
+static grids_state_t grids_state;
+static uint32_t grids_phase_remainder, grids_phase_quarter;
+static uint16_t grids_phase_to_next;
+static uint8_t grids_clock_started, grids_initialized, grids_enabled_prev;
+static uint8_t grids_target_prev;
+static void grids_clock_reset(void);
+
+static void grids_settings_from_params(void)
+{
+    grids_settings.options.drums.x = (uint8_t)clamp(grids_param[0], 0, 255);
+    grids_settings.options.drums.y = (uint8_t)clamp(grids_param[1], 0, 255);
+    grids_settings.options.drums.randomness = (uint8_t)clamp(grids_param[2], 0, 255);
+    grids_settings.density[0] = (uint8_t)clamp(grids_param[3], 0, 255);
+    grids_settings.density[1] = (uint8_t)clamp(grids_param[4], 0, 255);
+    grids_settings.density[2] = (uint8_t)clamp(grids_param[5], 0, 255);
+    grids_settings.mode = grids_param[6] ? GRIDS_MODE_DRUMS : GRIDS_MODE_EUCLIDEAN;
+}
+void grids_params_changed(void)
+{
+    fm1_irq_off();
+    grids_settings_from_params();
+    if (grids_initialized)
+        grids_set_settings(&grids_state, &grids_settings);
+    {
+        uint32_t target = grids_target_index();
+        uint8_t enabled = grids_param[7] != 0;
+        if (grids_enabled_prev && (!enabled || target != grids_target_prev))
+            panic_req |= (uint8_t)(1u << grids_target_prev);
+        if (enabled && (!grids_enabled_prev || target != grids_target_prev)) {
+            panic_req |= (uint8_t)(1u << target);
+            grids_clock_reset();
+        }
+        grids_enabled_prev = enabled;
+        grids_target_prev = (uint8_t)target;
+    }
+    fm1_irq_on();
+}
+static void grids_ensure_init(void)
+{
+    if (grids_initialized)
+        return;
+    grids_settings_from_params();
+    grids_init(&grids_state);
+    grids_set_settings(&grids_state, &grids_settings);
+    grids_initialized = 1u;
+}
+
+static void grids_clock_reset(void)
+{
+    grids_ensure_init();
+    grids_reset(&grids_state);
+    grids_set_settings(&grids_state, &grids_settings);
+    grids_phase_remainder = grids_phase_quarter = 0u;
+    grids_phase_to_next = 0u;
+    grids_clock_started = 0u;
+}
+
+/* A Grids step is 1/8 of a quarter (32nd note). Felucca swing changes its
+ * duration by +/- track_swing/250; three 24-PPQN pulses divide that duration.
+ * In MIDI_CLOCK_GRID units one pulse is exactly 1000, and the swing offset
+ * is exactly 4 units per swing point. */
+static uint16_t grids_pulse_interval(uint32_t step)
+{
+    int32_t offset = 4 * track_swing(&trk[grids_target_index()]);
+    return (uint16_t)(1000 + ((step & 1u) ? -offset : offset));
+}
+
+static uint32_t grids_hit_velocity(uint8_t state, uint32_t part)
+{
+    return grids_state.settings.mode == GRIDS_MODE_DRUMS && (state & (1u << (part + 3u))) ? 127u : 96u;
+}
+
+static void grids_clock_pulse(void)
+{
+    uint32_t step = grids_step(&grids_state);
+    uint8_t state = grids_tick(&grids_state, 1u);
+    static const uint8_t lane[3] = {0u, 1u, 3u};
+    uint32_t i;
+    {
+        track_t *target = &trk[grids_target_index()];
+        if (grids_param[7])
+            for (i = 0; i < 3u; i++)
+                if (state & (1u << i))
+                    trk_note_on(target, DRUM_LANE_NOTE[lane[i]], grids_hit_velocity(state, i));
+    }
+    /* Use the step before TickClock advances it: the interval after the
+     * third pulse still completes the current step's swung duration. */
+    grids_phase_to_next = grids_pulse_interval(step);
+}
+
+/* seq_n is MIDI_CLOCK_GRID units with external sync, samples with internal
+ * sync. Convert only the latter, carrying the fractional phase across blocks. */
+static void grids_clock_block(uint32_t seq_n, uint32_t external)
+{
+    uint32_t phase, quarter;
+    if (!grids_param[7])
+        return;
+    grids_ensure_init();
+    if (!grids_clock_started) {
+        grids_clock_started = 1u;
+        grids_clock_pulse();                 /* Grids' step zero at transport start */
+        return;                              /* discard the pre-start part of this audio block */
+    }
+    if (external) {
+        phase = seq_n;
+    } else {
+        quarter = beat_samples();
+        if (!quarter)
+            return;
+        if (grids_phase_quarter && quarter != grids_phase_quarter)
+            grids_phase_remainder = (uint32_t)(((uint64_t)grids_phase_remainder * quarter +
+                                                grids_phase_quarter / 2u) / grids_phase_quarter);
+        grids_phase_quarter = quarter;
+        {
+            uint32_t numerator = seq_n * GRIDS_CLOCK_GRID + grids_phase_remainder;
+            phase = numerator / quarter;
+            grids_phase_remainder = numerator % quarter;
+        }
+    }
+    while (phase >= grids_phase_to_next) {
+        phase -= grids_phase_to_next;
+        grids_clock_pulse();
+    }
+    grids_phase_to_next = (uint16_t)(grids_phase_to_next - phase);
+}
+static int grids_track_active(const track_t *t)
+{
+    /* Generator ownership is independent of sequencer transport. */
+    return t == &trk[grids_target_index()] && grids_param[7] != 0;
+}
+
+int track_generator_owned(uint32_t index)
+{
+    return index == grids_target_index() && grids_param[7] != 0;
+}
 /* the 27 keys from F: black or white, and the key's place among the keys of its colour (white 0..15, black
  * 0..10). The DRUM grid: white keys are steps, black keys 1..8 lanes, 9 ACC, 10 / 11 the page */
 static int key_black(uint32_t k) { return (int)((0x54Au >> ((k + 5u) % 12u)) & 1u); }
@@ -843,6 +993,10 @@ static void keyboard_block(void)
                     perf_key_press(k, 1);
                 continue;
             }
+            if (track_generator_owned(kb_trk[k])) {
+                kb_note[k] = KB_SILENT;            /* the generator owns musical events; sound editing remains available */
+                continue;
+            }
             if ((mute >> k) & 1u)                 /* NAME (ui_name.c): every key types, none sounds; SONG: A..D */
                 kb_note[k] = KB_SILENT;
             else if (song.grid == 1u)             /* the DRUM grid: a lane key plays its lane, the rest are the UI's */
@@ -1006,6 +1160,11 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
     const engine_t *e = ENGINES[eng_idx(t->eng_req)];
     uint32_t qseq = t->p[P_QUANT] >= QN_SEQ && !(e->keys && e->keys(t, 0) >= 0);
     int32_t qtrn = qseq && t->p[P_QUANT] == QN_SEQT ? t->p[P_TRANS] : 0;
+    /* A generator-owned track never consumes STEP data, even while the sequencer runs. */
+    if (grids_track_active(t)) {
+        seq_release(t);
+        return;
+    }
     if (!(skip & SEQ_REP)) {
         t->rat_left = 0;
         if ((skip & SEQ_MISS) || (!(skip & SEQ_ROLLED) && seq_miss(t, s, idx))) {
@@ -1374,12 +1533,13 @@ static int32_t click_beat_now(void)
 /* everything that happens between two rendered blocks */
 static void events_block(uint32_t n)
 {
-    uint32_t i, pr, seq_n = n;
+    uint32_t i, pr, seq_n = n, gen_n = n;
     uint32_t clock_mode = (uint32_t)song.g[G_CLOCK];
     if (midi_clock.mode != clock_mode) {
         seq_stop();
         memset(&midi_clock, 0, sizeof midi_clock);
         midi_clock.mode = (uint8_t)clock_mode;
+        generator_clock_reset();
         midi_beat_samples = 0;
     }
     if (cin_left && !clock_mode)
@@ -1468,28 +1628,38 @@ static void events_block(uint32_t n)
     }
     if (clock_mode) {
         seq_n = 0;
+        gen_n = 0;
         if (song.playing) {
             uint32_t last = midi_clock.have_pulse ? midi_clock.last_ms : midi_clock.start_ms;
             if (fm1_ms - last > 500u) {
-                seq_stop();                         /* cable loss must not leave a running held note */
+                seq_stop();                         /* cable loss must not leave sequencer notes held */
                 midi_clock.tempo_valid = 0;
                 clock_lost = (uint8_t)clock_mode;
-            } else
+            } else {
                 seq_n = midi_clock_advance(fm1_ms);
+            }
         }
+        if (grids_param[7])
+            gen_n = generator_clock_advance(fm1_ms);
     }
     if (aud_req)
         seq_audition();                               /* (STEP PREVIEW: a step sounds, stopped) */
     chain_tick(clock_mode && chain.running ? midi_seq_preview(&trk[chain.clk], seq_n) : seq_n);
     for (i = 0; i < NTRK; i++)
         seq_tick(&trk[i], seq_n);
+    grids_clock_block(gen_n, clock_mode);
     if (cin_flush)
         cin_record();
     if (song.playing)
         click_tick(seq_n);
     for (i = 0; i < NPART; i++) {
         uint32_t arp_n = clock_mode ? midi_grid_advance(&midi_arp_grid[i], seq_n, (uint32_t)trk[i].p[P_ARATE]) : n;
-        arp_step(&trk[i], arp_n, clock_mode && song.playing ? arp_n : n);
+        if (track_generator_owned(i)) {
+            if (trk[i].arp_note)
+                arp_off(&trk[i]);
+        } else {
+            arp_step(&trk[i], arp_n, clock_mode && song.playing ? arp_n : n);
+        }
     }
     beat_pos += clock_mode ? midi_grid_advance(&midi_beat_grid, seq_n, 0u) : n; /* ARP LED beat */
     if (beat_pos >= beat_samples()) {
