@@ -1505,39 +1505,31 @@ static float mi_marbles_param(int16_t value)
  * of losing the short pulse; release it at the next boundary (minimum 32 samples). */
 static void mi_marbles_emit_lane(uint32_t lane, uint32_t cv_lane, uint32_t block_samples)
 {
-    uint32_t i;
-    uint8_t was_high, gate_end, rose = 0u, fell = 0u;
+    uint8_t was_high;
     uint8_t note = mi_marbles_note[lane];
+    mi_generator_gate_edges_t edges;
     if (mi_marbles_gate_release_pending[lane]) {
         trk_note_off(&trk[lane + 1u], mi_marbles_note[lane]);
         mi_marbles_gate_release_pending[lane] = 0u;
         mi_marbles_gate_active[lane] = 0u;
     }
     was_high = mi_marbles_gate_active[lane];
-    gate_end = was_high;
-    for (i = 0; i < block_samples; ++i) {
-        uint8_t high = mi_marbles_gate[i * 2u + lane] != 0u;
-        if (high && !gate_end) {
-            rose = 1u;
-            note = mi_marbles_cv_note(mi_marbles_cv[i * 4u + cv_lane]);
-        } else if (!high && gate_end) {
-            fell = 1u;
-        }
-        gate_end = high;
-    }
-    if (rose) {
+    edges = mi_generator_gate_scan(&mi_marbles_gate[lane], block_samples, 2u, was_high);
+    if (edges.rose)
+        note = mi_marbles_cv_note(mi_marbles_cv[edges.last_rise * 4u + cv_lane]);
+    if (edges.rose) {
         if (was_high)
             trk_note_off(&trk[lane + 1u], mi_marbles_note[lane]);
         mi_marbles_note[lane] = note;
         trk_note_on(&trk[lane + 1u], note, 100u);
         mi_marbles_gate_active[lane] = 1u;
-        if (fell && !gate_end)
+        if (edges.fell && !edges.high)
             mi_marbles_gate_release_pending[lane] = 1u;
-    } else if (!gate_end && was_high) {
+    } else if (!edges.high && was_high) {
         trk_note_off(&trk[lane + 1u], mi_marbles_note[lane]);
         mi_marbles_gate_active[lane] = 0u;
     } else {
-        mi_marbles_gate_active[lane] = gate_end;
+        mi_marbles_gate_active[lane] = edges.high;
     }
 }
 
