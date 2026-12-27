@@ -57,22 +57,35 @@ extern "C" float sqrtf(float x) {
 }
 
 
+static bool mi_marbles_float_less(float a, float b) {
+    union { float f; uint32_t u; } aa, bb;
+    uint32_t ax, bx, as, bs;
+    aa.f = a; bb.f = b;
+    ax = aa.u & 0x7FFFFFFFu;
+    bx = bb.u & 0x7FFFFFFFu;
+    if (ax > 0x7F800000u || bx > 0x7F800000u) return false;
+    if (ax == 0u && bx == 0u) return false;
+    as = aa.u >> 31; bs = bb.u >> 31;
+    if (as != bs) return as != 0u;
+    return as ? ax > bx : ax < bx;
+}
+
 extern "C" float mi_marbles_rate_from_normalized(float amount) {
-    if (amount < 0.0f) amount = 0.0f;
-    if (amount > 1.0f) amount = 1.0f;
+    if (mi_marbles_float_less(amount, 0.0f)) amount = 0.0f;
+    if (mi_marbles_float_less(1.0f, amount)) amount = 1.0f;
     /* Original Marbles T RATE pot spans -60..+60 semitones, with 0 at noon. */
     return amount * 120.0f - 60.0f;
 }
 
 extern "C" float mi_marbles_deja_vu(float amount) {
-    if (amount < 0.47f)
+    if (mi_marbles_float_less(amount, 0.47f))
         amount *= 1.06382978723f;
-    else if (amount > 0.53f)
+    else if (mi_marbles_float_less(0.53f, amount))
         amount = 0.5f + (amount - 0.53f) * 1.06382978723f;
     else
         amount = 0.5f;
-    if (amount < 0.0f) amount = 0.0f;
-    if (amount > 1.0f) amount = 1.0f;
+    if (mi_marbles_float_less(amount, 0.0f)) amount = 0.0f;
+    if (mi_marbles_float_less(1.0f, amount)) amount = 1.0f;
     return amount;
 }
 
