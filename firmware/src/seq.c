@@ -64,7 +64,9 @@ static uint32_t trk_index(const track_t *t) { return (uint32_t)(t - trk); }
  * independent; only its 24-PPQN clock advances from Felucca's transport. */
 static mi_grids_t mi_grids;
 static uint8_t mi_grids_initialized, mi_grids_enabled, mi_grids_gate_mask;
-static uint32_t mi_grids_clock_remainder, mi_grids_last_beat;
+static uint32_t mi_grids_clock_remainder, mi_grids_last_interval;
+static uint8_t mi_grids_pulse_in_step;
+static void mi_grids_clock_reset(void);
 static const uint8_t MI_GRIDS_NOTE[MI_GRIDS_PARTS] = {36u, 38u, 42u}; /* BD, SD, closed HH */
 static void mi_grids_release(void);
 
@@ -247,6 +249,7 @@ enum { AM_OFF, AM_UP, AM_DN, AM_UPDN, AM_RND, AM_ORD, AM_REPEAT, AM_DNUP, AM_UP8
 #define MIDI_CLOCK_GRID 24000u                    /* fixed units per quarter, divisible by every DIV denominator */
 typedef struct { uint32_t remainder; } midi_grid_t;
 static midi_grid_t midi_seq_grid[NTRK], midi_arp_grid[NPART], midi_click_grid, midi_beat_grid;
+static midi_grid_t mi_grids_clock_grid;
 static __attribute__((noinline)) void midi_grid_reset(void)
 {
     memset(midi_seq_grid, 0, sizeof midi_seq_grid);
@@ -263,6 +266,17 @@ static __attribute__((noinline)) uint32_t midi_grid_advance(midi_grid_t *g, uint
     uint32_t samples = numerator / MIDI_CLOCK_GRID;
     g->remainder = numerator % MIDI_CLOCK_GRID;
     return samples;
+}
+
+/* Grids receives the same musical time as the other tracks. Its 24-PPQN
+ * pulses are scheduled in samples so the existing global/track swing applies
+ * to its alternating eighth-note steps, for internal and external clocks. */
+static void mi_grids_clock_reset(void)
+{
+    memset(&mi_grids_clock_grid, 0, sizeof mi_grids_clock_grid);
+    mi_grids_clock_remainder = 0u;
+    mi_grids_last_interval = 0u;
+    mi_grids_pulse_in_step = 0u;
 }
 static __attribute__((noinline)) uint32_t midi_seq_preview(const track_t *t, uint32_t n)
 {
@@ -906,7 +920,7 @@ static void seq_start(void)
     uint32_t i;
     midi_grid_reset();
     mi_grids_release();
-    mi_grids_clock_remainder = mi_grids_last_beat = 0u;
+    mi_grids_clock_reset();
     if (mi_grids_initialized) mi_grids_reset(&mi_grids);
     motion_begin();
     chain_start();
@@ -945,7 +959,7 @@ static void seq_stop(void)
     uint32_t i;
     song.playing = 0;
     mi_grids_release();
-    mi_grids_clock_remainder = mi_grids_last_beat = 0u;
+    mi_grids_clock_reset();
     cin_left = 0;                                  /* (a count-in: cancelled, nothing recorded) */
     cin_flush = 0;
     memset(cin_n, 0, sizeof cin_n);
@@ -1348,7 +1362,7 @@ static void mi_grids_update_enable(void)
             t->nheld = t->arp_phys = 0u;
             arp_forget(t);
             mi_grids_reset(&mi_grids);
-            mi_grids_clock_remainder = mi_grids_last_beat = 0u;
+            mi_grids_clock_reset();
         }
         mi_grids_enabled = enabled;
     }
@@ -1370,32 +1384,31 @@ static void mi_grids_update_enable(void)
 
 static void mi_grids_process(uint32_t clock_advance)
 {
-    uint32_t pulses, i;
+    uint32_t samples, beat, step_len, interval;
     uint64_t total;
     if (!mi_grids_enabled || !song.playing) {
         if (!song.playing)
             mi_grids_release();
         return;
     }
-    if (song.g[G_CLOCK]) {
-        /* External clock advance is already in Felucca's fixed 24000-unit
-         * quarter-note domain: one original Grids pulse is 1000 units. */
-        total = (uint64_t)clock_advance + mi_grids_clock_remainder;
-        pulses = (uint32_t)(total / (MIDI_CLOCK_GRID / 24u));
-        mi_grids_clock_remainder = (uint32_t)(total % (MIDI_CLOCK_GRID / 24u));
-    } else {
-        uint32_t beat = beat_samples();
-        if (!beat)
-            return;
-        if (mi_grids_last_beat && mi_grids_last_beat != beat)
-            mi_grids_clock_remainder = (uint32_t)((uint64_t)mi_grids_clock_remainder * beat / mi_grids_last_beat);
-        mi_grids_last_beat = beat;
-        total = (uint64_t)clock_advance * 24u + mi_grids_clock_remainder;
-        pulses = (uint32_t)(total / beat);
-        mi_grids_clock_remainder = (uint32_t)(total % beat);
-    }
-    while (pulses--) {
+    /* External clock time is converted with the same fractional accumulator
+     * used by Felucca's other clocked parts; no second clock is introduced. */
+    samples = song.g[G_CLOCK] ? midi_grid_advance(&mi_grids_clock_grid, clock_advance, 6u) : clock_advance;
+    beat = beat_samples();
+    if (!beat)
+        return;
+    step_len = swing_step_len(&trk[0], beat / 8u, mi_grids_step());
+    interval = step_len / 3u + (mi_grids_pulse_in_step < step_len % 3u ? 1u : 0u);
+    if (!interval)
+        interval = 1u;
+    if (mi_grids_last_interval && mi_grids_last_interval != interval)
+        mi_grids_clock_remainder = (uint32_t)((uint64_t)mi_grids_clock_remainder * interval / mi_grids_last_interval);
+    mi_grids_last_interval = interval;
+    total = (uint64_t)mi_grids_clock_remainder + samples;
+    while (total >= interval) {
+        uint32_t i;
         uint8_t state, hits, accents;
+        total -= interval;
         mi_grids_tick_clock(&mi_grids, 1u);
         state = mi_grids_state(&mi_grids);
         hits = (uint8_t)(state & 0x07u);
@@ -1410,7 +1423,18 @@ static void mi_grids_process(uint32_t clock_advance)
             }
         }
         mi_grids_gate_mask = hits;
+        mi_grids_pulse_in_step = (uint8_t)(mi_grids_pulse_in_step + 1u);
+        if (mi_grids_pulse_in_step >= 3u)
+            mi_grids_pulse_in_step = 0u;
+        step_len = swing_step_len(&trk[0], beat / 8u, mi_grids_step());
+        interval = step_len / 3u + (mi_grids_pulse_in_step < step_len % 3u ? 1u : 0u);
+        if (!interval)
+            interval = 1u;
+        if (mi_grids_last_interval != interval)
+            total = total * interval / mi_grids_last_interval;
+        mi_grids_last_interval = interval;
     }
+    mi_grids_clock_remainder = (uint32_t)total;
 }
 
 
@@ -1494,7 +1518,7 @@ static void events_block(uint32_t n)
     uint32_t clock_mode = (uint32_t)song.g[G_CLOCK];
     if (midi_clock.mode != clock_mode) {
         seq_stop();
-        mi_grids_clock_remainder = mi_grids_last_beat = 0u;
+        mi_grids_clock_reset();
         memset(&midi_clock, 0, sizeof midi_clock);
         midi_clock.mode = (uint8_t)clock_mode;
         midi_beat_samples = 0;
