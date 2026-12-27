@@ -1430,8 +1430,6 @@ static void mi_grids_process(uint32_t clock_advance)
         interval = step_len / 3u + (mi_grids_pulse_in_step < step_len % 3u ? 1u : 0u);
         if (!interval)
             interval = 1u;
-        if (mi_grids_last_interval != interval)
-            total = total * interval / mi_grids_last_interval;
         mi_grids_last_interval = interval;
     }
     mi_grids_clock_remainder = (uint32_t)total;
