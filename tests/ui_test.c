@@ -1205,7 +1205,7 @@ static int test_marbles_page_ownership(void)
         ok &= pages[j] < NPAGES;
     }
     trk[1].p[P_GRIDS_BD] = 11;
-    trk[1].p[P_M_TMODEL] = 12;
+    trk[1].p[P_M_TMODEL] = 5;
     trk[1].p[P_M_TPW] = 13;
     trk[1].p[P_M_DV] = 14;
     trk[2].p[P_GRIDS_HH] = 22;
@@ -1258,7 +1258,13 @@ static int test_marbles_page_ownership(void)
     song.g[G_BPM] = 215;
     desc = page_desc(&PAGES[pages[0]], 0u, &value);
     ok &= desc == &marbles_t_rate_limited_desc;
-    bad += check("Marbles T pages bind to Tracks 2/3 and show active FM-1 RATE*/RANGE* limits", ok);
+    desc = page_desc(&PAGES[pages[7]], 3u, &value);
+    ok &= value == &trk[2].p[P_ED_FX] && desc == &TP[P_ED_FX] && desc->max == 11;
+    desc = page_desc(&PAGES[pages[8]], 0u, &value);
+    ok &= value == &song.g[G_MIDI] && desc == &GP[G_MIDI] && desc->max == 2;
+    ok &= param_kept(P_ED_FX) && param_kept(P_GRIDS_BD) && param_kept(P_GRIDS_SD) &&
+          param_kept(P_GRIDS_HH) && param_kept(P_M_TMODEL) && param_kept(P_M_YSTEPS);
+    bad += check("Marbles T pages bind to Tracks 2/3, Y controls bind correctly, and sound loads preserve generator settings", ok);
     trk[1] = saved_t;
     trk[2] = saved_x;
     trk[3] = saved_4;
