@@ -157,7 +157,8 @@ static int test_xy_group_ranges(uint32_t sample_rate)
 int main(void)
 {
     if (!test_sample_rate(32000u) || !test_sample_rate(44100u) ||
-        !test_xy_variants(32000u) || !test_xy_variants(44100u) ||\n        !test_xy_group_ranges(32000u) || !test_xy_group_ranges(44100u))
+        !test_xy_variants(32000u) || !test_xy_variants(44100u) ||
+        !test_xy_group_ranges(32000u) || !test_xy_group_ranges(44100u))
         return 1;
     return 0;
 }
