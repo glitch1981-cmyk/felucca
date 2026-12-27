@@ -172,7 +172,7 @@ static int test_y_divider(uint32_t sample_rate)
 static int test_stock_t_models(uint32_t sample_rate)
 {
     uint32_t model;
-    for (model = 0; model < 6u; ++model) {
+    for (model = 0; model < 7u; ++model) {
         uint32_t i, gates = 0u;
         memset(gates_a, 0, sizeof gates_a);
         memset(cv_a, 0, sizeof cv_a);
