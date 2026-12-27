@@ -29,7 +29,7 @@ static int run(uint32_t seed, uint32_t sample_rate, uint8_t variant, uint8_t *ga
         mi_marbles_process(&clock_flags[block * kBlock], kBlock,
                            (uint8_t)(block == 0u),
                            0.5f, 0.5f, 0.0f,
-                           (uint8_t)((variant >> 4) & 7u), 1u, 0u, 16u, 0.5f, 0.0f, 0.0f,
+                           (uint8_t)((variant >> 4) & 7u), 1u, 0u, 16u, 0.5f, 0.5f, 0.0f,
                            0.5f, 0.5f, 0.5f,
                            (variant & 1u) ? 1u : 0u, (variant & 1u) ? 0u : 2u, (variant & 1u) ? 1u : 0u,
                            0u,

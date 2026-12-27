@@ -35,11 +35,58 @@ static struct { volatile uint32_t notes, buttons; } fm1_in;
 #include "../firmware/src/voice.c"
 #include "../firmware/src/slicer.c"
 #include "../firmware/src/fx.c"
+#include "../firmware/src/mi_grids_resources.c"
+#include "../firmware/src/mi_grids.c"
 static void fm1_delay_ms(uint32_t ms) { (void)ms; }
 #include "../firmware/bsp/chip/usb.c"
 #include "../firmware/src/midi_uart.c"                /* TRS MIDI IN: its parser (um_byte) feeds midi_in_q */
 #include "../firmware/src/song_chain.c"
 #include "../firmware/src/seq.c"
+
+/* The standalone host renderer is a C-only DSP harness. Marbles' real C++
+ * algorithms are exercised by mi_marbles_test.cpp; keep this renderer's
+ * optional generator hooks inert so its ordinary synth/STEP goldens stay
+ * independent of the Marbles host implementation. */
+void mi_marbles_init(uint32_t seed, uint32_t sample_rate)
+{
+    (void)seed;
+    (void)sample_rate;
+}
+float mi_marbles_deja_vu(float amount)
+{
+    if (amount < 0.47f) amount *= 1.06382978723f;
+    else if (amount > 0.53f) amount = 0.5f + (amount - 0.53f) * 1.06382978723f;
+    else amount = 0.5f;
+    return amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount;
+}
+int16_t mi_marbles_cv_to_bipolar(float voltage, uint8_t range)
+{
+    float bipolar = range == 0u ? voltage - 1.0f :
+                    range == 1u ? voltage * 0.4f - 1.0f : voltage * 0.2f;
+    bipolar = bipolar < -1.0f ? -1.0f : bipolar > 1.0f ? 1.0f : bipolar;
+    bipolar *= 32767.0f;
+    return (int16_t)(bipolar >= 0.0f ? bipolar + 0.5f : bipolar - 0.5f);
+}
+void mi_marbles_process(const uint8_t *clock_flags, uint32_t n, uint8_t reset,
+                        float t_rate, float t_bias, float t_jitter,
+                        uint8_t t_model, uint8_t t_range, uint8_t t_deja_mode,
+                        uint8_t t_length, float deja_vu_amount,
+                        float t_pulse_width_mean, float t_pulse_width_std,
+                        float x_spread, float x_bias, float x_steps,
+                        uint8_t x_mode, uint8_t x_range, uint8_t x_deja_mode,
+                        uint8_t x_scale, float y_spread, float y_bias,
+                        float y_steps, uint8_t y_divider, uint8_t y_range,
+                        uint8_t *gate_out, float *voltage_out)
+{
+    (void)clock_flags; (void)reset; (void)t_rate; (void)t_bias; (void)t_jitter;
+    (void)t_model; (void)t_range; (void)t_deja_mode; (void)t_length;
+    (void)deja_vu_amount; (void)t_pulse_width_mean; (void)t_pulse_width_std;
+    (void)x_spread; (void)x_bias; (void)x_steps; (void)x_mode; (void)x_range;
+    (void)x_deja_mode; (void)x_scale; (void)y_spread; (void)y_bias;
+    (void)y_steps; (void)y_divider; (void)y_range;
+    if (gate_out) memset(gate_out, 0, n * 2u);
+    if (voltage_out) memset(voltage_out, 0, n * 4u * sizeof(float));
+}
 #define inst (trk[0])                   /* the single-part renders below: part 1 */
 
 static void wav_hdr(FILE *f, uint32_t frames)

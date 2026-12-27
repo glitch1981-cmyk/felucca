@@ -1106,6 +1106,13 @@ static int test_generator_swing(void)
 {
     int bad = 0, ok = 1;
     uint32_t even, odd;
+    mi_grids_t saved_grids = mi_grids;
+    uint8_t saved_initialized = mi_grids_initialized;
+    uint8_t saved_enabled = mi_grids_enabled;
+    uint8_t saved_gate_mask = mi_grids_gate_mask;
+    uint8_t saved_step_index = mi_generators_step_index;
+    int16_t saved_sync = song.g[G_SYNC], saved_swing = song.g[G_SWING], saved_random = song.g[G_INFO];
+    int16_t saved_bd = trk[0].p[P_GRIDS_BD], saved_sd = trk[0].p[P_GRIDS_SD], saved_hh = trk[0].p[P_GRIDS_HH];
     ui_power_on();
     mi_grids_initialized = 0u;
     mi_grids_enabled = 0u;
@@ -1130,11 +1137,17 @@ static int test_generator_swing(void)
     odd = mi_generator_step_length(8000u);
     ok &= even == 1300u && odd == 700u && even + odd == 2000u;
     bad += check("Felucca swing shapes Grids clock without suppressing original randomness", ok);
-    song.g[G_SYNC] = 0u;
-    mi_grids_update_enable();
-    mi_grids_initialized = 0u;
-    mi_grids_enabled = 0u;
-    mi_generators_step_index = 0u;
+    mi_grids = saved_grids;
+    mi_grids_initialized = saved_initialized;
+    mi_grids_enabled = saved_enabled;
+    mi_grids_gate_mask = saved_gate_mask;
+    mi_generators_step_index = saved_step_index;
+    song.g[G_SYNC] = saved_sync;
+    song.g[G_SWING] = saved_swing;
+    song.g[G_INFO] = saved_random;
+    trk[0].p[P_GRIDS_BD] = saved_bd;
+    trk[0].p[P_GRIDS_SD] = saved_sd;
+    trk[0].p[P_GRIDS_HH] = saved_hh;
     return bad;
 }
 
