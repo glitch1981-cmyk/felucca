@@ -257,7 +257,23 @@ def build_app():
         tc("cc", *[f for f in flags if not f.startswith(("-I", "-D", "-W"))], "-c",
            OUT / "felucca_size.ll", "-o", OUT / "felucca.o")
     elf = OUT / "felucca.elf"
-    tc("pi32v2/bin/ld", "--gc-sections", "-T", FW / "app.ld", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
+    for obj in [OUT / "felucca.o", *marbles_objects]:
+        hdr = tc("common/bin/objdump", "-h", obj)
+        totals = {"text": 0, "rodata": 0, "data": 0, "bss": 0}
+        for ln in hdr.splitlines():
+            p = ln.split()
+            if len(p) >= 3 and p[0].isdigit() and p[1].startswith("."):
+                size = int(p[2], 16)
+                if p[1].startswith(".text"):
+                    totals["text"] += size
+                elif p[1].startswith(".rodata"):
+                    totals["rodata"] += size
+                elif p[1].startswith((".data", ".sdata")):
+                    totals["data"] += size
+                elif p[1].startswith((".bss", ".sbss")):
+                    totals["bss"] += size
+        print(f"object {obj.name}: " + " ".join(f"{k}={v}" for k, v in totals.items()))
+    tc("pi32v2/bin/ld", "--gc-sections", "-Map", OUT / "felucca.map", "-T", FW / "app.ld", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
        *([OUT / "fm1_cpu1.o"] if CPU2 else []), OUT / "felucca.o", *marbles_objects, "-o", elf)
     for sect in ("text.bin", "data.bin", "ramtext.bin", "c1text.bin"):   # (c1text.bin: before the BSP, its own section)
         (OUT / sect).unlink(missing_ok=True)
