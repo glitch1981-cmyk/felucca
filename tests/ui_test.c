@@ -1226,6 +1226,8 @@ static int test_generator_page_visibility(void)
     uint32_t i, j;
     int bad = 0, ok = 1;
     song_t saved_song = song;
+    uint8_t saved_grids_enabled = mi_grids_enabled;
+    uint8_t saved_marbles_enabled = mi_marbles_enabled;
 
     ui_power_on();
     for (j = 0; j < sizeof names / sizeof names[0]; ++j) {
@@ -1240,6 +1242,20 @@ static int test_generator_page_visibility(void)
         song = saved_song;
         return bad;
     }
+
+    mi_grids_enabled = 0u;
+    mi_marbles_enabled = 0u;
+    ok &= !mi_generator_owns_track(&trk[0]) && !mi_generator_owns_track(&trk[1]) &&
+          !mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
+    mi_grids_enabled = 1u;
+    ok &= mi_generator_owns_track(&trk[0]) && !mi_generator_owns_track(&trk[1]) &&
+          !mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
+    mi_marbles_enabled = 1u;
+    ok &= mi_generator_owns_track(&trk[0]) && mi_generator_owns_track(&trk[1]) &&
+          mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
+    mi_grids_enabled = 0u;
+    ok &= !mi_generator_owns_track(&trk[0]) && mi_generator_owns_track(&trk[1]) &&
+          mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
 
     song.g[G_SYNC] = 0;
     song.g[G_NAME] = 0;
@@ -1268,7 +1284,9 @@ static int test_generator_page_visibility(void)
     song.sel = 2u;
     ok &= page_visible(page[3]) && !page_visible(page[4]) && page_visible(page[5]);
 
-    bad += check("Grids/Marbles pages follow their owner tracks; generators hide STEP/ARP but keep MIXER", ok);
+    bad += check("Grids owns only Track 1; Marbles owns only Tracks 2/3; pages hide STEP/ARP but keep MIXER", ok);
+    mi_grids_enabled = saved_grids_enabled;
+    mi_marbles_enabled = saved_marbles_enabled;
     song = saved_song;
     return bad;
 }
