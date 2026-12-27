@@ -60,3 +60,10 @@ Felucca's current firmware build is a C translation unit and its sequencer/ARP e
 - Work only on `restart/fm1-grids-marbles`; never change `main` or merge without explicit approval.
 - Respect FM-1 audio-ISR timing, CPU, RAM, flash, and existing project/preset format compatibility.
 - A successful host-side build/test is not a substitute for a real FM-1 sound/UI test.
+
+## Implementation progress
+
+- Grids' original drum-map node tables and Euclidean lookup table are now included in `firmware/src/mi_grids_resources.c`; the original pattern-generator state machine and drum/Euclidean evaluation have a C adaptation in `firmware/src/mi_grids.c` / `mi_grids.h`. These files are included by the existing Felucca translation unit.
+- This is the algorithm core only. It is not yet scheduled from `events_block`, routed to Track 1 voices, exposed on the UI, or covered by target build/golden-vector tests. Do not treat Grids integration as complete.
+- Marbles has not yet been ported or integrated. Its verified algorithm dependency set includes T/X-Y generators, random streams/sequences, output channels, quantizers, lag processing, ramp extraction/division, and Marbles lookup resources. The upstream AVRlib submodule URL is `https://github.com/pichenettes/avril.git` (the `avrlib` directory is the submodule root; headers such as `random.h` live at that root), pinned to `276b2887e4110ca913294fcbb313163dfb28a448`.
+- No firmware build or FM-1 device test has been run for this change. The next required checks are C target compilation, algorithm test vectors against upstream behavior, and only then clock/event/UI integration.
