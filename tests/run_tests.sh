@@ -302,7 +302,9 @@ if [ -f build/gen/felucca_tables.h ]; then
         firmware/third_party/mi/marbles/random/discrete_distribution_quantizer.cc \
         firmware/third_party/mi/marbles/random/lag_processor.cc \
         firmware/third_party/mi/marbles/ramp/ramp_extractor.cc \
-        firmware/third_party/mi/marbles/resources.cc -lm
+        firmware/third_party/mi/marbles/resources.cc \
+        firmware/src/mi/stmlib/dsp/units.cc \
+        firmware/src/mi/stmlib/utils/random.cc -lm
     run "Mutable Instruments Marbles: deterministic T gates and X/Y voltage outputs" "$OUT/mi_marbles_test"
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/scale_test" tests/scale_test.c -lm
     run "scales: white-key mapping and note lifecycle" "$OUT/scale_test"
