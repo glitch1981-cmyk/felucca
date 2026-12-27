@@ -45,6 +45,35 @@ const float kIcdfTableSize = 128.0f;
 
 // Generates samples from beta distribution, from uniformly distributed samples.
 // For higher throughput, uses pre-computed tables of inverse cdfs.
+inline uint16_t ReadIcdf12(const uint8_t* table, size_t index) {
+  const uint8_t* p = table + (index >> 1) * 3;
+  if (index & 1u) {
+    return static_cast<uint16_t>(
+        (static_cast<uint16_t>(p[1] & 0x0Fu) << 8) | p[2]);
+  }
+  return static_cast<uint16_t>(
+      (static_cast<uint16_t>(p[0]) << 4) | (p[1] >> 4));
+}
+
+inline float InterpolateIcdf12(
+    const uint8_t* table,
+    size_t offset,
+    float phase) {
+  float position = phase * kIcdfTableSize;
+  size_t index = static_cast<size_t>(position);
+  float fraction = position - static_cast<float>(index);
+  if (index >= 128u) {
+    index = 127u;
+    fraction = 1.0f;
+  }
+  float a = static_cast<float>(ReadIcdf12(table, offset + index)) * (1.0f / 4095.0f);
+  float b = static_cast<float>(ReadIcdf12(table, offset + index + 1u)) * (1.0f / 4095.0f);
+  return a + (b - a) * fraction;
+}
+
+// The upstream ICDF values are retained at 12-bit resolution. This saves
+// 43,470 bytes versus the original 32-bit float tables while keeping the
+// probability curves far finer than Marbles' output quantization.
 inline float BetaDistributionSample(float uniform, float spread, float bias) {
   // Tables are pre-computed only for bias <= 0.5. For values above 0.5,
   // symmetry is used.
@@ -72,22 +101,10 @@ inline float BetaDistributionSample(float uniform, float spread, float bias) {
     uniform = (uniform - 0.95f) * 20.0f;
   }
   
-  float x1y1 = stmlib::Interpolate(
-      distributions_table[cell] + offset,
-      uniform,
-      kIcdfTableSize);
-  float x2y1 = stmlib::Interpolate(
-      distributions_table[cell + 1] + offset,
-      uniform,
-      kIcdfTableSize);
-  float x1y2 = stmlib::Interpolate(
-      distributions_table[cell + kNumRangeValues + 1] + offset,
-      uniform,
-      kIcdfTableSize);
-  float x2y2 = stmlib::Interpolate(
-      distributions_table[cell + kNumRangeValues + 2] + offset,
-      uniform,
-      kIcdfTableSize);
+  float x1y1 = InterpolateIcdf12(distributions_table[cell], offset, uniform);
+  float x2y1 = InterpolateIcdf12(distributions_table[cell + 1], offset, uniform);
+  float x1y2 = InterpolateIcdf12(distributions_table[cell + kNumRangeValues + 1], offset, uniform);
+  float x2y2 = InterpolateIcdf12(distributions_table[cell + kNumRangeValues + 2], offset, uniform);
       
   float y1 = x1y1 + (x2y1 - x1y1) * spread_fractional;
   float y2 = x1y2 + (x2y2 - x1y2) * spread_fractional;
@@ -101,7 +118,7 @@ inline float BetaDistributionSample(float uniform, float spread, float bias) {
 
 // Pre-computed beta(3, 3) with a fatter tail.
 inline float FastBetaDistributionSample(float uniform) {
-  return stmlib::Interpolate(dist_icdf_4_3, uniform, kIcdfTableSize);
+  return InterpolateIcdf12(dist_icdf_4_3, 0u, uniform);
 }
 
 // Draws samples from a discrete distribution. Used for the quantizer.
