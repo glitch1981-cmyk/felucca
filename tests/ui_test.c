@@ -1143,9 +1143,9 @@ static int test_generator_swing(void)
     song.g[G_SYNC] = 1;
     song.g[G_SWING] = 75;
     song.g[G_INFO] = 127;
-    trk[0].p[P_GRIDS_BD] = 127;
-    trk[0].p[P_GRIDS_SD] = 127;
-    trk[0].p[P_GRIDS_HH] = 127;
+    trk[0].mi_gen[0] = 127;
+    trk[0].mi_gen[1] = 127;
+    trk[0].mi_gen[2] = 127;
     mi_grids_update_enable();
     ok &= mi_grids_enabled && !mi_grids.settings.swing &&
           mi_grids.settings.randomness == 255u;
@@ -1204,31 +1204,37 @@ static int test_marbles_page_ownership(void)
             if (str_eq(PAGES[i].title, page_names[j])) pages[j] = i;
         ok &= pages[j] < NPAGES;
     }
-    trk[1].p[P_GRIDS_BD] = 11;
+    trk[1].mi_gen[0] = 11;
     trk[1].p[P_M_TMODEL] = 5;
     trk[1].p[P_M_TPW] = 13;
     trk[1].p[P_M_DV] = 14;
-    trk[2].p[P_GRIDS_HH] = 22;
+    trk[2].mi_gen[2] = 22;
     trk[2].p[P_M_XMODE] = 23;
     trk[2].p[P_M_XSCALE] = 24;
     trk[2].p[P_M_YSPREAD] = 25;
     song.g[G_MIDI] = 26;
-    trk[3].p[P_GRIDS_BD] = 33;
-    trk[3].p[P_GRIDS_HH] = 44;
+    trk[3].mi_gen[0] = 33;
+    trk[3].mi_gen[2] = 44;
     song.sel = 3;                                    /* deliberately select Track 4 */
     for (j = 0; j < sizeof page_names / sizeof page_names[0] && ok; ++j) {
         desc = page_desc(&PAGES[pages[j]], 0u, &value);
-        ok &= value == (j == 8u ? &song.g[G_MIDI] : &trk[owners[j]].p[first_ids[j]]);
+        {
+            int16_t *expected = j == 8u ? &song.g[G_MIDI] :
+                               j == 0u ? &trk[1].mi_gen[0] :
+                               j == 4u ? &trk[2].mi_gen[2] :
+                               &trk[owners[j]].p[first_ids[j]];
+            ok &= value == expected;
+        }
         ok &= desc != 0;
         if (value) *value = (int16_t)(60u + j);
     }
-    ok &= trk[1].p[P_GRIDS_BD] == 60 &&
+    ok &= trk[1].mi_gen[0] == 60 &&
           trk[1].p[P_M_TMODEL] == 61 && trk[1].p[P_M_TPW] == 62 &&
           trk[1].p[P_M_DV] == 63 &&
-          trk[2].p[P_GRIDS_HH] == 64 && trk[2].p[P_M_XMODE] == 65 &&
+          trk[2].mi_gen[2] == 64 && trk[2].p[P_M_XMODE] == 65 &&
           trk[2].p[P_M_XSCALE] == 66 && trk[2].p[P_M_YSPREAD] == 67 &&
           song.g[G_MIDI] == 68 &&
-          trk[3].p[P_GRIDS_BD] == 33 && trk[3].p[P_GRIDS_HH] == 44;
+          trk[3].mi_gen[0] == 33 && trk[3].mi_gen[2] == 44;
     song.sel = 1u;
     for (j = 0u; j < 4u; ++j)
         ok &= page_visible(pages[j]);
@@ -1243,7 +1249,7 @@ static int test_marbles_page_ownership(void)
     song.g[G_BPM] = 240;
     trk[1].p[P_M_TMODEL] = 0;
     trk[1].p[P_M_TRANGE] = 2;
-    trk[1].p[P_GRIDS_BD] = 127;
+    trk[1].mi_gen[0] = 127;
     desc = page_desc(&PAGES[pages[0]], 0u, &value);
     ok &= desc == &marbles_t_rate_limited_desc;
     trk[1].p[P_M_TMODEL] = 1;
@@ -1262,8 +1268,13 @@ static int test_marbles_page_ownership(void)
     ok &= value == &trk[2].p[P_ED_FX] && desc == &TP[P_ED_FX] && desc->max == 11;
     desc = page_desc(&PAGES[pages[8]], 0u, &value);
     ok &= value == &song.g[G_MIDI] && desc == &GP[G_MIDI] && desc->max == 2;
-    ok &= param_kept(P_ED_FX) && param_kept(P_GRIDS_BD) && param_kept(P_GRIDS_SD) &&
-          param_kept(P_GRIDS_HH) && param_kept(P_M_TMODEL) && param_kept(P_M_YSTEPS);
+    {
+        int16_t rate = trk[1].mi_gen[0];
+        apply_preset_to(&trk[1], TRK_DEF[1][1]);
+        ok &= trk[1].mi_gen[0] == rate;
+    }
+    ok &= param_kept(P_ED_FX) && !param_kept(P_GRIDS_BD) &&
+          param_kept(P_M_TMODEL) && param_kept(P_M_YSTEPS);
     bad += check("Marbles T pages bind to Tracks 2/3, Y controls bind correctly, and sound loads preserve generator settings", ok);
     trk[1] = saved_t;
     trk[2] = saved_x;
