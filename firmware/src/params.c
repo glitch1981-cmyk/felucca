@@ -177,6 +177,13 @@ static const param_desc_t TP[P_COUNT] = {
     [P_ATSNS] = PE("AT", N_ATSNS, 0),
     [P_ATDST] = PE("ATDST", N_MDST, 0),
     [P_ATAMT] = PD("ATAMT", F_BIPCT, -64, 63, 0),
+    [P_GRIDS_ENABLE] = PE("GRID", N_ONOFF, 0),
+    [P_GRIDS_X] = PD("X", F_INT, 0, 127, 64),
+    [P_GRIDS_Y] = PD("Y", F_INT, 0, 127, 64),
+    [P_GRIDS_RAND] = PD("RAND", F_PCT, 0, 127, 0),
+    [P_GRIDS_BD] = PD("BD", F_PCT, 0, 127, 64),
+    [P_GRIDS_SD] = PD("SD", F_PCT, 0, 127, 64),
+    [P_GRIDS_HH] = PD("HH", F_PCT, 0, 127, 64),
 };
 
 /* the INSERT's A B C as its TYPE means them (TP's ranges and defaults): the drives DRIVE TONE LEVEL, CRUSH BITS RATE
