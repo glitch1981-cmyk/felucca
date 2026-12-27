@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* Parameter descriptors, formatting and the page table. */
+#include "mi_generator_timing.h"
 static const char *const N_LWAVE[] = {"SIN", "TRI", "SAW", "SQR", "S&H"};
 /* LFO 2 (1.2, #154). SYNC: OFF (RATE), or one cycle per note value of the tempo, longest first (LSYNC_DIV: its N_DIV);
  * TRIG: NOTE restarts it at PHS on a fresh phrase (as before), FREE never; POL: BI -1..+1 (as before), UNI 0..+1 */
@@ -560,6 +561,8 @@ static const param_desc_t marbles_t_desc[3] = {
 };
 static const param_desc_t marbles_t_rate_limited_desc =
     PD("RATE*", F_PCT, 0, 127, 64);
+static const param_desc_t marbles_t_range_limited_desc =
+    PE("RANGE*", N_M_TRANGE, 1);
 static const param_desc_t marbles_x_desc[3] = {
     PD("SPRD", F_PCT, 0, 127, 64), PD("BIAS", F_PCT, 0, 127, 64), PD("STEPS", F_PCT, 0, 127, 64)
 };
@@ -579,10 +582,20 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
          (pg->id[0] >= P_M_TMODEL && pg->id[0] <= P_M_TPWS))) {
         *valp = &trk[1].p[id];
         if (pg->id[0] == P_GRIDS_BD) {
-            if (slot == 0u && trk[1].p[P_M_TRANGE] == 2 &&
-                song.g[G_BPM] >= 216 && trk[1].p[P_GRIDS_BD] > 100)
+            uint8_t model = (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 5);
+            uint8_t range = (uint8_t)clamp(trk[1].p[P_M_TRANGE], 0, 2);
+            uint16_t bpm = (uint16_t)clamp(song.g[G_BPM], 40, 240);
+            uint8_t rate = (uint8_t)clamp(trk[1].p[P_GRIDS_BD], 0, 127);
+            if (slot == 0u &&
+                mi_generator_marbles_rate_limit(rate, range, bpm, model) != rate)
                 return &marbles_t_rate_limited_desc;
             return &marbles_t_desc[slot];
+        }
+        if (pg->id[0] == P_M_TMODEL && slot == 1u) {
+            uint8_t model = (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 5);
+            uint8_t range = (uint8_t)clamp(trk[1].p[P_M_TRANGE], 0, 2);
+            if (mi_generator_marbles_range_limit(range, model) != range)
+                return &marbles_t_range_limited_desc;
         }
         return track_desc(&trk[1], id);
     }
