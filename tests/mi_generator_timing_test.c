@@ -16,7 +16,7 @@ static uint8_t upstream_t_rate_divider_index(uint8_t rate)
 {
     float semitones = ((float)rate / 127.0f) * 120.0f - 60.0f;
     float quantizer_input = 1.05f * semitones / 96.0f + 0.5f;
-    int q = (int)(quantizer_input * 8.0f - 0.05f + 0.5f);
+    int q = (int)(quantizer_input * 9.0f - 0.05f);
     if (q < 0) q = 0;
     if (q > 8) q = 8;
     return (uint8_t)q;
