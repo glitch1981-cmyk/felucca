@@ -294,6 +294,7 @@ static void mi_grids_clock_reset(void)
     mi_generators_step_index = 0u;
     mi_generators_pulse_in_step = 0u;
     mi_marbles_clock_fall_pending = 0u;
+    mi_marbles_reset_pending = 1u;
     mi_generators_was_active = 0u;
 }
 static __attribute__((noinline)) uint32_t midi_seq_preview(const track_t *t, uint32_t n)
@@ -1502,6 +1503,10 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
     if (!song.playing) {
         mi_grids_release();
         mi_marbles_release();
+        /* STOP must reset both MI engines before the next transport START.
+         * Keep the reset edge pending for Marbles' T and X/Y algorithms. */
+        if (mi_generators_was_active)
+            mi_grids_clock_reset();
         return;
     }
     if (!active) {
