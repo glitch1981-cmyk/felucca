@@ -558,6 +558,8 @@ static uint8_t mod_ui_slot;      /* the MOD page: the matrix slot (0..3) KNOB 2.
 static const param_desc_t marbles_t_desc[3] = {
     PD("RATE", F_PCT, 0, 127, 64), PD("BIAS", F_PCT, 0, 127, 64), PD("JIT", F_PCT, 0, 127, 64)
 };
+static const param_desc_t marbles_t_rate_limited_desc =
+    PD("RATE*", F_PCT, 0, 127, 64);
 static const param_desc_t marbles_x_desc[3] = {
     PD("SPRD", F_PCT, 0, 127, 64), PD("BIAS", F_PCT, 0, 127, 64), PD("STEPS", F_PCT, 0, 127, 64)
 };
@@ -574,7 +576,13 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
      * currently selected; otherwise the UI edits values the generator ignores. */
     if (pg->fam == FAM_ARP && (pg->id[0] == P_GRIDS_BD || pg->id[0] == P_M_DV)) {
         *valp = &trk[1].p[id];
-        return pg->id[0] == P_GRIDS_BD ? &marbles_t_desc[slot] : track_desc(&trk[1], id);
+        if (pg->id[0] == P_GRIDS_BD) {
+            if (slot == 0u && trk[1].p[P_M_TRANGE] == 2 &&
+                song.g[G_BPM] >= 216 && trk[1].p[P_GRIDS_BD] > 100)
+                return &marbles_t_rate_limited_desc;
+            return &marbles_t_desc[slot];
+        }
+        return track_desc(&trk[1], id);
     }
     if (pg->fam == FAM_ARP && pg->id[0] == P_GRIDS_HH) {
         *valp = &trk[2].p[id];
