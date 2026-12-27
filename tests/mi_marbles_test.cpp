@@ -222,7 +222,7 @@ static int test_max_rate_block_edges(void)
 {
     uint32_t block, tick, sample, lane, i;
     uint32_t gate_rises[2] = {0u, 0u};
-    uint8_t limited_rate = mi_generator_marbles_rate_limit(127u, 2u, 240u);
+    uint8_t limited_rate = mi_generator_marbles_rate_limit(127u, 2u, 240u, 0u);
     const uint32_t clock_denominator = 240u * 24u;
     const float normalized_rate = (float)limited_rate / 127.0f;
 
