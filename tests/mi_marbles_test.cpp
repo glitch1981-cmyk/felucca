@@ -212,7 +212,7 @@ static int test_factory_scales(uint32_t sample_rate)
         ok &= changed;
     }
     selected_scale = 0u;
-    printf("Marbles six original factory scales %u Hz: %s\\n",
+    printf("Marbles six original factory scales %u Hz: %s\n",
            (unsigned)sample_rate, ok ? "ok" : "FAIL");
     return ok;
 }

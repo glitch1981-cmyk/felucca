@@ -158,7 +158,7 @@ extern "C" void mi_marbles_process(const uint8_t *clock_flags, uint32_t n, uint8
     x.bias = x_bias;
     x.steps = x_steps;
     x.deja_vu = x_deja_mode == 2u ? 0.5f : (x_deja_mode == 1u ? deja_vu_amount : 0.0f);
-    x.scale_index = x_scale <= 1u ? x_scale : 0u;
+    x.scale_index = x_scale <= 5u ? x_scale : 0u;
     x.length = t_length < 1u ? 1 : t_length > 16u ? 16 : t_length;
     x.ratio.p = 1;
     x.ratio.q = 1;

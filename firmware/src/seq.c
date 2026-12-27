@@ -1630,7 +1630,7 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
             (uint8_t)clamp(trk[2].p[P_M_XMODE], 0, 2),
             (uint8_t)clamp(trk[2].p[P_M_XRANGE], 0, 2),
             (uint8_t)clamp(trk[2].p[P_M_XDEJA], 0, 2),
-            (uint8_t)clamp(trk[2].p[P_M_XSCALE], 0, 1),
+            (uint8_t)clamp(trk[2].p[P_M_XSCALE], 0, 5),
             mi_marbles_param(trk[2].p[P_M_YSPREAD]),
             mi_marbles_param(trk[2].p[P_M_YBIAS]),
             mi_marbles_param(trk[2].p[P_M_YSTEPS]),
