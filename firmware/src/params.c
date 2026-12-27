@@ -211,9 +211,8 @@ static const param_desc_t GP[G_COUNT] = {
     [G_RDAMP] = PD("DAMP", F_PCT, 0, 127, 60),
     [G_CRATE] = PD("CRT", F_LFOHZ, 0, 127, 40),
     [G_CDEPTH] = PD("CDP", F_PCT, 0, 127, 60),
-    /* G_MIDI, G_SYNC, G_INFO: the old SYSTEM page's (gone in 1.2), on no page: MIDI's value was never read (its card
-     * showed the USB state), SYNC was a placeholder, CPU a reading; the USB state and the CPU load are MENU > SYSTEM >
-     * INFO's now (ui_menu.c). Kept: the ids and G_COUNT are fixed by the formats and the protocol */
+    /* Legacy global slots reused by Grids: G_SYNC is enable, G_DRLVL / G_DRREV are X / Y, G_INFO is randomness.
+     * G_MIDI is a hidden migration marker. These slots were inert in the current UI/transport before this feature. */
     [G_MIDI] = PD("MIG", F_INT, 0, 127, 127),  /* migration marker for generator settings; legacy value was inert */
     [G_SYNC] = PE("GRID", N_ONOFF, 0),             /* Grids enable; legacy SYNC placeholder was never used */
 
