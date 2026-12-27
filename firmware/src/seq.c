@@ -60,6 +60,14 @@ static volatile uint8_t midi_seen;       /* 1.5.5 (#208): bit per track, a MIDI 
 
 static uint32_t trk_index(const track_t *t) { return (uint32_t)(t - trk); }
 
+/* Mutable Instruments Grids: Track 1 event source. Its own phase and RNG are
+ * independent; only its 24-PPQN clock advances from Felucca's transport. */
+static mi_grids_t mi_grids;
+static uint8_t mi_grids_initialized, mi_grids_enabled, mi_grids_gate_mask;
+static uint32_t mi_grids_clock_remainder, mi_grids_last_beat;
+static const uint8_t MI_GRIDS_NOTE[MI_GRIDS_PARTS] = {36u, 38u, 42u}; /* BD, SD, closed HH */
+static void mi_grids_release(void);
+
 /* MENU > MIDI > MIDI IN (G_ROUTE, up to 1.1.5 GLO > SYSTEM ROUT): the first channel (0..15) of the block of four that
  * plays tracks 1..4, -1 with SEL, -2 with TRACK (each track its own: song.mch). Stored
  * 0 CH1-4, 1 SEL, then (1.2, Discussion #143) 2 CH5-8, 3 CH9-12, 4 CH13-16, (1.5.5, #202) 5 TRACK */
@@ -897,6 +905,8 @@ static void seq_start(void)
 {
     uint32_t i;
     midi_grid_reset();
+    mi_grids_clock_remainder = mi_grids_last_beat = 0u;
+    if (mi_grids_initialized) mi_grids_reset(&mi_grids);
     motion_begin();
     chain_start();
     for (i = 0; i < NTRK; i++) {                   /* every track from its step 0, together */
@@ -933,6 +943,8 @@ static void seq_stop(void)
 {
     uint32_t i;
     song.playing = 0;
+    mi_grids_release();
+    mi_grids_clock_remainder = mi_grids_last_beat = 0u;
     cin_left = 0;                                  /* (a count-in: cancelled, nothing recorded) */
     cin_flush = 0;
     memset(cin_n, 0, sizeof cin_n);
@@ -1298,6 +1310,109 @@ static track_t *midi_track(uint32_t ch)
 #include "midi_control.c"
 #include "midi_clock.c"
 
+/* Grids parameter conversion: Felucca stores knob values in 0..127, while
+ * the original module uses the full unsigned 8-bit range. */
+static uint8_t mi_grids_param_u8(int16_t value)
+{
+    uint32_t v = (uint32_t)clamp(value, 0, 127);
+    return (uint8_t)((v * 255u + 63u) / 127u);
+}
+
+static void mi_grids_release(void)
+{
+    uint32_t i;
+    if (!mi_grids_gate_mask)
+        return;
+    for (i = 0; i < MI_GRIDS_PARTS; ++i)
+        if ((mi_grids_gate_mask >> i) & 1u)
+            trk_note_off(&trk[0], MI_GRIDS_NOTE[i]);
+    mi_grids_gate_mask = 0u;
+}
+
+static void mi_grids_update_enable(void)
+{
+    track_t *t = &trk[0];
+    uint8_t enabled = (uint8_t)(t->p[P_GRIDS_ENABLE] != 0);
+    if (!mi_grids_initialized) {
+        mi_grids_init(&mi_grids, (uint16_t)rng());
+        mi_grids_initialized = 1u;
+    }
+    if (enabled != mi_grids_enabled) {
+        mi_grids_release();
+        if (enabled) {
+            /* Stop only runtime STEP/ARP notes. Stored STEP data is untouched. */
+            seq_release(t);
+            if (t->arp_note)
+                arp_silence(t);
+            t->nheld = t->arp_phys = 0u;
+            arp_forget(t);
+            mi_grids_reset(&mi_grids);
+            mi_grids_clock_remainder = mi_grids_last_beat = 0u;
+        }
+        mi_grids_enabled = enabled;
+    }
+    if (!enabled)
+        return;
+    {
+        uint8_t density[MI_GRIDS_PARTS] = {
+            mi_grids_param_u8(t->p[P_GRIDS_BD]),
+            mi_grids_param_u8(t->p[P_GRIDS_SD]),
+            mi_grids_param_u8(t->p[P_GRIDS_HH])
+        };
+        mi_grids_set_drum_settings(&mi_grids,
+            mi_grids_param_u8(t->p[P_GRIDS_X]),
+            mi_grids_param_u8(t->p[P_GRIDS_Y]),
+            mi_grids_param_u8(t->p[P_GRIDS_RAND]), density);
+        mi_grids_set_options(&mi_grids, MI_GRIDS_DRUMS, 0u, 1u, 0u);
+    }
+}
+
+static void mi_grids_process(uint32_t clock_advance)
+{
+    uint32_t pulses, i;
+    uint64_t total;
+    if (!mi_grids_enabled || !song.playing) {
+        if (!song.playing)
+            mi_grids_release();
+        return;
+    }
+    if (song.g[G_CLOCK]) {
+        /* External clock advance is already in Felucca's fixed 24000-unit
+         * quarter-note domain: one original Grids pulse is 1000 units. */
+        total = (uint64_t)clock_advance + mi_grids_clock_remainder;
+        pulses = (uint32_t)(total / (MIDI_CLOCK_GRID / 24u));
+        mi_grids_clock_remainder = (uint32_t)(total % (MIDI_CLOCK_GRID / 24u));
+    } else {
+        uint32_t beat = beat_samples();
+        if (!beat)
+            return;
+        if (mi_grids_last_beat && mi_grids_last_beat != beat)
+            mi_grids_clock_remainder = (uint32_t)((uint64_t)mi_grids_clock_remainder * beat / mi_grids_last_beat);
+        mi_grids_last_beat = beat;
+        total = (uint64_t)clock_advance * 24u + mi_grids_clock_remainder;
+        pulses = (uint32_t)(total / beat);
+        mi_grids_clock_remainder = (uint32_t)(total % beat);
+    }
+    while (pulses--) {
+        uint8_t state, hits, accents;
+        mi_grids_tick_clock(&mi_grids, 1u);
+        state = mi_grids_state(&mi_grids);
+        hits = (uint8_t)(state & 0x07u);
+        accents = (uint8_t)((state >> 3) & 0x07u);
+        for (i = 0; i < MI_GRIDS_PARTS; ++i) {
+            uint8_t bit = (uint8_t)(1u << i);
+            if (hits & bit) {
+                if (!(mi_grids_gate_mask & bit))
+                    trk_note_on(&trk[0], MI_GRIDS_NOTE[i], (accents & bit) ? 127u : 96u);
+            } else if (mi_grids_gate_mask & bit) {
+                trk_note_off(&trk[0], MI_GRIDS_NOTE[i]);
+            }
+        }
+        mi_grids_gate_mask = hits;
+    }
+}
+
+
 /* the count-in: its first beat now (accented) */
 static __attribute__((noinline)) void cin_begin(void)
 {
@@ -1378,6 +1493,7 @@ static void events_block(uint32_t n)
     uint32_t clock_mode = (uint32_t)song.g[G_CLOCK];
     if (midi_clock.mode != clock_mode) {
         seq_stop();
+        mi_grids_clock_remainder = mi_grids_last_beat = 0u;
         memset(&midi_clock, 0, sizeof midi_clock);
         midi_clock.mode = (uint8_t)clock_mode;
         midi_beat_samples = 0;
@@ -1481,15 +1597,21 @@ static void events_block(uint32_t n)
     if (aud_req)
         seq_audition();                               /* (STEP PREVIEW: a step sounds, stopped) */
     chain_tick(clock_mode && chain.running ? midi_seq_preview(&trk[chain.clk], seq_n) : seq_n);
-    for (i = 0; i < NTRK; i++)
-        seq_tick(&trk[i], seq_n);
+    mi_grids_update_enable();
+    for (i = 0; i < NTRK; i++) {
+        if (i == 0u && mi_grids_enabled)
+            mi_grids_process(seq_n);
+        else
+            seq_tick(&trk[i], seq_n);
+    }
     if (cin_flush)
         cin_record();
     if (song.playing)
         click_tick(seq_n);
     for (i = 0; i < NPART; i++) {
         uint32_t arp_n = clock_mode ? midi_grid_advance(&midi_arp_grid[i], seq_n, (uint32_t)trk[i].p[P_ARATE]) : n;
-        arp_step(&trk[i], arp_n, clock_mode && song.playing ? arp_n : n);
+        if (!(i == 0u && mi_grids_enabled))
+            arp_step(&trk[i], arp_n, clock_mode && song.playing ? arp_n : n);
     }
     beat_pos += clock_mode ? midi_grid_advance(&midi_beat_grid, seq_n, 0u) : n; /* ARP LED beat */
     if (beat_pos >= beat_samples()) {
