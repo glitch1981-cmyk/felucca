@@ -224,7 +224,7 @@ static int test_max_rate_block_edges(uint8_t model, uint16_t bpm,
     uint32_t block, tick, sample, lane, i;
     uint32_t gate_rises[2] = {0u, 0u};
     uint8_t rate = mi_generator_marbles_rate_limit(127u, requested_range, bpm, model);
-    uint8_t range = mi_generator_marbles_range_limit(requested_range, model);
+    uint8_t range = mi_generator_marbles_range_limit(requested_range, bpm, model);
     const uint32_t clock_denominator = (uint32_t)bpm * 24u;
     const float normalized_rate = (float)rate / 127.0f;
 
