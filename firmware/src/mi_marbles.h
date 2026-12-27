@@ -20,6 +20,17 @@ void mi_marbles_process_u7(const uint8_t *clock_flags, uint32_t n, uint8_t reset
                            uint8_t y_spread, uint8_t y_bias, uint8_t y_steps,
                            uint8_t y_divider, uint8_t y_range,
                            uint8_t *gate_out, float *voltage_out);
+void mi_marbles_process_raw(const uint8_t *clock_flags, uint32_t n, uint8_t reset,
+                            uint8_t t_rate, uint8_t t_bias, uint8_t t_jitter,
+                            uint8_t t_model, uint8_t t_range, uint8_t t_deja_mode,
+                            uint8_t t_length, uint8_t deja_vu_amount,
+                            uint8_t t_pulse_width_mean, uint8_t t_pulse_width_std,
+                            uint8_t x_spread, uint8_t x_bias, uint8_t x_steps,
+                            uint8_t x_mode, uint8_t x_range, uint8_t x_deja_mode,
+                            uint8_t x_scale,
+                            uint8_t y_spread, uint8_t y_bias, uint8_t y_steps,
+                            uint8_t y_divider, uint8_t y_range,
+                            uint8_t *gate_out, float *voltage_out);
 void mi_marbles_process(const uint8_t *clock_flags, uint32_t n, uint8_t reset,
                         float t_rate, float t_bias, float t_jitter,
                         uint8_t t_model, uint8_t t_range, uint8_t t_deja_mode,
