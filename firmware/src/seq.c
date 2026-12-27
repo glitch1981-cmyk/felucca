@@ -289,6 +289,8 @@ static __attribute__((noinline)) uint32_t midi_grid_advance(midi_grid_t *g, uint
 static void mi_grids_clock_reset(void)
 {
     memset(&mi_grids_clock_grid, 0, sizeof mi_grids_clock_grid);
+    if (mi_grids_initialized)
+        mi_grids_reset(&mi_grids);
     mi_grids_clock_remainder = 0u;
     mi_grids_last_interval = 0u;
     mi_generators_step_index = 0u;
