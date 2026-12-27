@@ -1190,7 +1190,13 @@ static int test_marbles_page_ownership(void)
     uint32_t i, j, pages[sizeof page_names / sizeof page_names[0]];
     int16_t *value = 0;
     const param_desc_t *desc;
+    track_t saved_t, saved_x, saved_4;
+    int16_t saved_bpm;
     ui_power_on();
+    saved_t = trk[1];
+    saved_x = trk[2];
+    saved_4 = trk[3];
+    saved_bpm = song.g[G_BPM];
     for (j = 0; j < sizeof page_names / sizeof page_names[0]; ++j) {
         pages[j] = NPAGES;
         for (i = 0; i < NPAGES; ++i)
@@ -1247,6 +1253,10 @@ static int test_marbles_page_ownership(void)
     desc = page_desc(&PAGES[pages[0]], 0u, &value);
     ok &= desc == &marbles_t_rate_limited_desc;
     bad += check("Marbles T pages bind to Tracks 2/3 and show active FM-1 RATE*/RANGE* limits", ok);
+    trk[1] = saved_t;
+    trk[2] = saved_x;
+    trk[3] = saved_4;
+    song.g[G_BPM] = saved_bpm;
     song.sel = 0;
     return bad;
 }
