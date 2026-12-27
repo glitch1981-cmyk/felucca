@@ -22,6 +22,20 @@ static uint8_t upstream_t_rate_divider_index(uint8_t rate)
     return (uint8_t)q;
 }
 
+static float upstream_t_max_output_hz(uint8_t rate, uint8_t range,
+                                      uint16_t bpm, uint8_t model)
+{
+    static const float divider[9] = {
+        0.25f, 1.0f / 3.0f, 0.5f, 2.0f / 3.0f, 1.0f,
+        1.5f, 2.0f, 3.0f, 4.0f
+    };
+    static const float range_factor[3] = {0.25f, 1.0f, 4.0f};
+    static const float model_factor[6] = {1.0f, 16.0f, 1.0f, 1.0f, 8.0f, 1.0f};
+    return ((float)bpm * 24.0f / 60.0f) *
+           divider[upstream_t_rate_divider_index(rate)] *
+           range_factor[range] * model_factor[model];
+}
+
 int main(void)
 {
     uint32_t sum = 0u;
@@ -65,6 +79,16 @@ int main(void)
                 upstream_t_rate_divider_index(127u) == 8u);
     ok &= check("Marbles rate below the model cap is unchanged",
                 mi_generator_marbles_rate_limit(100u, 2u, 240u, 0u) == 100u);
+    ok &= check("Marbles normal model cap fits 32-sample FM-1 boundary",
+                upstream_t_max_output_hz(100u, 2u, 240u, 0u) <= 44100.0f / 32.0f);
+    ok &= check("Marbles CLUSTERS cap fits 32-sample FM-1 boundary",
+                upstream_t_max_output_hz(100u, 0u, 240u, 1u) <= 44100.0f / 32.0f);
+    ok &= check("Marbles CLUSTERS full rate remains representable through 215 BPM",
+                upstream_t_max_output_hz(127u, 0u, 215u, 1u) <= 44100.0f / 32.0f);
+    ok &= check("Marbles DIVIDER cap fits 32-sample FM-1 boundary",
+                upstream_t_max_output_hz(75u, 1u, 240u, 4u) <= 44100.0f / 32.0f);
+    ok &= check("Marbles DIVIDER full 2x setting remains representable through 215 BPM",
+                upstream_t_max_output_hz(85u, 1u, 215u, 4u) <= 44100.0f / 32.0f);
     for (uint8_t step = 0u; step < 32u; ++step)
         sum += mi_generator_step_length_for_swing(24000u, 100u, step);
     ok &= check("32-step pattern has no accumulated swing drift", sum == 96000u);
