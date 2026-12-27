@@ -19,6 +19,9 @@ static const char *const N_SCALE[] = {"CHR", "MAJ", "MIN", "DOR", "MIX", "PEN", 
                                     "PHRY", "LYD", "LOC", "MEL", "BLUES", "WHOLE", "DIMHW", "DIMWH"};
 static const char *const N_M_TMODEL[] = {"COMP", "CLUST", "DRUM", "INDEP", "DIV", "3STATE", "MARKOV"};
 static const char *const N_M_TRANGE[] = {"1/4X", "1X", "4X"};
+static const char *const N_M_XYMODE[] = {"SAME", "BUMP", "TILT"};
+static const char *const N_M_XYRANGE[] = {"2V", "5V", "+/-5V"};
+static const char *const N_M_XYSCALE[] = {"MAJOR", "TENTH"};
 static const char *const N_ONOFF[] = {"OFF", "ON"};
 /* ANALOG's filter TYPE (1.5, #104; eng_analog.c): the SVF's low-pass (as always), band-pass, high-pass output */
 static const char *const N_FTYPE[] = {"LP", "BP", "HP"};
@@ -188,6 +191,19 @@ static const param_desc_t TP[P_COUNT] = {
     [P_M_TLEN] = PD("LENGTH", F_STEPS, 1, 16, 16),
     [P_M_TPW] = PD("PULSE", F_PCT, 0, 127, 0),
     [P_M_TPWS] = PD("PW STD", F_PCT, 0, 127, 0),
+    [P_M_XMODE] = PE("X MODE", N_M_XYMODE, 0),
+    [P_M_XRANGE] = PE("X RANGE", N_M_XYRANGE, 2),
+    [P_M_XDEJA] = PD("X DEJA", F_PCT, 0, 127, 0),
+    [P_M_XLEN] = PD("X LENGTH", F_STEPS, 1, 16, 16),
+    [P_M_XSCALE] = PE("X SCALE", N_M_XYSCALE, 0),
+    [P_M_YSPREAD] = PD("Y SPRD", F_PCT, 0, 127, 64),
+    [P_M_YBIAS] = PD("Y BIAS", F_PCT, 0, 127, 64),
+    [P_M_YSTEPS] = PD("Y QUANT", F_PCT, 0, 127, 0),
+    [P_M_YMODE] = PE("Y MODE", N_M_XYMODE, 0),
+    [P_M_YRANGE] = PE("Y RANGE", N_M_XYRANGE, 2),
+    [P_M_YDEJA] = PD("Y DEJA", F_PCT, 0, 127, 0),
+    [P_M_YLEN] = PD("Y LENGTH", F_STEPS, 1, 16, 16),
+    [P_M_YSCALE] = PE("Y SCALE", N_M_XYSCALE, 0),
 };
 
 /* the INSERT's A B C as its TYPE means them (TP's ranges and defaults): the drives DRIVE TONE LEVEL, CRUSH BITS RATE
@@ -523,6 +539,11 @@ static const page_t PAGES[] = {
     {"MARBLES T2", FAM_ARP, SC_TRACK, GR_NONE, {P_M_TMODEL, P_M_TRANGE, P_M_TDEJA, P_M_TLEN}},
     {"MARBLES T3", FAM_ARP, SC_TRACK, GR_NONE, {P_M_TPW, P_M_TPWS, 0xFF, 0xFF}},
     {"MARBLES X", FAM_ARP, SC_TRACK, GR_NONE, {P_GRIDS_HH, P_GRIDS_SD, P_GRIDS_BD, 0xFF}},
+    {"MARBLES X2", FAM_ARP, SC_TRACK, GR_NONE, {P_M_XMODE, P_M_XRANGE, P_M_XDEJA, P_M_XLEN}},
+    {"MARBLES X3", FAM_ARP, SC_TRACK, GR_NONE, {P_M_XSCALE, 0xFF, 0xFF, 0xFF}},
+    {"MARBLES Y", FAM_ARP, SC_TRACK, GR_NONE, {P_M_YSPREAD, P_M_YBIAS, P_M_YSTEPS, 0xFF}},
+    {"MARBLES Y2", FAM_ARP, SC_TRACK, GR_NONE, {P_M_YMODE, P_M_YRANGE, P_M_YDEJA, P_M_YLEN}},
+    {"MARBLES Y3", FAM_ARP, SC_TRACK, GR_NONE, {P_M_YSCALE, 0xFF, 0xFF, 0xFF}},
     /* HOME's pages (1.2): HOME tapped on HOME the MIXER (up to 1.1.5 GLO's; LEVEL PAN REV MUTE), again CLOCK (up to 1.1.5
      * GLO > GLOBAL; its TUNE is MENU > AUDIO's now), again HOME (ui.c home_tap) */
     {"MIXER", FAM_TRK, SC_TRK, GR_TRK, {0, 1, 2, 3}},
@@ -555,6 +576,10 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
     if (pg->fam == FAM_ARP && pg->id[0] == P_GRIDS_HH) {
         *valp = &trk[2].p[id];
         return &marbles_x_desc[slot];
+    }
+    if (pg->fam == FAM_ARP && pg->id[0] >= P_M_XMODE && pg->id[0] <= P_M_YSCALE) {
+        *valp = &trk[2].p[id];
+        return track_desc(&trk[2], id);
     }
     if (pg->scope == SC_STEP || pg->scope == SC_TRK) {
         *valp = 0;

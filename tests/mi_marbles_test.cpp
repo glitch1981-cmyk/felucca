@@ -31,6 +31,8 @@ static int run(uint32_t seed, uint32_t sample_rate, uint8_t *gates, float *cv)
                            0.5f, 0.5f, 0.0f,
                            0u, 1u, 0.0f, 16u, 0.0f, 0.0f,
                            0.5f, 0.5f, 0.5f,
+                           0u, 2u, 0.0f, 16u, 0u,
+                           0.5f, 0.5f, 0.0f, 0u, 2u, 0.0f, 16u, 0u,
                            &gates[block * kBlock * 2u],
                            &cv[block * kBlock * 4u]);
     }

@@ -447,8 +447,10 @@ static int page_visible(uint32_t i)
     if (PAGES[i].fam == FAM_ARP &&
         (PAGES[i].id[0] == P_GRIDS_BD || (PAGES[i].id[0] >= P_M_TMODEL && PAGES[i].id[0] <= P_M_TPWS)))
         return song.sel == 1u;                    /* Marbles T settings */
-    if (PAGES[i].fam == FAM_ARP && PAGES[i].id[0] == P_GRIDS_HH)
-        return song.sel == 2u;                    /* Marbles X settings */
+    if (PAGES[i].fam == FAM_ARP &&
+        (PAGES[i].id[0] == P_GRIDS_HH ||
+         (PAGES[i].id[0] >= P_M_XMODE && PAGES[i].id[0] <= P_M_YSCALE)))
+        return song.sel == 2u;                    /* Marbles X/Y settings */
     if (PAGES[i].scope == SC_TRACK && PAGES[i].id[0] >= P_LN0 && PAGES[i].id[0] <= P_LN7)
         return TSEL->eng_req % NENGINES == ENGI_DRUM;
     if (PAGES[i].id[0] == P_FTYPE)                    /* FILTER (1.5, #104): ANALOG's */

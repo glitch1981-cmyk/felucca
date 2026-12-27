@@ -55,7 +55,14 @@ extern "C" void mi_marbles_init(uint32_t seed, uint32_t sample_rate) {
 
     marbles::Scale major;
     major.InitMajor();
-    xy_generator->LoadScale(0, major);
+    marbles::Scale tenth;
+    tenth.InitTenth();
+    /* Original MI quantizer supports multiple scale slots per output channel.
+     * Keep both factory scales resident and select them per X/Y group. */
+    for (int channel = 0; channel < 4; ++channel) {
+        xy_generator->LoadScale(channel, 0, major);
+        xy_generator->LoadScale(channel, 1, tenth);
+    }
 }
 
 extern "C" void mi_marbles_process(const uint8_t *clock_flags, uint32_t n, uint8_t reset,
@@ -63,6 +70,11 @@ extern "C" void mi_marbles_process(const uint8_t *clock_flags, uint32_t n, uint8
                                    uint8_t t_model, uint8_t t_range, float t_deja_vu,
                                    uint8_t t_length, float t_pulse_width_mean, float t_pulse_width_std,
                                    float x_spread, float x_bias, float x_steps,
+                                   uint8_t x_mode, uint8_t x_range, float x_deja_vu,
+                                   uint8_t x_length, uint8_t x_scale,
+                                   float y_spread, float y_bias, float y_steps,
+                                   uint8_t y_mode, uint8_t y_range, float y_deja_vu,
+                                   uint8_t y_length, uint8_t y_scale,
                                    uint8_t *gate_out, float *voltage_out) {
     if (!t_generator || !xy_generator || !clock_flags || !gate_out || !voltage_out ||
         n == 0u || n > MI_MARBLES_MAX_BLOCK)
@@ -80,30 +92,30 @@ extern "C" void mi_marbles_process(const uint8_t *clock_flags, uint32_t n, uint8
     t_generator->set_pulse_width_std(t_pulse_width_std);
 
     marbles::GroupSettings x;
-    x.control_mode = marbles::CONTROL_MODE_IDENTICAL;
-    x.voltage_range = marbles::VOLTAGE_RANGE_FULL;
+    x.control_mode = static_cast<marbles::ControlMode>(x_mode <= 2u ? x_mode : 0u);
+    x.voltage_range = static_cast<marbles::VoltageRange>(x_range <= 2u ? x_range : 2u);
     x.register_mode = false;
     x.register_value = 0.0f;
     x.spread = x_spread;
     x.bias = x_bias;
     x.steps = x_steps;
-    x.deja_vu = 0.0f;
-    x.scale_index = 0;
-    x.length = 16;
+    x.deja_vu = x_deja_vu;
+    x.scale_index = x_scale <= 1u ? x_scale : 0u;
+    x.length = x_length < 1u ? 1 : x_length > 16u ? 16 : x_length;
     x.ratio.p = 1;
     x.ratio.q = 1;
 
     marbles::GroupSettings y;
-    y.control_mode = marbles::CONTROL_MODE_IDENTICAL;
-    y.voltage_range = marbles::VOLTAGE_RANGE_FULL;
+    y.control_mode = static_cast<marbles::ControlMode>(y_mode <= 2u ? y_mode : 0u);
+    y.voltage_range = static_cast<marbles::VoltageRange>(y_range <= 2u ? y_range : 2u);
     y.register_mode = false;
     y.register_value = 0.0f;
-    y.spread = 0.5f;
-    y.bias = 0.5f;
-    y.steps = 0.0f;
-    y.deja_vu = 0.0f;
-    y.scale_index = 0;
-    y.length = 16;
+    y.spread = y_spread;
+    y.bias = y_bias;
+    y.steps = y_steps;
+    y.deja_vu = y_deja_vu;
+    y.scale_index = y_scale <= 1u ? y_scale : 0u;
+    y.length = y_length < 1u ? 1 : y_length > 16u ? 16 : y_length;
     y.ratio.p = 1;
     y.ratio.q = 1;
 

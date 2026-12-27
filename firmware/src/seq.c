@@ -1617,6 +1617,19 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
             mi_marbles_param(trk[2].p[P_GRIDS_HH]),
             mi_marbles_param(trk[2].p[P_GRIDS_SD]),
             mi_marbles_param(trk[2].p[P_GRIDS_BD]),
+            (uint8_t)clamp(trk[2].p[P_M_XMODE], 0, 2),
+            (uint8_t)clamp(trk[2].p[P_M_XRANGE], 0, 2),
+            mi_marbles_param(trk[2].p[P_M_XDEJA]),
+            (uint8_t)clamp(trk[2].p[P_M_XLEN], 1, 16),
+            (uint8_t)clamp(trk[2].p[P_M_XSCALE], 0, 1),
+            mi_marbles_param(trk[2].p[P_M_YSPREAD]),
+            mi_marbles_param(trk[2].p[P_M_YBIAS]),
+            mi_marbles_param(trk[2].p[P_M_YSTEPS]),
+            (uint8_t)clamp(trk[2].p[P_M_YMODE], 0, 2),
+            (uint8_t)clamp(trk[2].p[P_M_YRANGE], 0, 2),
+            mi_marbles_param(trk[2].p[P_M_YDEJA]),
+            (uint8_t)clamp(trk[2].p[P_M_YLEN], 1, 16),
+            (uint8_t)clamp(trk[2].p[P_M_YSCALE], 0, 1),
             mi_marbles_gate, mi_marbles_cv);
         mi_marbles_reset_pending = 0u;
         {
