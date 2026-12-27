@@ -1105,17 +1105,24 @@ static int test_actions(void)
 
 static int test_marbles_length_mapping(void)
 {
-    static const uint8_t expected[12] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 10u, 12u, 14u, 16u};
+    static const uint8_t expected[75] = {
+        1u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 3u, 3u, 3u,
+        3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 4u, 4u, 4u, 4u, 4u, 4u, 4u,
+        4u, 4u, 4u, 4u, 4u, 5u, 5u, 5u, 5u, 6u, 6u, 6u, 6u, 6u, 6u,
+        6u, 6u, 6u, 6u, 6u, 6u, 7u, 7u, 8u, 8u, 8u, 8u, 8u, 8u, 8u,
+        8u, 8u, 10u, 10u, 10u, 12u, 12u, 12u, 12u, 12u, 12u, 12u, 14u, 14u, 16u
+    };
     uint32_t i;
     int bad = 0, ok = 1;
-    for (i = 0; i < 12u; ++i)
+    for (i = 0; i < 75u; ++i)
         ok &= mi_marbles_length_from_index((int16_t)i) == expected[i];
     ok &= mi_marbles_length_from_index(-1) == 1u;
-    ok &= mi_marbles_length_from_index(12) == 16u;
-    ok &= TP[P_M_TLEN].def == 4 && mi_marbles_length_from_index(TP[P_M_TLEN].def) == 5u;
-    bad += check("Marbles Deja Vu length choices match the original 12 values", ok);
+    ok &= mi_marbles_length_from_index(75) == 16u;
+    ok &= TP[P_M_TLEN].def == 37 && mi_marbles_length_from_index(TP[P_M_TLEN].def) == 5u;
+    bad += check("Marbles length follows all 75 original weighted loop positions", ok);
     return bad;
 }
+
 
 static int test_generator_swing(void)
 {

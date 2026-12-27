@@ -1461,10 +1461,19 @@ static uint8_t mi_marbles_cv_note(float cv)
     return (uint8_t)clamp(note, 0, 127);
 }
 
+/* Original Marbles loop_length[] from marbles.cc: 75 weighted pot positions.
+ * The FM-1 encoder exposes the same 75 positions as detents instead of the
+ * original continuous pot + HysteresisQuantizer2. */
 static uint8_t mi_marbles_length_from_index(int16_t value)
 {
-    static const uint8_t lengths[12] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 10u, 12u, 14u, 16u};
-    return lengths[clamp(value, 0, 11)];
+    static const uint8_t lengths[75] = {
+        1u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 3u, 3u, 3u,
+        3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 4u, 4u, 4u, 4u, 4u, 4u, 4u,
+        4u, 4u, 4u, 4u, 4u, 5u, 5u, 5u, 5u, 6u, 6u, 6u, 6u, 6u, 6u,
+        6u, 6u, 6u, 6u, 6u, 6u, 7u, 7u, 8u, 8u, 8u, 8u, 8u, 8u, 8u,
+        8u, 8u, 10u, 10u, 10u, 12u, 12u, 12u, 12u, 12u, 12u, 12u, 14u, 14u, 16u
+    };
+    return lengths[clamp(value, 0, 74)];
 }
 
 static float mi_marbles_param(int16_t value)
