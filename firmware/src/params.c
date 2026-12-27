@@ -177,10 +177,6 @@ static const param_desc_t TP[P_COUNT] = {
     [P_ATSNS] = PE("AT", N_ATSNS, 0),
     [P_ATDST] = PE("ATDST", N_MDST, 0),
     [P_ATAMT] = PD("ATAMT", F_BIPCT, -64, 63, 0),
-    [P_GRIDS_ENABLE] = PE("GRID", N_ONOFF, 0),
-    [P_GRIDS_X] = PD("X", F_INT, 0, 127, 64),
-    [P_GRIDS_Y] = PD("Y", F_INT, 0, 127, 64),
-    [P_GRIDS_RAND] = PD("RAND", F_PCT, 0, 127, 0),
     [P_GRIDS_BD] = PD("BD", F_PCT, 0, 127, 64),
     [P_GRIDS_SD] = PD("SD", F_PCT, 0, 127, 64),
     [P_GRIDS_HH] = PD("HH", F_PCT, 0, 127, 64),
@@ -218,12 +214,14 @@ static const param_desc_t GP[G_COUNT] = {
     /* G_MIDI, G_SYNC, G_INFO: the old SYSTEM page's (gone in 1.2), on no page: MIDI's value was never read (its card
      * showed the USB state), SYNC was a placeholder, CPU a reading; the USB state and the CPU load are MENU > SYSTEM >
      * INFO's now (ui_menu.c). Kept: the ids and G_COUNT are fixed by the formats and the protocol */
-    [G_MIDI] = PE("MIDI", N_MIDI_INPUT, 0),
-    [G_SYNC] = PE("SYNC", N_DASH, 0),
+    [G_MIDI] = PD("MIG", F_INT, 0, 127, 127),  /* migration marker for generator settings; legacy value was inert */
+    [G_SYNC] = PE("GRID", N_ONOFF, 0),             /* Grids enable; legacy SYNC placeholder was never used */
+
     /* MIDI IN's routing, edited on MENU > MIDI > MIDI IN (1.2: menu_items.c MI_MIDIIN; up to 1.1.5 GLO > SYSTEM ROUT),
      * stored with the project as before. (was "--": stored 0 = CH1-4, as MIDI IN always was) */
     [G_ROUTE] = PE("ROUT", N_ROUTE, 0),
-    [G_INFO] = PD("CPU", F_INT, 0, 0, 0),
+    [G_INFO] = PD("RAND", F_PCT, 0, 127, 0),    /* Grids randomness; former INFO value was display-only */
+
     [G_SLOT] = {"SLOT", F_INT, 1, 4, 1, N_SLOT, 0},   /* 1.8: A..D as the list, the header and SONG (values 1..4) */
     [G_NAME] = PE("NAME", N_DASH, 0),
     [G_LOAD] = PE("LOAD", N_GO, 0),
@@ -237,8 +235,9 @@ static const param_desc_t GP[G_COUNT] = {
     /* inert: they set the GM drum part (level, reverb send), which is gone (drums are the DRUM engine
      * on any part). On no page; kept so the ids and G_COUNT, which the project format and the
      * editor protocol depend on, do not move */
-    [G_DRLVL] = PD("-", F_INT, 0, 0, 0),
-    [G_DRREV] = PD("-", F_INT, 0, 0, 0),
+    [G_DRLVL] = PD("X", F_INT, 0, 127, 64),     /* Grids map X; legacy GM drum level was inert */
+    [G_DRREV] = PD("Y", F_INT, 0, 127, 64),     /* Grids map Y; legacy GM drum reverb was inert */
+
 };
 
 static const param_desc_t *track_desc(const track_t *t, uint32_t id)
@@ -512,7 +511,7 @@ static const page_t PAGES[] = {
                                                              * (ui.c detail_on, ui_input.c sd_turn) */
     {"AUTOMATION", FAM_SEQ, SC_TRACK, GR_EVENTS, {0xFF, 0xFF, 0xFF, 0xFF}},  /* the locks, events, CHANCE and RATCH as a
                                                                              * list, PLAY and CLEAR (ui_events.c) */
-    {"GRIDS", FAM_SEQ, SC_TRACK, GR_NONE, {P_GRIDS_ENABLE, P_GRIDS_X, P_GRIDS_Y, P_GRIDS_RAND}},
+    {"GRIDS", FAM_SEQ, SC_GLOBAL, GR_NONE, {G_SYNC, G_DRLVL, G_DRREV, G_INFO}},
     {"GRID DENS", FAM_SEQ, SC_TRACK, GR_NONE, {P_GRIDS_BD, P_GRIDS_SD, P_GRIDS_HH, 0xFF}},
     /* HOME's pages (1.2): HOME tapped on HOME the MIXER (up to 1.1.5 GLO's; LEVEL PAN REV MUTE), again CLOCK (up to 1.1.5
      * GLO > GLOBAL; its TUNE is MENU > AUDIO's now), again HOME (ui.c home_tap) */
