@@ -1742,6 +1742,8 @@ static void events_block(uint32_t n)
         t->armp = t->p[P_AMODE];
         t->aholdp = t->p[P_AHOLD];
     }
+    mi_grids_update_enable();
+    mi_marbles_update_enable();
     keyboard_block();
     if (kt_seq != kt_done)
         kt_block();
@@ -1776,20 +1778,17 @@ static void events_block(uint32_t n)
     if (aud_req)
         seq_audition();                               /* (STEP PREVIEW: a step sounds, stopped) */
     chain_tick(clock_mode && chain.running ? midi_seq_preview(&trk[chain.clk], seq_n) : seq_n);
-    mi_grids_update_enable();
-    for (i = 0; i < NTRK; i++) {
-        if (i == 0u && mi_grids_enabled)
-            mi_grids_process(seq_n);
-        else
+    mi_generators_process(n, seq_n);
+    for (i = 0; i < NTRK; i++)
+        if (!mi_generator_owns_track(&trk[i]))
             seq_tick(&trk[i], seq_n);
-    }
     if (cin_flush)
         cin_record();
     if (song.playing)
         click_tick(seq_n);
     for (i = 0; i < NPART; i++) {
         uint32_t arp_n = clock_mode ? midi_grid_advance(&midi_arp_grid[i], seq_n, (uint32_t)trk[i].p[P_ARATE]) : n;
-        if (!(i == 0u && mi_grids_enabled))
+        if (!mi_generator_owns_track(&trk[i]))
             arp_step(&trk[i], arp_n, clock_mode && song.playing ? arp_n : n);
     }
     beat_pos += clock_mode ? midi_grid_advance(&midi_beat_grid, seq_n, 0u) : n; /* ARP LED beat */
