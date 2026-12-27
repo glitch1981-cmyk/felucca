@@ -30,7 +30,7 @@ static float upstream_t_max_output_hz(uint8_t rate, uint8_t range,
         1.5f, 2.0f, 3.0f, 4.0f
     };
     static const float range_factor[3] = {0.25f, 1.0f, 4.0f};
-    static const float model_factor[6] = {1.0f, 16.0f, 1.0f, 1.0f, 8.0f, 1.0f};
+    static const float model_factor[7] = {1.0f, 16.0f, 1.0f, 1.0f, 8.0f, 1.0f, 1.0f};
     return ((float)bpm * 24.0f / 60.0f) *
            divider[upstream_t_rate_divider_index(rate)] *
            range_factor[range] * model_factor[model];
@@ -77,6 +77,9 @@ int main(void)
                 upstream_t_rate_divider_index(36u) == 1u);
     ok &= check("Marbles DIVIDER 0.25x range keeps full rate",
                 mi_generator_marbles_rate_limit(127u, 0u, 240u, 4u) == 127u);
+    ok &= check("Marbles MARKOV model keeps full 4x range rate at 240 BPM",
+                mi_generator_marbles_rate_limit(127u, 2u, 240u, 6u) == 100u &&
+                upstream_t_max_output_hz(100u, 2u, 240u, 6u) <= 44100.0f / 32.0f);
     ok &= check("Marbles unrestricted 4x maximum selects original 4:1 divider",
                 upstream_t_rate_divider_index(127u) == 8u);
     ok &= check("Marbles rate below the model cap is unchanged",
