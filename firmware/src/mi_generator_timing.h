@@ -18,4 +18,32 @@ static inline uint32_t mi_generator_step_length_for_swing(
     return (step_index & 2u) ? base - amount : base + amount;
 }
 
+/* Gate transitions produced sample-by-sample by original Marbles T outputs.
+ * Felucca consumes note events at 32-sample control boundaries, so preserve
+ * both edges even when a complete pulse fits inside one host block. */
+typedef struct {
+    uint32_t last_rise;
+    uint8_t rose;
+    uint8_t fell;
+    uint8_t high;
+} mi_generator_gate_edges_t;
+
+static inline mi_generator_gate_edges_t mi_generator_gate_scan(
+    const uint8_t *gates, uint32_t samples, uint32_t stride, uint8_t was_high)
+{
+    mi_generator_gate_edges_t result = {0u, 0u, 0u, (uint8_t)(was_high != 0u)};
+    uint32_t i;
+    for (i = 0u; i < samples; ++i) {
+        uint8_t high = (uint8_t)(gates[i * stride] != 0u);
+        if (high && !result.high) {
+            result.rose = 1u;
+            result.last_rise = i;
+        } else if (!high && result.high) {
+            result.fell = 1u;
+        }
+        result.high = high;
+    }
+    return result;
+}
+
 #endif
