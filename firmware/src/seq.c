@@ -81,6 +81,11 @@ static void mi_grids_update_enable(void);
 static void mi_marbles_update_enable(void);
 static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance);
 static int mi_generator_owns_track(const track_t *t);
+static int mi_generator_owns_track(const track_t *t)
+{
+    uint32_t i = trk_index(t);
+    return (i == 0u && mi_grids_enabled) || ((i == 1u || i == 2u) && mi_marbles_enabled);
+}
 
 /* MENU > MIDI > MIDI IN (G_ROUTE, up to 1.1.5 GLO > SYSTEM ROUT): the first channel (0..15) of the block of four that
  * plays tracks 1..4, -1 with SEL, -2 with TRACK (each track its own: song.mch). Stored
@@ -241,7 +246,7 @@ static void arp_remove(track_t *t, uint32_t note)
 
 static void rec_note(track_t *t, uint32_t note, uint32_t vel);
 static void rec_release(track_t *t, uint32_t note);
-static int rec_on(const track_t *t) { return (((song.rec & ~step_record_mask) >> trk_index(t)) & 1u) && song.playing && !chain.running; }
+static int rec_on(const track_t *t) { return !mi_generator_owns_track(t) && (((song.rec & ~step_record_mask) >> trk_index(t)) & 1u) && song.playing && !chain.running; }
 
 #include "motion.c"
 
@@ -710,7 +715,9 @@ static void input_on(track_t *t, uint32_t note, uint32_t vel)
         cin_keep(t, note, vel);
     if (rec_on(t) && !t->p[P_AMODE])               /* (ARP on: arp_tick records its notes) */
         rec_note(t, note, vel);
-    if (t->p[P_AMODE])
+    if (mi_generator_owns_track(t))
+        trk_note_on(t, note, vel);                 /* generator owns STEP/ARP, but live keys still play */
+    else if (t->p[P_AMODE])
         arp_add(t, note);
     else
         trk_note_on(t, note, vel);
