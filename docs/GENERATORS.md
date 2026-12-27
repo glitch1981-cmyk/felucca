@@ -26,8 +26,8 @@ Felucca remains the host instrument:
 ## Event and CV routing
 
 - Grids' BD, SD, and HH outputs become three note-trigger streams on Track 1; accent information is preserved as velocity.
-- Marbles T1 + X1 drive Track 2 as one independent pitch/event lane; Marbles T2 + X3 drive Track 3 as the second lane. This follows the original Marbles clock-ramp relationships.
-- Marbles' X2 master-clock voltage and Y divided-clock voltage remain available as modulation sources for Felucca's per-track modulation routing, rather than being silently discarded.
+- Marbles T1 + X1 drive Track 2 as one independent pitch/event lane; T2 + X3 drive Track 3 as the second lane. This follows the original Marbles clock-ramp relationships.
+- Marbles' remaining X2 and Y voltage outputs remain available as modulation sources for Felucca's per-track modulation routing, rather than being silently discarded.
 - Generated notes enter the existing Felucca note/voice path so the selected engine and preset produce the sound. No parallel synth engine is introduced.
 
 ## Timing
@@ -36,11 +36,27 @@ Use Felucca's existing BPM, internal/external clock selection, transport, start/
 
 ## UI
 
-Add dedicated Grids and Marbles pages, with module-specific controls and clear enabled/disabled state. Keep ordinary Felucca sound-edit pages, mixer, and FX accessible. Do not make generator control pages masquerade as STEP pages.
+- Grids control pages are reached from the existing SEQ page group while Track 1 is selected.
+- Marbles control pages are reached from the existing ARP page group while Track 2 or Track 3 is selected.
+- While a generator owns its tracks, its control pages replace STEP/ARP generation controls for those tracks; ordinary sound-edit pages, mixer, and FX remain accessible.
+- Track 4 keeps the ordinary STEP pages.
+- The module pages expose the original module's meaningful controls and enabled/disabled state. Do not make generator control pages masquerade as STEP pages.
+
+## Upstream source provenance
+
+The original Mutable Instruments sources are pinned to `pichenettes/eurorack` commit `f4cfa7697095a28d292bff758beb51deb49b5a86` (2026-10-12):
+- Grids algorithm and map resources: `grids/pattern_generator.{h,cc}`, `grids/resources.{h,cc}` (GPL-3.0-or-later).
+- Marbles T and X/Y algorithms: `marbles/random/t_generator.{h,cc}`, `marbles/random/x_y_generator.{h,cc}` and their algorithm dependencies (MIT).
+- Original upstream submodule pins: AVRlib `276b2887e4110ca913294fcbb313163dfb28a448`; STMLib `e3bd7c9cc00e4364166f9905c0509b6ffd0535ec`.
+
+Only the algorithmic behavior is being adapted. Eurorack ADC/DAC, gate-output, panel, display, and MCU drivers are not carried into Felucca. Preserve upstream copyright and licence notices with any imported or adapted source.
+
+## Integration boundary
+
+Felucca's current firmware build is a C translation unit and its sequencer/ARP events already converge on the existing track note-on/note-off path. The generators must be adapted at that boundary and scheduled from Felucca's clock; do not add a second audio engine, a second project clock, or an independent sequencer. Preserve the FM-1 audio-ISR budget and keep expensive random/table work out of unnecessary hot paths.
 
 ## Safety and compatibility
 
 - Work only on `restart/fm1-grids-marbles`; never change `main` or merge without explicit approval.
-- Preserve upstream copyright and licence notices. Grids source is GPL-3.0-or-later; Marbles source is MIT.
 - Respect FM-1 audio-ISR timing, CPU, RAM, flash, and existing project/preset format compatibility.
 - A successful host-side build/test is not a substitute for a real FM-1 sound/UI test.
