@@ -264,7 +264,7 @@ static int test_max_rate_block_edges(uint8_t model, uint16_t bpm,
                 ++rises_in_control_block;
                 ++gate_rises[lane];
                 if (rises_in_control_block > 1u) {
-                    printf("Marbles model %u at %u BPM: multiple T%u rises in one 32-sample block\\n",
+                    printf("Marbles model %u at %u BPM: multiple T%u rises in one 32-sample block\n",
                            (unsigned)model, (unsigned)bpm, (unsigned)(lane + 1u));
                     return 0;
                 }
@@ -272,7 +272,7 @@ static int test_max_rate_block_edges(uint8_t model, uint16_t bpm,
             was_high = high;
         }
     }
-    printf("Marbles model %u at %u BPM: range=%u rate=%u; T1=%u T2=%u rises, <=1 per 32-sample block\\n",
+    printf("Marbles model %u at %u BPM: range=%u rate=%u; T1=%u T2=%u rises, <=1 per 32-sample block\n",
            (unsigned)model, (unsigned)bpm, (unsigned)range, (unsigned)rate,
            (unsigned)gate_rises[0], (unsigned)gate_rises[1]);
     return gate_rises[0] + gate_rises[1] > 0u;
