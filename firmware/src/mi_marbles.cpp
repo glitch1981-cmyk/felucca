@@ -91,15 +91,36 @@ extern "C" void mi_marbles_init(uint32_t seed, uint32_t sample_rate) {
     t_generator->Init(random_stream, static_cast<float>(sample_rate));
     xy_generator->Init(random_stream, static_cast<float>(sample_rate));
 
-    marbles::Scale major;
-    major.InitMajor();
-    marbles::Scale tenth;
-    tenth.InitTenth();
-    /* Original MI quantizer supports multiple scale slots per output channel.
-     * Keep both factory scales resident and select them per X/Y group. */
+    /* Match the six factory scales stored by the original Marbles Settings.
+     * The FM-1 has no CV scale-recorder input, but all six stock presets remain selectable. */
+    static const uint8_t degree_count[6] = {12u, 12u, 12u, 7u, 12u, 12u};
+    static const float degree_voltage[6][12] = {
+        {0.0000f,0.0833f,0.1667f,0.2500f,0.3333f,0.4167f,0.5000f,0.5833f,0.6667f,0.7500f,0.8333f,0.9167f},
+        {0.0000f,0.0833f,0.1667f,0.2500f,0.3333f,0.4167f,0.5000f,0.5833f,0.6667f,0.7500f,0.8333f,0.9167f},
+        {0.0000f,0.0833f,0.1667f,0.2500f,0.3333f,0.4167f,0.5000f,0.5833f,0.6667f,0.7500f,0.8333f,0.9167f},
+        {0.0000f,0.1275f,0.2625f,0.4600f,0.5883f,0.7067f,0.8817f,0.0f,0.0f,0.0f,0.0f,0.0f},
+        {0.0000f,0.0752f,0.1699f,0.2630f,0.3219f,0.4150f,0.4918f,0.5850f,0.6601f,0.7549f,0.8479f,0.9069f},
+        {0.0000f,0.0752f,0.1699f,0.2630f,0.3219f,0.4150f,0.4918f,0.5850f,0.6601f,0.7549f,0.8479f,0.9069f}
+    };
+    static const uint8_t degree_weight[6][12] = {
+        {255u,16u,96u,24u,128u,64u,8u,192u,16u,96u,24u,128u},
+        {255u,16u,96u,128u,8u,64u,4u,192u,96u,16u,128u,16u},
+        {255u,4u,96u,4u,4u,140u,4u,192u,4u,96u,4u,4u},
+        {255u,128u,32u,8u,192u,64u,16u,0u,0u,0u,0u,0u},
+        {255u,128u,4u,4u,128u,64u,4u,192u,64u,4u,4u,64u},
+        {255u,4u,128u,64u,4u,128u,4u,192u,4u,64u,128u,4u}
+    };
     for (int channel = 0; channel < 4; ++channel) {
-        xy_generator->LoadScale(channel, 0, major);
-        xy_generator->LoadScale(channel, 1, tenth);
+        for (int index = 0; index < 6; ++index) {
+            marbles::Scale scale;
+            scale.base_interval = 1.0f;
+            scale.num_degrees = degree_count[index];
+            for (int degree = 0; degree < 16; ++degree) {
+                scale.degree[degree].voltage = degree < degree_count[index] ? degree_voltage[index][degree] : 0.0f;
+                scale.degree[degree].weight = degree < degree_count[index] ? degree_weight[index][degree] : 0u;
+            }
+            xy_generator->LoadScale(channel, index, scale);
+        }
     }
 }
 

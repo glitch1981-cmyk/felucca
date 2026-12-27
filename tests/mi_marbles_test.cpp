@@ -12,6 +12,7 @@ static const uint32_t kSamples = kBlock * kBlocks;
 static uint8_t clock_flags[kSamples];
 static uint8_t gates_a[kSamples * 2u], gates_b[kSamples * 2u];
 static float cv_a[kSamples * 4u], cv_b[kSamples * 4u];
+static uint8_t selected_scale;
 
 static int run(uint32_t seed, uint32_t sample_rate, uint8_t variant, uint8_t *gates, float *cv)
 {
@@ -32,7 +33,7 @@ static int run(uint32_t seed, uint32_t sample_rate, uint8_t variant, uint8_t *ga
                            (uint8_t)((variant >> 4) & 7u), 1u, 0u, 16u, 0.5f, 0.5f, 0.0f,
                            0.5f, 0.5f, 0.5f,
                            (variant & 1u) ? 1u : 0u, (variant & 1u) ? 0u : 2u, (variant & 1u) ? 1u : 0u,
-                           0u,
+                           selected_scale,
                            (variant & 2u) ? 0.25f : 0.5f, (variant & 2u) ? 0.75f : 0.5f, (variant & 2u) ? 0.8f : 0.0f,
                            (variant & 4u) ? 11u : ((variant & 2u) ? 11u : 6u), (variant & 2u) ? 0u : 2u,
                            &gates[block * kBlock * 2u],
@@ -188,6 +189,34 @@ static int test_stock_t_models(uint32_t sample_rate)
 }
 
 
+static int test_factory_scales(uint32_t sample_rate)
+{
+    uint32_t scale, i;
+    int ok = 1;
+    memset(gates_a, 0, sizeof gates_a);
+    memset(cv_a, 0, sizeof cv_a);
+    selected_scale = 0u;
+    if (run(0x5CA1E123u, sample_rate, 0u, gates_a, cv_a))
+        return 0;
+    for (scale = 1u; scale < 6u; ++scale) {
+        int changed = 0;
+        memset(gates_b, 0, sizeof gates_b);
+        memset(cv_b, 0, sizeof cv_b);
+        selected_scale = (uint8_t)scale;
+        if (run(0x5CA1E123u, sample_rate, 0u, gates_b, cv_b))
+            return 0;
+        for (i = 0; i < kSamples; ++i)
+            changed |= cv_a[i * 4u] != cv_b[i * 4u] ||
+                       cv_a[i * 4u + 1u] != cv_b[i * 4u + 1u] ||
+                       cv_a[i * 4u + 2u] != cv_b[i * 4u + 2u];
+        ok &= changed;
+    }
+    selected_scale = 0u;
+    printf("Marbles six original factory scales %u Hz: %s\\n",
+           (unsigned)sample_rate, ok ? "ok" : "FAIL");
+    return ok;
+}
+
 static int test_host_cv_mapping(void)
 {
     int ok = 1;
@@ -220,6 +249,7 @@ int main(void)
         !test_xy_variants(32000u) || !test_xy_variants(44100u) ||
         !test_xy_group_ranges(32000u) || !test_xy_group_ranges(44100u) ||
         !test_y_divider(32000u) || !test_y_divider(44100u) ||
+        !test_factory_scales(32000u) || !test_factory_scales(44100u) ||
         !test_stock_t_models(32000u) || !test_stock_t_models(44100u))
         return 1;
     return 0;
