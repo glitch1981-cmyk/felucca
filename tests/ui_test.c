@@ -1102,6 +1102,38 @@ static int test_actions(void)
     return bad;
 }
 
+static int test_marbles_page_ownership(void)
+{
+    int bad = 0, ok = 1;
+    uint32_t i, t_page = NPAGES, x_page = NPAGES;
+    int16_t *value = 0;
+    const param_desc_t *desc;
+    ui_power_on();
+    for (i = 0; i < NPAGES; ++i) {
+        if (str_eq(PAGES[i].title, "MARBLES T")) t_page = i;
+        if (str_eq(PAGES[i].title, "MARBLES X")) x_page = i;
+    }
+    trk[1].p[P_GRIDS_BD] = 11;
+    trk[2].p[P_GRIDS_HH] = 22;
+    trk[3].p[P_GRIDS_BD] = 33;
+    trk[3].p[P_GRIDS_HH] = 44;
+    song.sel = 3;
+    ok &= t_page < NPAGES && x_page < NPAGES;
+    if (ok) {
+        desc = page_desc(&PAGES[t_page], 0u, &value);
+        ok &= desc == &marbles_t_desc[0] && value == &trk[1].p[P_GRIDS_BD];
+        if (value) *value = 55;
+        desc = page_desc(&PAGES[x_page], 0u, &value);
+        ok &= desc == &marbles_x_desc[0] && value == &trk[2].p[P_GRIDS_HH];
+        if (value) *value = 66;
+    }
+    ok &= trk[1].p[P_GRIDS_BD] == 55 && trk[2].p[P_GRIDS_HH] == 66 &&
+          trk[3].p[P_GRIDS_BD] == 33 && trk[3].p[P_GRIDS_HH] == 44;
+    bad += check("Marbles pages edit their fixed Track 2 / Track 3 owners even when Track 4 is selected", ok);
+    song.sel = 0;
+    return bad;
+}
+
 static int test_tracks(void)
 {
     int bad = 0;
@@ -10050,6 +10082,7 @@ int main(void)
     bad += test_save();
     bad += test_actions();
     bad += test_tracks();
+    bad += test_marbles_page_ownership();
     bad += test_grid();
     bad += test_screen();
     bad += test_favorites();
