@@ -1178,13 +1178,14 @@ static int test_generator_swing(void)
 static int test_marbles_page_ownership(void)
 {
     static const char *const page_names[] = {
-        "MARBLES T", "MARBLES X", "MARBLES X2", "MARBLES X3",
-        "MARBLES Y", "MARBLES Y2"
+        "MARBLES T", "MARBLES T2", "MARBLES T3", "MARBLES T4",
+        "MARBLES X", "MARBLES X2", "MARBLES X3", "MARBLES Y", "MARBLES Y2"
     };
     static const uint8_t first_ids[] = {
-        P_GRIDS_BD, P_GRIDS_HH, P_M_XMODE, P_M_XSCALE,
-        P_M_YSPREAD, P_M_YRANGE
+        P_GRIDS_BD, P_M_TMODEL, P_M_TPW, P_M_DV,
+        P_GRIDS_HH, P_M_XMODE, P_M_XSCALE, P_M_YSPREAD, P_M_YRANGE
     };
+    static const uint8_t owners[] = {1u, 1u, 1u, 1u, 2u, 2u, 2u, 2u, 2u};
     int bad = 0, ok = 1;
     uint32_t i, j, pages[sizeof page_names / sizeof page_names[0]];
     int16_t *value = 0;
@@ -1197,6 +1198,9 @@ static int test_marbles_page_ownership(void)
         ok &= pages[j] < NPAGES;
     }
     trk[1].p[P_GRIDS_BD] = 11;
+    trk[1].p[P_M_TMODEL] = 12;
+    trk[1].p[P_M_TPW] = 13;
+    trk[1].p[P_M_DV] = 14;
     trk[2].p[P_GRIDS_HH] = 22;
     trk[2].p[P_M_XMODE] = 23;
     trk[2].p[P_M_XSCALE] = 24;
@@ -1207,22 +1211,28 @@ static int test_marbles_page_ownership(void)
     song.sel = 3;                                    /* deliberately select Track 4 */
     for (j = 0; j < sizeof page_names / sizeof page_names[0] && ok; ++j) {
         desc = page_desc(&PAGES[pages[j]], 0u, &value);
-        ok &= value == &trk[j == 0u ? 1u : 2u].p[first_ids[j]];
+        ok &= value == &trk[owners[j]].p[first_ids[j]];
         ok &= desc != 0;
         if (value) *value = (int16_t)(60u + j);
     }
     ok &= trk[1].p[P_GRIDS_BD] == 60 &&
-          trk[2].p[P_GRIDS_HH] == 61 && trk[2].p[P_M_XMODE] == 62 &&
-          trk[2].p[P_M_XSCALE] == 63 && trk[2].p[P_M_YSPREAD] == 64 &&
-          trk[2].p[P_M_YRANGE] == 65 &&
+          trk[1].p[P_M_TMODEL] == 61 && trk[1].p[P_M_TPW] == 62 &&
+          trk[1].p[P_M_DV] == 63 &&
+          trk[2].p[P_GRIDS_HH] == 64 && trk[2].p[P_M_XMODE] == 65 &&
+          trk[2].p[P_M_XSCALE] == 66 && trk[2].p[P_M_YSPREAD] == 67 &&
+          trk[2].p[P_M_YRANGE] == 68 &&
           trk[3].p[P_GRIDS_BD] == 33 && trk[3].p[P_GRIDS_HH] == 44;
     song.sel = 1u;
-    for (j = 1u; j < sizeof page_names / sizeof page_names[0]; ++j)
+    for (j = 0u; j < 4u; ++j)
+        ok &= page_visible(pages[j]);
+    for (j = 4u; j < sizeof page_names / sizeof page_names[0]; ++j)
         ok &= !page_visible(pages[j]);
     song.sel = 2u;
-    for (j = 1u; j < sizeof page_names / sizeof page_names[0]; ++j)
+    for (j = 0u; j < 4u; ++j)
+        ok &= !page_visible(pages[j]);
+    for (j = 4u; j < sizeof page_names / sizeof page_names[0]; ++j)
         ok &= page_visible(pages[j]);
-    bad += check("Marbles T stays on Track 2; all X/Y controls stay on Track 3 and are visible only there", ok);
+    bad += check("all Marbles T controls bind to Track 2; all X/Y controls bind to Track 3", ok);
     song.sel = 0;
     return bad;
 }
