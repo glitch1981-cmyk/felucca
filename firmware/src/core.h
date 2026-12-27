@@ -330,9 +330,9 @@ typedef struct track {
     uint8_t lfo_wrap;            /* the LFO's phase wrapped this block: its S&H is drawn after the parts (voice.c) */
     uint32_t esync_k[3];         /* ATK's step, DEC's and REL's coefficient (Q16) this block (voice.c esync_coef) */
     uint8_t spread_on;           /* SPREAD this block (fx.c mix_part, voice.c track_render) */
-    uint8_t rsv_sz[27];          /* preserve the 16-byte track stride after Grids + Marbles modulation state (+4 B) */
+    uint8_t rsv_sz[17];          /* +13 parameters (26 B) and two Marbles CV sources (4 B): +2 pad keeps 16-byte stride */
 #else
-    uint8_t rsv_sz[24];          /* preserve the 16-byte track stride after Grids + Marbles modulation state (+4 B) */
+    uint8_t rsv_sz[14];          /* +13 parameters (26 B) and two Marbles CV sources (4 B): +2 pad keeps 16-byte stride */
 #endif
     int16_t armp, aholdp;        /* P_AMODE / P_AHOLD as last seen by the ISR */
     /* engine switch (voice.c engine_block): the old engine's voices fade out, then it switches */
