@@ -1474,7 +1474,7 @@ static uint32_t mi_generator_step_length(uint32_t beat)
 
 static uint8_t mi_marbles_cv_note(float cv)
 {
-    float semitones = cv * 12.0f;
+    float semitones = cv * 8.0f + cv * 4.0f;
     int32_t note = 60 + (int32_t)(semitones >= 0.0f ? semitones + 0.5f : semitones - 0.5f);
     return (uint8_t)clamp(note, 0, 127);
 }
