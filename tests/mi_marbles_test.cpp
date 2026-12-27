@@ -29,13 +29,12 @@ static int run(uint32_t seed, uint32_t sample_rate, uint8_t variant, uint8_t *ga
         mi_marbles_process(&clock_flags[block * kBlock], kBlock,
                            (uint8_t)(block == 0u),
                            0.5f, 0.5f, 0.0f,
-                           0u, 1u, 0.0f, 16u, 0.0f, 0.0f,
+                           (uint8_t)((variant >> 4) & 7u), 1u, 0u, 16u, 0.5f, 0.0f, 0.0f,
                            0.5f, 0.5f, 0.5f,
-                           (variant & 1u) ? 1u : 0u, (variant & 1u) ? 0u : 2u, (variant & 1u) ? 0.65f : 0.0f,
-                           (variant & 1u) ? 8u : 16u, (variant & 1u) ? 1u : 0u,
+                           (variant & 1u) ? 1u : 0u, (variant & 1u) ? 0u : 2u, (variant & 1u) ? 1u : 0u,
+                           0u,
                            (variant & 2u) ? 0.25f : 0.5f, (variant & 2u) ? 0.75f : 0.5f, (variant & 2u) ? 0.8f : 0.0f,
-                           (variant & 2u) ? 2u : 0u, (variant & 2u) ? 0u : 2u, (variant & 2u) ? 0.4f : 0.0f,
-                           (variant & 2u) ? 12u : 16u, (variant & 2u) ? 1u : 0u,
+                           (variant & 4u) ? 11u : ((variant & 2u) ? 11u : 6u), (variant & 2u) ? 0u : 2u,
                            &gates[block * kBlock * 2u],
                            &cv[block * kBlock * 4u]);
     }
@@ -151,11 +150,50 @@ static int test_xy_group_ranges(uint32_t sample_rate)
     return ok;
 }
 
+static int test_y_divider(uint32_t sample_rate)
+{
+    uint32_t i;
+    int changed = 0;
+    memset(gates_a, 0, sizeof gates_a);
+    memset(gates_b, 0, sizeof gates_b);
+    memset(cv_a, 0, sizeof cv_a);
+    memset(cv_b, 0, sizeof cv_b);
+    if (run(0x31415926u, sample_rate, 0u, gates_a, cv_a) ||
+        run(0x31415926u, sample_rate, 4u, gates_b, cv_b))
+        return 0;
+    for (i = 0; i < kSamples; ++i)
+        changed |= cv_a[i * 4u + 3u] != cv_b[i * 4u + 3u];
+    printf("Marbles Y divider %u Hz: %s\n", (unsigned)sample_rate, changed ? "ok" : "FAIL");
+    return changed;
+}
+
+static int test_stock_t_models(uint32_t sample_rate)
+{
+    uint32_t model;
+    for (model = 0; model < 6u; ++model) {
+        uint32_t i, gates = 0u;
+        memset(gates_a, 0, sizeof gates_a);
+        memset(cv_a, 0, sizeof cv_a);
+        if (run(0x27182818u, sample_rate, (uint8_t)(model << 4), gates_a, cv_a))
+            return 0;
+        for (i = 0; i < kSamples * 2u; ++i)
+            gates += gates_a[i] != 0u;
+        if (!gates) {
+            printf("Marbles T model %u %u Hz: FAIL\n", (unsigned)model, (unsigned)sample_rate);
+            return 0;
+        }
+    }
+    printf("Marbles stock T models %u Hz: ok\n", (unsigned)sample_rate);
+    return 1;
+}
+
 int main(void)
 {
     if (!test_sample_rate(32000u) || !test_sample_rate(44100u) ||
         !test_xy_variants(32000u) || !test_xy_variants(44100u) ||
-        !test_xy_group_ranges(32000u) || !test_xy_group_ranges(44100u))
+        !test_xy_group_ranges(32000u) || !test_xy_group_ranges(44100u) ||
+        !test_y_divider(32000u) || !test_y_divider(44100u) ||
+        !test_stock_t_models(32000u) || !test_stock_t_models(44100u))
         return 1;
     return 0;
 }
