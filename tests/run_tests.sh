@@ -307,7 +307,7 @@ if [ -f build/gen/felucca_tables.h ]; then
         firmware/third_party/mi/marbles/resources.cc \
         firmware/third_party/mi/stmlib/dsp/units.cc \
         firmware/third_party/mi/stmlib/utils/random.cc -lm
-    run "Mutable Instruments Marbles: seven original T models, six factory scales, original rate, T/X Deja Vu and length, X/Y ranges and Y divider" "$OUT/mi_marbles_test"
+    run "Mutable Instruments Marbles: six front-panel T models plus internal MARKOV, six factory scales, rate, T/X Deja Vu and length, X/Y ranges and Y divider" "$OUT/mi_marbles_test"
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/scale_test" tests/scale_test.c -lm
     run "scales: white-key mapping and note lifecycle" "$OUT/scale_test"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/chord_test" tests/chord_test.c -lm
@@ -318,7 +318,7 @@ if [ -f build/gen/felucca_tables.h ]; then
     mkdir -p build/tracks_demo
     run "TRACKS: 4-track pattern, live recording (lengths, swing), voice budget, engine switch, cost" env TRACKS=build/tracks_demo "$OUT/hostsim" 0 0 1 "$OUT/tracks.wav"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/project_test" tests/project_test.c -lm
-    run "project formats (FUN1..FUN5 -> FUN6, the grid and song chain; DIGITAL tracks -> FM6, SAMPLE PERC -> DRUM)" "$OUT/project_test"
+    run "project formats and Grids/Marbles migration, persistence, song chain; DIGITAL tracks -> FM6, SAMPLE PERC -> DRUM" "$OUT/project_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/motion_test" tests/motion_test.c -lm
     run "motion, whole-step chance, FUN7 migration, song restore, ARP repeat and the 1.2 ARP modes" "$OUT/motion_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/ratchet_test" tests/ratchet_test.c -lm
