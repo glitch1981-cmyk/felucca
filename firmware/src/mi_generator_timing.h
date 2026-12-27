@@ -21,17 +21,35 @@ static inline uint32_t mi_generator_step_length_for_swing(
 /* Gate transitions produced sample-by-sample by original Marbles T outputs.
  * Felucca consumes note events at 32-sample control boundaries, so preserve
  * both edges even when a complete pulse fits inside one host block. */
-/* At the FM-1's 32-sample control boundary, Marbles T may emit at most
- * one rising edge per lane per block. At 44.1 kHz and Felucca's 240 BPM
- * ceiling, 16x external 24-PPQN clock would be 1382.4 Hz (> 1 edge / 32
- * samples). Capping the 4x range's top rate detent to 100/127 selects the
- * upstream 3x divider instead (12x total, 1152 Hz maximum). At 215 BPM,
- * 16x is still 1376 Hz and remains representable. All other settings keep
- * the original upstream rate range. */
-static inline uint8_t mi_generator_marbles_rate_limit(
-    uint8_t rate, uint8_t range, uint16_t bpm)
+/* The FM-1 starts/releases notes on 32-sample control boundaries (1378.125
+ * events/s at 44.1 kHz). Original Marbles T can multiply its master ramp:
+ * CLUSTERS reaches 16x per output, DIVIDER reaches 8x, other models 1x.
+ * Keep the original algorithms intact but constrain only the host clock
+ * settings that could produce multiple same-lane edges inside one block. */
+static inline uint8_t mi_generator_marbles_range_limit(uint8_t range, uint8_t model)
 {
-    return (uint8_t)(range == 2u && bpm >= 216u && rate > 100u ? 100u : rate);
+    if (model == 1u && range > 0u) /* CLUSTERS: allow its 16x output multiplier */
+        return 0u;                 /* 0.25x T range */
+    if (model == 4u && range > 1u) /* DIVIDER: allow its 8x output multiplier */
+        return 1u;                 /* 1x T range */
+    return range;
+}
+
+static inline uint8_t mi_generator_marbles_rate_limit(
+    uint8_t rate, uint8_t range, uint16_t bpm, uint8_t model)
+{
+    uint8_t effective_range = mi_generator_marbles_range_limit(range, model);
+    uint8_t maximum = 127u;
+    if (model == 1u) {             /* CLUSTERS: max ratio 16:1 */
+        if (bpm >= 216u)
+            maximum = 100u;        /* 3:1 * 0.25x * 16 = 12x */
+    } else if (model == 4u) {      /* DIVIDER: max ratio 8:1 */
+        if (effective_range == 1u)
+            maximum = bpm >= 216u ? 75u : 85u; /* 1.5x or 2x, then * 8 */
+    } else if (effective_range == 2u && bpm >= 216u) {
+        maximum = 100u;            /* 3:1 * 4x = 12x */
+    }
+    return (uint8_t)(rate > maximum ? maximum : rate);
 }
 
 typedef struct {
