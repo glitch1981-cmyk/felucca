@@ -1375,6 +1375,8 @@ static void mi_marbles_release(void)
             trk_note_off(&trk[i + 1u], mi_marbles_note[i]);
         mi_marbles_gate_active[i] = 0u;
     }
+    trk[1].marbles_x2 = trk[1].marbles_y = 0;
+    trk[2].marbles_x2 = trk[2].marbles_y = 0;
 }
 
 static void mi_grids_update_enable(void)
@@ -1456,6 +1458,12 @@ static uint8_t mi_marbles_cv_note(float cv)
 static float mi_marbles_param(int16_t value)
 {
     return (float)clamp(value, 0, 127) * (1.0f / 127.0f);
+}
+
+/* Marbles X2/Y are bipolar -5..+5 V outputs; the modulation matrix uses bipolar Q15. */
+static int16_t mi_marbles_cv_mod(float cv)
+{
+    return (int16_t)clamp((int32_t)(cv * 6553.4f), -32767, 32767);
 }
 
 static void mi_marbles_emit_lane(uint32_t lane, uint32_t cv_lane, uint32_t block_samples)
@@ -1586,6 +1594,13 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
             mi_marbles_param(trk[2].p[P_GRIDS_BD]),
             mi_marbles_gate, mi_marbles_cv);
         mi_marbles_reset_pending = 0u;
+        {
+            uint32_t last = (block_samples - 1u) * 4u;
+            int16_t x2 = mi_marbles_cv_mod(mi_marbles_cv[last + 1u]);
+            int16_t y = mi_marbles_cv_mod(mi_marbles_cv[last + 3u]);
+            trk[1].marbles_x2 = trk[2].marbles_x2 = x2;
+            trk[1].marbles_y = trk[2].marbles_y = y;
+        }
         mi_marbles_emit_lane(0u, 0u, block_samples); /* T1 + X1 -> Track 2 */
         mi_marbles_emit_lane(1u, 2u, block_samples); /* T2 + X3 -> Track 3 */
     }
