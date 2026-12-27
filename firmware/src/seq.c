@@ -62,15 +62,25 @@ static uint32_t trk_index(const track_t *t) { return (uint32_t)(t - trk); }
 
 /* Mutable Instruments Grids: Track 1 event source. Its own phase and RNG are
  * independent; only its 24-PPQN clock advances from Felucca's transport. */
+#include "mi_marbles.h"
+
 static mi_grids_t mi_grids;
 static uint8_t mi_grids_initialized, mi_grids_enabled, mi_grids_gate_mask;
+static uint8_t mi_marbles_initialized, mi_marbles_enabled, mi_marbles_reset_pending;
+static uint8_t mi_marbles_gate_active[2], mi_marbles_note[2] = {60u, 60u};
+static uint8_t mi_marbles_clock_fall_pending, mi_generators_was_active;
+static uint8_t mi_generators_step_index, mi_generators_pulse_in_step;
+static uint8_t mi_marbles_clock[CTL], mi_marbles_gate[CTL * 2u];
+static float mi_marbles_cv[CTL * 4u];
 static uint32_t mi_grids_clock_remainder, mi_grids_last_interval;
-static uint8_t mi_grids_pulse_in_step;
 static void mi_grids_clock_reset(void);
 static const uint8_t MI_GRIDS_NOTE[MI_GRIDS_PARTS] = {36u, 38u, 42u}; /* BD, SD, closed HH */
 static void mi_grids_release(void);
+static void mi_marbles_release(void);
 static void mi_grids_update_enable(void);
-static void mi_grids_process(uint32_t clock_advance);
+static void mi_marbles_update_enable(void);
+static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance);
+static int mi_generator_owns_track(const track_t *t);
 
 /* MENU > MIDI > MIDI IN (G_ROUTE, up to 1.1.5 GLO > SYSTEM ROUT): the first channel (0..15) of the block of four that
  * plays tracks 1..4, -1 with SEL, -2 with TRACK (each track its own: song.mch). Stored
