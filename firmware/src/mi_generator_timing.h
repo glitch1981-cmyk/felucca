@@ -21,6 +21,19 @@ static inline uint32_t mi_generator_step_length_for_swing(
 /* Gate transitions produced sample-by-sample by original Marbles T outputs.
  * Felucca consumes note events at 32-sample control boundaries, so preserve
  * both edges even when a complete pulse fits inside one host block. */
+/* At the FM-1's 32-sample control boundary, Marbles T may emit at most
+ * one rising edge per lane per block. At 44.1 kHz and Felucca's 240 BPM
+ * ceiling, 16x external 24-PPQN clock would be 1382.4 Hz (> 1 edge / 32
+ * samples). Capping the 4x range's top rate detent to 100/127 selects the
+ * upstream 3x divider instead (12x total, 1152 Hz maximum). At 215 BPM,
+ * 16x is still 1376 Hz and remains representable. All other settings keep
+ * the original upstream rate range. */
+static inline uint8_t mi_generator_marbles_rate_limit(
+    uint8_t rate, uint8_t range, uint16_t bpm)
+{
+    return (uint8_t)(range == 2u && bpm >= 216u && rate > 100u ? 100u : rate);
+}
+
 typedef struct {
     uint32_t last_rise;
     uint8_t rose;
