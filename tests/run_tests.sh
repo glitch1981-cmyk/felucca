@@ -293,6 +293,17 @@ if [ -f build/gen/felucca_tables.h ]; then
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/hostsim" tests/hostsim.c -lm
     $CC -O2 -w -Ifirmware/src -o "$OUT/mi_grids_test" tests/mi_grids_test.c firmware/src/mi_grids.c firmware/src/mi_grids_resources.c
     run "Mutable Instruments Grids: deterministic phase, density gates and independent lanes" "$OUT/mi_grids_test"
+    c++ -std=c++11 -O2 -fno-exceptions -fno-rtti -Ifirmware/src -Ifirmware/third_party/mi -Ifirmware/third_party/mi/ministd \
+        -o "$OUT/mi_marbles_test" tests/mi_marbles_test.cpp firmware/src/mi_marbles.cpp \
+        firmware/third_party/mi/marbles/random/t_generator.cc \
+        firmware/third_party/mi/marbles/random/x_y_generator.cc \
+        firmware/third_party/mi/marbles/random/output_channel.cc \
+        firmware/third_party/mi/marbles/random/quantizer.cc \
+        firmware/third_party/mi/marbles/random/discrete_distribution_quantizer.cc \
+        firmware/third_party/mi/marbles/random/lag_processor.cc \
+        firmware/third_party/mi/marbles/ramp/ramp_extractor.cc \
+        firmware/third_party/mi/marbles/resources.cc -lm
+    run "Mutable Instruments Marbles: deterministic T gates and X/Y voltage outputs" "$OUT/mi_marbles_test"
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/scale_test" tests/scale_test.c -lm
     run "scales: white-key mapping and note lifecycle" "$OUT/scale_test"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/chord_test" tests/chord_test.c -lm
