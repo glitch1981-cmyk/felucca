@@ -1425,9 +1425,9 @@ static void mi_grids_update_enable(void)
         return;
     {
         uint8_t density[MI_GRIDS_PARTS] = {
-            mi_grids_param_u8(t->mi_gen[0]),
-            mi_grids_param_u8(t->mi_gen[1]),
-            mi_grids_param_u8(t->mi_gen[2])
+            mi_grids_param_u8(mi_gen[0][0]),
+            mi_grids_param_u8(mi_gen[0][1]),
+            mi_grids_param_u8(mi_gen[0][2])
         };
         mi_grids_set_drum_settings(&mi_grids,
             mi_grids_param_u8(song.g[G_DRLVL]),
@@ -1650,14 +1650,14 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
         uint16_t t_bpm = (uint16_t)clamp(song.g[G_BPM], 40, 240);
         uint8_t t_range = mi_generator_marbles_range_limit(t_requested_range, t_bpm, t_model);
         uint8_t t_rate = mi_generator_marbles_rate_limit(
-            (uint8_t)clamp(trk[1].mi_gen[0], 0, 127),
+            (uint8_t)clamp(mi_gen[1][0], 0, 127),
             t_requested_range, t_bpm, t_model);
         float deja_vu = mi_marbles_deja_vu(mi_marbles_param(trk[1].p[P_M_DV]));
         uint8_t t_length = mi_marbles_length_from_index(trk[1].p[P_M_TLEN]);
         mi_marbles_process(mi_marbles_clock, block_samples, mi_marbles_reset_pending,
             mi_marbles_param(t_rate),
-            mi_marbles_param(trk[1].mi_gen[1]),
-            mi_marbles_param(trk[1].mi_gen[2]),
+            mi_marbles_param(mi_gen[1][1]),
+            mi_marbles_param(mi_gen[1][2]),
             t_model,
             t_range,
             (uint8_t)(deja_modes / 3u),
@@ -1665,9 +1665,9 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
             deja_vu,
             mi_marbles_param(trk[1].p[P_M_TPW]),
             mi_marbles_param(trk[1].p[P_M_TPWS]),
-            mi_marbles_param(trk[2].mi_gen[2]),
-            mi_marbles_param(trk[2].mi_gen[1]),
-            mi_marbles_param(trk[2].mi_gen[0]),
+            mi_marbles_param(mi_gen[2][2]),
+            mi_marbles_param(mi_gen[2][1]),
+            mi_marbles_param(mi_gen[2][0]),
             (uint8_t)clamp(trk[2].p[P_M_XMODE], 0, 2),
             (uint8_t)clamp(trk[2].p[P_M_XRANGE], 0, 2),
             (uint8_t)(deja_modes % 3u),
