@@ -46,12 +46,17 @@ int main(void)
     mi_grids_reset(&a);
     check("transport reset returns Grids to step zero", mi_grids_step(&a) == 0u);
 
+    mi_grids_set_drum_settings(&a, 128u, 128u, 0u, silent);
+    for (i = 0; i < 15u; ++i)
+        mi_grids_tick_clock(&a, 1u);
+    /* Change controls mid-pattern: the host refreshes these every event block. */
     mi_grids_set_drum_settings(&a, 128u, 128u, 0u, full);
+    any_hit = 0u;
     for (i = 0; i < 96u; ++i) {
         mi_grids_tick_clock(&a, 1u);
         any_hit |= (uint8_t)(mi_grids_state(&a) & 0x07u);
     }
-    check("full density produces drum events", any_hit != 0u);
+    check("live density edit takes effect without a transport reset", any_hit != 0u);
 
     mi_grids_reset(&a);
     mi_grids_set_drum_settings(&a, 128u, 128u, 0u, middle_only);
