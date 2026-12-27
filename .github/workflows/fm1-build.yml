@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - restart/fm1-grids-marbles
-  pull_request:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:
