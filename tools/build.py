@@ -273,19 +273,13 @@ def build_app():
                 elif p[1].startswith((".bss", ".sbss")):
                     totals["bss"] += size
         print(f"object {obj.name}: " + " ".join(f"{k}={v}" for k, v in totals.items()))
-    # The original Marbles DSP uses IEEE-754 arithmetic. The bare-metal link
-    # must include the matching compiler runtime (soft-float builtins).
-    runtime_lib = tc("pi32v2/bin/clang", "-target", "pi32v2", "--print-libgcc-file-name").strip()
-    if not runtime_lib or runtime_lib == "libgcc.a":
-        candidates = list(toolchain().rglob("libgcc.a")) + list(toolchain().rglob("libclang_rt.builtins*.a"))
-        if not candidates:
-            raise SystemExit("build: no pi32v2 compiler runtime archive found")
-        runtime_path = candidates[0]
-        runtime_lib = ("/opt/jieli/" + str(runtime_path.relative_to(toolchain()))
-                       if use_docker() else str(runtime_path))
-    print(f"link: compiler runtime {runtime_lib}")
+    # The pi32v2 toolchain ships without compiler-rt/libgcc soft-float builtins.
+    # Vendor LLVM's IEEE-754 single-precision divider for the original Marbles DSP.
+    softfloat_obj = OUT / "compiler_rt_divsf3.o"
+    tc("pi32v2/bin/clang", *flags, "-c", FW / "third_party/compiler_rt/divsf3.c",
+       "-o", softfloat_obj)
     tc("pi32v2/bin/ld", "--gc-sections", "-Map", OUT / "felucca.map", "-T", FW / "app.ld", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
-       *([OUT / "fm1_cpu1.o"] if CPU2 else []), OUT / "felucca.o", *marbles_objects, runtime_lib, "-o", elf)
+       *([OUT / "fm1_cpu1.o"] if CPU2 else []), OUT / "felucca.o", *marbles_objects, softfloat_obj, "-o", elf)
     for sect in ("text.bin", "data.bin", "ramtext.bin", "c1text.bin"):   # (c1text.bin: before the BSP, its own section)
         (OUT / sect).unlink(missing_ok=True)
     *_, syms, dis, rt = tc_all(("common/bin/objcopy", "-O", "binary", "-j", ".text", elf, OUT / "text.bin"),
