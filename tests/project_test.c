@@ -467,13 +467,27 @@ int main(void)
             a.t[k].engine = ENGI_FM6;
             a.t[k].p[P_E7] = (int16_t)(k * 2u);
         }
+        a.g[G_MIDI] = 1;
+        a.t[1].p[P_M_TMODEL] = 5;
+        a.t[1].p[P_M_TDEJA] = 8;
+        a.t[1].p[P_M_TLEN] = 74;
+        a.t[2].p[P_M_XMODE] = 2;
+        a.t[2].p[P_M_YSTEPS] = 127;
+        a.t[2].p[P_ED_FX] = 11;
         memcpy(a.name, "FM SONG", 7);
         a.sum = proj_sum(&a);
         ok = proj_pack(&st, &a) && ((uint32_t *)st.raw)[0] == 0x46554E41u && proj_import(&c, &st, sizeof st);
-        for (k = 0; k < NTRK; k++)
-            ok &= !memcmp(c.fm6[k], FM6_FACTORY[k * 2u], FM6_PACKED) && c.t[k].engine == ENGI_FM6 &&
-                  !memcmp(st.raw + PROJ_FM6_OFF + k * FM6_PACKED, FM6_FACTORY[k * 2u], FM6_PACKED);
-        bad += check("FUN10: the four FM6 patches round trip (bytes at PROJ_FM6_OFF)", ok && !memcmp(c.name, "FM SONG", 7));
+        for (k = 0; k < NTRK; k++) {
+            uint32_t j;
+            ok &= !memcmp(c.fm6[k], FM6_FACTORY[k * 2u], FM6_PACKED) && c.t[k].engine == ENGI_FM6;
+            for (j = 0; j < FM6_PACKED; j++)
+                ok &= (st.raw[PROJ_FM6_OFF + k * FM6_PACKED + j] & 0x7Fu) == FM6_FACTORY[k * 2u][j];
+        }
+        ok &= c.g[G_MIDI] == 1 && c.t[1].p[P_M_TMODEL] == 5 && c.t[1].p[P_M_TDEJA] == 8 &&
+              c.t[1].p[P_M_TLEN] == 74 && c.t[2].p[P_M_XMODE] == 2 &&
+              c.t[2].p[P_M_YSTEPS] == 127 && c.t[2].p[P_ED_FX] == 11 &&
+              (st.raw[PROJ_FM6_OFF + PROJ_MARBLES_META_MARK] & 0x80u);
+        bad += check("FUN10: FM6 patches and all compact Marbles settings round trip without changing patch payload", ok && !memcmp(c.name, "FM SONG", 7));
         st.raw[PROJ_FM6_OFF + 5] ^= 1u;
         bad += check("FUN10: a patch byte changed: the hash refuses it", !proj_import(&c, &st, sizeof st));
         st.raw[PROJ_FM6_OFF + 5] ^= 1u;
