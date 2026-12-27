@@ -58,19 +58,21 @@ jobs:
       - name: Install JieLi pi32v2 toolchain
         run: tools/get_toolchain.sh "$HOME/.jieli"
 
-      - name: Fetch the pinned AC79 SDK
+      - name: Fetch the pinned AC79 SDK files
         run: |
-          for attempt in 1 2 3; do
-            rm -rf "$HOME/fw-AC79_AIoT_SDK"
-            if git -c http.version=HTTP/1.1 clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 \
-              https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"; then
-              exit 0
-            fi
-            echo "AC79 SDK clone attempt $attempt failed; retrying..."
-            sleep 5
-          done
-          exit 1
-
+          SDK="$HOME/fw-AC79_AIoT_SDK"
+          TAG=AC79NN_SDK_V1.2.1_2023-12-13
+          BASE="https://raw.githubusercontent.com/amitv87/fw-AC79_AIoT_SDK/$TAG/cpu/wl82/tools"
+          mkdir -p "$SDK/cpu/wl82/tools/cfg"
+          curl -fL --retry 3 --retry-delay 2 --retry-all-errors "$BASE/uboot.boot" -o "$SDK/cpu/wl82/tools/uboot.boot"
+          curl -fL --retry 3 --retry-delay 2 --retry-all-errors "$BASE/cfg_tool.bin" -o "$SDK/cpu/wl82/tools/cfg_tool.bin"
+          curl -fL --retry 3 --retry-delay 2 --retry-all-errors "$BASE/cfg/eq_cfg_hw.bin" -o "$SDK/cpu/wl82/tools/cfg/eq_cfg_hw.bin"
+          cd "$SDK/cpu/wl82/tools"
+          sha256sum -c - <<'EOF'
+          4e3b4c220dc96641cb5a723f41e68ce41d5261ae9434bb33fbd7f2c59976ded4  uboot.boot
+          276579954f076886a6a7694f65dc71c034a63a2c204b76749065c0ac7b010d1b  cfg_tool.bin
+          41167491bffed4651750719c973d2758adeb9021a5670d02d6a53c85ed80ea7d  cfg/eq_cfg_hw.bin
+          EOF
       - name: Build FM-1 firmware and FWSC package
         id: build
         run: JIELI_TOOLCHAIN="$HOME/.jieli/toolchain" AC79_SDK="$HOME/fw-AC79_AIoT_SDK" ./build.sh
