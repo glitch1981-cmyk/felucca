@@ -569,25 +569,25 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
         return 0;
     }
     if (pg->fam == FAM_SEQ && pg->id[0] == P_GRIDS_BD) {
-        *valp = &trk[0].mi_gen[id - P_GRIDS_BD];
+        *valp = &mi_gen[0][id - P_GRIDS_BD];
         return &grids_density_desc[slot];
     }
     /* Marbles owns fixed lanes: T controls live on Track 2, X controls on
      * Track 3. Bind their pages to those owners, not to the selected track. */
     if (pg->fam == FAM_ARP && pg->id[0] == P_GRIDS_BD) {
-        *valp = &trk[1].mi_gen[id - P_GRIDS_BD];
+        *valp = &mi_gen[1][id - P_GRIDS_BD];
         if (slot == 0u) {
             uint8_t model = (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 6);
             uint8_t range = (uint8_t)clamp(trk[1].p[P_M_TRANGE], 0, 2);
             uint16_t bpm = (uint16_t)clamp(song.g[G_BPM], 40, 240);
-            uint8_t rate = (uint8_t)clamp(trk[1].mi_gen[0], 0, 127);
+            uint8_t rate = (uint8_t)clamp(mi_gen[1][0], 0, 127);
             if (mi_generator_marbles_rate_limit(rate, range, bpm, model) != rate)
                 return &marbles_t_rate_limited_desc;
         }
         return &marbles_t_desc[slot];
     }
     if (pg->fam == FAM_ARP && pg->id[0] == P_GRIDS_HH) {
-        *valp = &trk[2].mi_gen[id - P_GRIDS_BD];
+        *valp = &mi_gen[2][id - P_GRIDS_BD];
         return &marbles_x_desc[slot];
     }
     if (pg->fam == FAM_ARP &&
