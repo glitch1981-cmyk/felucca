@@ -21,6 +21,18 @@ Four source files are ports and keep the licence of their originals:
 `firmware/src/fm6_core.c` (msfa, Apache-2.0) and `firmware/src/adpcm_dsp.c` (snes_spc, LGPL-2.1-or-later; built only
 with `FELUCCA_ADPCM=1`, not by default). The firmware built with them is GPL-3.0-only as a whole.
 
+The Mutable Instruments Grids algorithm and map resources are adapted from `pichenettes/eurorack`
+(`grids/pattern_generator.{h,cc}`, `grids/resources.{h,cc}`), pinned to
+`f4cfa7697095a28d292bff758beb51deb49b5a86`. The FM-1 adaptation in `firmware/src/mi_grids.*`
+and `firmware/src/mi_grids_resources.c` retains its original `GPL-3.0-or-later` notice; the
+repository's GPL-3.0 license text is in `LICENSE`.
+
+The Mutable Instruments Marbles T/X-Y algorithms and the included STMLib support files are from
+the same upstream commit and retain their MIT notices. Their source is in `firmware/third_party/mi/`
+with the FM-1 C/C++ boundary in `firmware/src/mi_marbles.{h,cpp}`; the MIT terms are also collected
+in `LICENSES/MIT-Marbles.txt`. The firmware built with them is distributed with the source notices
+and corresponding licences intact.
+
 Six engines and the code they share are under the MIT licence, not the GPL. They are
 Hügelton Instruments' own work and live in their own repository, Felucca-Engines
 (<https://github.com/hugelton/Felucca-Engines>), included here as the git submodule
@@ -70,6 +82,8 @@ All by Hügelton Instruments (Leo Kuroshita), in this tree:
 | Instrument samples (Versilian Studios VSCO-2 Community Edition, VCSL): the SAMPLE sets, also the SLICE engine's PIANO (the PIANO set's middle C) | CC0 1.0 | `assets/samples-cc0/`, provenance in `ATTRIBUTION.txt` there |
 | DaisySP by Electrosmith, Corp and Emilie Gillet (<https://github.com/electro-smith/DaisySP>): the PHYS engine's modal and string models and the resonator, ported to fixed point | MIT | `firmware/src/phys_dsp.c`, `LICENSES/MIT-DaisySP.txt` |
 | Rings by Emilie Gillet (<https://github.com/pichenettes/eurorack>): the PHYS engine's sympathetic strings, ported to fixed point | MIT | `firmware/src/phys_symp.c`, `LICENSES/MIT-Rings.txt` |
+| Mutable Instruments Grids by Emilie Gillet (<https://github.com/pichenettes/eurorack>): the original drum-map algorithm and lookup resources, adapted to C for FM-1 | GPL-3.0-or-later | `firmware/src/mi_grids.c`, `firmware/src/mi_grids_resources.c`, original notices in source |
+| Mutable Instruments Marbles T and X/Y generators and their STMLib support files by Emilie Gillet (<https://github.com/pichenettes/eurorack>) | MIT | `firmware/third_party/mi/`, `firmware/src/mi_marbles.cpp`, `LICENSES/MIT-Marbles.txt` |
 | snes_spc 0.9.0 by Shay Green (<http://www.slack.net/~ant/>): the ADPCM engine's DSP (BRR decoding, Gaussian interpolation, ADSR and GAIN envelopes, noise, echo and FIR), ported to C one voice at a time by ugotworms; `tools/gen_adpcm.py`'s BRR decoder follows its `decode_brr`. Built only with `FELUCCA_ADPCM=1` (off by default) | LGPL-2.1-or-later | `firmware/src/adpcm_dsp.c`, `LICENSES/LGPL-2.1-snes_spc.txt` |
 | msfa by Google Inc. and Pascal Gauthier, from Dexed (<https://github.com/asb2m10/dexed>): the FM6 engine's synthesis, ported to integer C (Dexed itself is GPL-3.0; only msfa is used; the FM6 factory patches are Felucca's own) | Apache-2.0 | `firmware/src/fm6_core.c`, `LICENSES/Apache-2.0-msfa.txt` |
 | klattsch by Tony Gies (<https://github.com/tgies/klattsch>): design reference for the VOICE engine; no code copied. Formant data from Klatt (1980) / Hillenbrand et al. (1995) | MIT (klattsch) | credit only |
