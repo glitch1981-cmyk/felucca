@@ -36,9 +36,6 @@ static int run(uint32_t seed, uint32_t sample_rate, uint8_t variant, uint8_t *ga
                            (variant & 2u) ? 0.25f : 0.5f, (variant & 2u) ? 0.75f : 0.5f, (variant & 2u) ? 0.8f : 0.0f,
                            (variant & 2u) ? 2u : 0u, (variant & 2u) ? 0u : 2u, (variant & 2u) ? 0.4f : 0.0f,
                            (variant & 2u) ? 12u : 16u, (variant & 2u) ? 1u : 0u,
-                           (variant & 2u) ? 0.25f : 0.5f, (variant & 2u) ? 0.75f : 0.5f, (variant & 2u) ? 0.8f : 0.0f,
-                           (variant & 2u) ? 2u : 0u, (variant & 2u) ? 0u : 2u, (variant & 2u) ? 0.4f : 0.0f,
-                           (variant & 2u) ? 12u : 16u, (variant & 2u) ? 1u : 0u,
                            &gates[block * kBlock * 2u],
                            &cv[block * kBlock * 4u]);
     }
