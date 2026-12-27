@@ -110,12 +110,14 @@ extern "C" void mi_marbles_process(const uint8_t *clock_flags, uint32_t n, uint8
         ramp_master,
         {ramp_slave_1, ramp_slave_2}
     };
-    bool reset_t = reset != 0u;
-    bool reset_xy = reset != 0u;
+    /* T's ramp extractor can detect a stopped/restarted clock and raise reset
+     * while processing this block. Pass the same flag into XY so both halves
+     * of Marbles resynchronize on that edge, as they do in the original module. */
+    bool reset_all = reset != 0u;
     const stmlib::GateFlags* clock = reinterpret_cast<const stmlib::GateFlags*>(clock_flags);
-    t_generator->Process(true, &reset_t, clock, ramps, gate_buffer, n);
+    t_generator->Process(true, &reset_all, clock, ramps, gate_buffer, n);
     for (uint32_t i = 0; i < n * 2u; ++i)
         gate_out[i] = gate_buffer[i] ? 1u : 0u;
     xy_generator->Process(marbles::CLOCK_SOURCE_INTERNAL_T1_T2_T3, x, y,
-                          &reset_xy, clock, ramps, voltage_out, n);
+                          &reset_all, clock, ramps, voltage_out, n);
 }
