@@ -53,9 +53,10 @@ inline bool IsWithinTolerance(float x, float y, float error) {
   return x >= y * (1.0f - error) && x <= y * (1.0f + error);
 }
 
-void RampExtractor::Init(float max_frequency) {
+void RampExtractor::Init(float max_frequency, float sample_rate) {
+  sample_rate_ = sample_rate > 0.0f ? sample_rate : 32000.0f;
   max_frequency_ = max_frequency;
-  audio_rate_period_ = 1.0f / (100.0f / 32000.0f);
+  audio_rate_period_ = sample_rate_ / 100.0f;
   audio_rate_period_hysteresis_ = audio_rate_period_;
   Reset();
 }
@@ -70,7 +71,7 @@ void RampExtractor::Reset() {
   next_f_ratio_ = f_ratio_ = 1.0f;
   reset_counter_ = 1;
   reset_frequency_ = 0.0f;
-  reset_interval_ = 32000 * 3;
+  reset_interval_ = static_cast<int>(sample_rate_ * 3.0f);
   reset_at_next_pulse_ = false;
   
   Pulse p;
@@ -266,7 +267,7 @@ void RampExtractor::Process(
           }
         }
         reset_interval_ = static_cast<uint32_t>(
-            std::max(4.0f / target_frequency_, 32000 * 3.0f));
+            std::max(4.0f / target_frequency_, sample_rate_ * 3.0f));
         current_pulse_ = (current_pulse_ + 1) % kHistorySize;
       }
       history_[current_pulse_].on_duration = 0;

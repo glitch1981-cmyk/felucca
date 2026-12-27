@@ -50,7 +50,7 @@ class RampExtractor {
   RampExtractor() { }
   ~RampExtractor() { }
   
-  void Init(float max_frequency);
+  void Init(float max_frequency, float sample_rate);
 
   void Process(
       Ratio r,
@@ -136,6 +136,7 @@ class RampExtractor {
   
   float max_frequency_;
   float audio_rate_period_;
+  float sample_rate_;
   float audio_rate_period_hysteresis_;
   
   bool reset_at_next_pulse_;

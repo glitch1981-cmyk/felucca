@@ -42,7 +42,7 @@ void XYGenerator::Init(RandomStream* random_stream, float sr) {
     random_sequence_[i].Init(random_stream);
     output_channel_[i].Init();
   }
-  ramp_extractor_.Init(8000.0f / sr);
+  ramp_extractor_.Init(8000.0f / sr, sr);
   ramp_divider_.Init();
   external_clock_stabilization_counter_ = 16;
   

@@ -150,7 +150,7 @@ void TGenerator::Init(RandomStream* random_stream, float sr) {
   drum_pattern_index_ = 0;
 
   sequence_.Init(random_stream);
-  ramp_extractor_.Init(1000.0f / sr);
+  ramp_extractor_.Init(1000.0f / sr, sr);
   ramp_generator_.Init();
   for (size_t i = 0; i < kNumTChannels; ++i) {
     slave_ramp_[i].Init();
