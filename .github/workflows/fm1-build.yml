@@ -74,6 +74,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: fm1-fwsc-${{ github.sha }}
-          path: build/felucca.fwsc
+          path: |
+            build/felucca.fwsc
+            build/felucca.bin
+            build/felucca.elf
+            build/felucca.dis
+            build/loader/ota.bin
+            build/loader/loader.dis
           if-no-files-found: error
           retention-days: 14
