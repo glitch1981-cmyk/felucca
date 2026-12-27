@@ -168,15 +168,14 @@ _Static_assert(sizeof(project_v5_t) == 3352u && sizeof(project_v6_t) == 3388u, "
 #define PROJ_STORE_V7 3388u                    /* FUN7 */
 #define PROJ_NAME_OFF (PROJ_STORE_SIZE - 4u - PROJ_NAME_LEN)
 #define PROJ_FM6_OFF (PROJ_NAME_OFF - NTRK * FM6_PACKED)
-/* 1.5.5 (#202): MIDI IN TRACK, the last 3 bytes before the patches. The preceding
- * 13 bytes hold the four tracks' 3 generator controls (12 bytes) and one spare byte.
+/* 1.5.5 (#202): MIDI IN TRACK, the last 3 bytes before the patches. Generator
+ * controls occupy a separate plane in the unused high bits of the FM6 patch bytes.
  * 24 bits LE: bits 5k..5k+4 track k's channel
  * as song.mch holds it (0..15 its distance up from channel k + 1, 16 OMNI, 17 OFF; 18..31 read as 0), bit 23 set: MIDI IN
  * is TRACK. Then the globals' G_ROUTE holds the block TRACK falls back to (proj_route_fallback: the block its four
  * channels make, else CH1-4), which is all a firmware before 1.5.5 reads (these bytes it never did): a TRACK project plays
  * there as that block. Every project before has them 0: channels 1..4, MIDI IN as its G_ROUTE says */
 #define PROJ_MIDI_OFF (PROJ_FM6_OFF - 3u)
-#define PROJ_GEN_PARAMS_OFF (PROJ_MIDI_OFF - 13u)
 #define PROJ_GENERATORS_MIGRATED 0x01u
 #define PROJ_GEN_PARAMS_PACKED 0x02u
 #define PROJ_BASE_E0 P_M_TMODEL
@@ -185,12 +184,15 @@ _Static_assert(sizeof(project_v5_t) == 3352u && sizeof(project_v6_t) == 3388u, "
 #define PROJ_MARBLES_META_START 64u  /* the first 64 patch-byte high bits hold User Bank metadata */
 #define PROJ_MARBLES_META_BITS (PROJ_MARBLES_PARAM_COUNT * 7u)
 #define PROJ_MARBLES_META_MARK (PROJ_MARBLES_META_START + PROJ_MARBLES_META_BITS)
+#define PROJ_GEN_META_START (PROJ_MARBLES_META_MARK + 1u)
+#define PROJ_GEN_META_BITS (NTRK * 3u * 7u)
+#define PROJ_GEN_META_MARK (PROJ_GEN_META_START + PROJ_GEN_META_BITS)
 _Static_assert(P_E0 - PROJ_BASE_E0 == PROJ_MARBLES_PARAM_COUNT && P_COUNT == 127u,
                "Marbles controls stay below the 7-bit motion-ID boundary");
-_Static_assert(PROJ_MARBLES_META_MARK < NTRK * FM6_PACKED,
-               "Marbles project metadata fits in unused FM6 patch high bits");
-_Static_assert(68u + NTRK * (PROJ_BASE_NP + 2u + NSTEP * 9u) + sizeof(chain_config_t) + sizeof(motion_store_t) <= PROJ_GEN_PARAMS_OFF,
-               "base track parameters, chain, motion and generator controls must fit before MIDI metadata");
+_Static_assert(PROJ_GEN_META_MARK < NTRK * FM6_PACKED,
+               "Marbles and generator metadata fit in unused FM6 patch high bits");
+_Static_assert(68u + NTRK * (PROJ_BASE_NP + 2u + NSTEP * 9u) + sizeof(chain_config_t) + sizeof(motion_store_t) <= PROJ_MIDI_OFF,
+               "base track parameters, chain and motion must fit before MIDI metadata");
 /* 1.8.6 (#357): the User Bank sound of each track: 8 bytes, four slots + 1 (0 none), then four tags of the sounds
  * (proj_user_tag: a slot saved over since names nothing). No 8 spare bytes are left, so they ride in bit 7 of the first
  * 64 patch bytes at PROJ_FM6_OFF, bit j of byte i in byte 8i + j (a patch byte is 0..127): every project before has
@@ -744,21 +746,31 @@ static void proj_marbles_unpack(project_t *q, const uint8_t *b)
 }
 static int proj_gen_pack(uint8_t *b, const project_t *q)
 {
-    uint32_t t, j;
+    uint32_t t, j, k;
     for (t = 0; t < NTRK; t++)
         for (j = 0; j < 3u; j++) {
             int16_t v = q->t[t].mi_gen[j];
+            uint32_t index = t * 3u + j;
             if (v < 0 || v > 127) return 0;
-            b[PROJ_GEN_PARAMS_OFF + t * 3u + j] = (uint8_t)v;
+            for (k = 0; k < 7u; k++)
+                if (((uint16_t)v >> k) & 1u)
+                    b[PROJ_FM6_OFF + PROJ_GEN_META_START + index * 7u + k] |= 0x80u;
         }
+    b[PROJ_FM6_OFF + PROJ_GEN_META_MARK] |= 0x80u;
     return 1;
 }
 static void proj_gen_unpack(project_t *q, const uint8_t *b)
 {
-    uint32_t t, j;
+    uint32_t t, j, k;
+    if (!(b[PROJ_FM6_OFF + PROJ_GEN_META_MARK] & 0x80u)) return;
     for (t = 0; t < NTRK; t++)
-        for (j = 0; j < 3u; j++)
-            q->t[t].mi_gen[j] = b[PROJ_GEN_PARAMS_OFF + t * 3u + j] & 127u;
+        for (j = 0; j < 3u; j++) {
+            uint16_t v = 0;
+            uint32_t index = t * 3u + j;
+            for (k = 0; k < 7u; k++)
+                v |= (uint16_t)((b[PROJ_FM6_OFF + PROJ_GEN_META_START + index * 7u + k] >> 7) & 1u) << k;
+            q->t[t].mi_gen[j] = (int16_t)v;
+        }
 }
 
 /* A stable serialized schema: first header retains FUN6's fields; at byte66
@@ -801,7 +813,7 @@ static int proj_pack(project_store_t *out, const project_t *q)
             b[pos++] = (uint8_t)(s->probability | (r >> 1) << 7);
         }
     }
-    if (pos + sizeof q->chain + sizeof q->motion > PROJ_GEN_PARAMS_OFF) return 0;
+    if (pos + sizeof q->chain + sizeof q->motion > PROJ_MIDI_OFF) return 0;
     memcpy(b + pos, &q->chain, sizeof q->chain); pos += sizeof q->chain;
     {
         motion_store_t stored_motion = q->motion;
@@ -809,11 +821,10 @@ static int proj_pack(project_store_t *out, const project_t *q)
         memcpy(b + pos, &stored_motion, sizeof stored_motion);
     }
     proj_midi_pack(b, q);
-    if (!proj_gen_pack(b, q)) return 0;
     memcpy(b + PROJ_FM6_OFF, q->fm6, sizeof q->fm6);
     for (i = 0; i < 16u * NTRK; i++)                    /* (PROJ_FM6_OFF: the User Bank sounds) */
         b[PROJ_FM6_OFF + i] |= (uint8_t)(((i / 8u < NTRK ? q->user[i / 8u] : q->utag[i / 8u - NTRK]) >> (i % 8u) & 1u) << 7);
-    if (!proj_marbles_pack(b, q)) return 0;
+    if (!proj_marbles_pack(b, q) || !proj_gen_pack(b, q)) return 0;
     {   /* the name (0-padded; stops at the first 0) */
         char n[PROJ_NAME_LEN + 1u];
         memcpy(b + PROJ_NAME_OFF, n, proj_name_get(n, (const uint8_t *)q->name));
@@ -943,7 +954,6 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
     if (!proj_motion_ids(&q->motion, np) || !chain_valid(&q->chain) || !motion_valid(&q->motion)) return 0;
     if (v10) {
         proj_midi_unpack(q, b);                         /* (1.5.5: 0 in every FUN10 before, FUN9..FUN7 have none) */
-        if (q->rsv & PROJ_GEN_PARAMS_PACKED) proj_gen_unpack(q, b);
         for (i = 0; i < 16u * NTRK; i++)                /* (1.8.6: 0 in every FUN10 before; proj_user_of checks) */
             *(i / 8u < NTRK ? &q->user[i / 8u] : &q->utag[i / 8u - NTRK]) |= (uint8_t)((b[PROJ_FM6_OFF + i] >> 7) << (i % 8u));
     }
@@ -954,7 +964,10 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
             for (i = 0; i < FM6_PACKED; i++)
                 q->fm6[t][i] = b[end + t * FM6_PACKED + i] & 0x7Fu;
     }
-    if (v10) proj_marbles_unpack(q, b);
+    if (v10) {
+        proj_marbles_unpack(q, b);
+        if (q->rsv & PROJ_GEN_PARAMS_PACKED) proj_gen_unpack(q, b);
+    }
     {
         char n[PROJ_NAME_LEN + 1u];
         memcpy(q->name, n, proj_name_get(n, b + name_off));
@@ -1362,6 +1375,7 @@ static int project_new(void)
     for (i = 0; i < NTRK; i++) {
         for (k = 0; k < P_COUNT; k++)
             q->t[i].p[k] = param_desc_of(trk_def_engine(i), k)->def;
+        q->t[i].mi_gen[0] = q->t[i].mi_gen[1] = q->t[i].mi_gen[2] = 64;
         q->t[i].engine = (uint8_t)trk_def_engine(i);
         q->t[i].preset = PROJ_DEF_SOUND;                /* (project_restore_runtime: the power-on sound, no steps) */
         for (k = 0; k < NSTEP; k++)
