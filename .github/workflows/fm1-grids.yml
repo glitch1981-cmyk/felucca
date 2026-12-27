@@ -72,6 +72,14 @@ jobs:
       - name: Run full host regression suite
         run: tests/run_tests.sh
 
+      - name: Upload linker map for diagnostics
+        if: failure() && hashFiles('build/felucca.map') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: fm1-link-map-${{ github.sha }}
+          path: build/felucca.map
+          retention-days: 7
+
       - name: Upload flashable package
         if: always() && steps.build.outcome == 'success'
         uses: actions/upload-artifact@v4
