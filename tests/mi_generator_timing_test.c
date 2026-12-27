@@ -10,6 +10,18 @@ static int check(const char *name, int ok)
     return ok;
 }
 
+/* Mirror the upstream TGenerator's HysteresisQuantizer mapping from RATE
+ * to its nine external-clock divider ratios. */
+static uint8_t upstream_t_rate_divider_index(uint8_t rate)
+{
+    float semitones = ((float)rate / 127.0f) * 120.0f - 60.0f;
+    float quantizer_input = 1.05f * semitones / 96.0f + 0.5f;
+    int q = (int)(quantizer_input * 8.0f - 0.05f + 0.5f);
+    if (q < 0) q = 0;
+    if (q > 8) q = 8;
+    return (uint8_t)q;
+}
+
 int main(void)
 {
     uint32_t sum = 0u;
@@ -32,6 +44,11 @@ int main(void)
                 mi_generator_marbles_rate_limit(127u, 2u, 216u) == 100u);
     ok &= check("Marbles 4x rate stays bounded at the FM-1 240 BPM ceiling",
                 mi_generator_marbles_rate_limit(127u, 2u, 240u) == 100u);
+    ok &= check("Marbles high-tempo 4x cap selects original 3:1 divider",
+                upstream_t_rate_divider_index(
+                    mi_generator_marbles_rate_limit(127u, 2u, 240u)) == 7u);
+    ok &= check("Marbles unrestricted 4x maximum selects original 4:1 divider",
+                upstream_t_rate_divider_index(127u) == 8u);
     ok &= check("Marbles 1x range keeps the full rate at 240 BPM",
                 mi_generator_marbles_rate_limit(127u, 1u, 240u) == 127u);
     ok &= check("Marbles 0.25x range keeps the full rate at 240 BPM",
