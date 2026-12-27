@@ -146,7 +146,7 @@ static int test_xy_group_ranges(uint32_t sample_rate)
     ok &= xb_lo >= -5.001f && xb_hi <= 5.001f;   /* X +/-5 V */
     ok &= ya_lo >= -5.001f && ya_hi <= 5.001f;   /* Y +/-5 V */
     ok &= yb_lo >= -0.001f && yb_hi <= 2.001f;   /* Y +2 V */
-    printf("Marbles independent X/Y range controls %u Hz: %s\\n",
+    printf("Marbles independent X/Y range controls %u Hz: %s\n",
            (unsigned)sample_rate, ok ? "ok" : "FAIL");
     return ok;
 }
