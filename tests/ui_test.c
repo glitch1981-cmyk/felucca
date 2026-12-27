@@ -1232,7 +1232,21 @@ static int test_marbles_page_ownership(void)
         ok &= !page_visible(pages[j]);
     for (j = 4u; j < sizeof page_names / sizeof page_names[0]; ++j)
         ok &= page_visible(pages[j]);
-    bad += check("all Marbles T controls bind to Track 2; all X/Y controls bind to Track 3", ok);
+
+    song.g[G_BPM] = 240;
+    trk[1].p[P_M_TMODEL] = 0;
+    trk[1].p[P_M_TRANGE] = 2;
+    trk[1].p[P_GRIDS_BD] = 127;
+    desc = page_desc(&PAGES[pages[0]], 0u, &value);
+    ok &= desc == &marbles_t_rate_limited_desc;
+    trk[1].p[P_M_TMODEL] = 1;
+    desc = page_desc(&PAGES[pages[1]], 1u, &value);
+    ok &= desc == &marbles_t_range_limited_desc;
+    trk[1].p[P_M_TMODEL] = 4;
+    song.g[G_BPM] = 215;
+    desc = page_desc(&PAGES[pages[0]], 0u, &value);
+    ok &= desc == &marbles_t_rate_limited_desc;
+    bad += check("Marbles T pages bind to Tracks 2/3 and show active FM-1 RATE*/RANGE* limits", ok);
     song.sel = 0;
     return bad;
 }
