@@ -1183,7 +1183,7 @@ static int test_marbles_page_ownership(void)
     };
     static const uint8_t first_ids[] = {
         P_GRIDS_BD, P_M_TMODEL, P_M_TPW, P_M_DV,
-        P_GRIDS_HH, P_M_XMODE, P_M_XSCALE, P_M_YSPREAD, P_M_YRANGE
+        P_GRIDS_HH, P_M_XMODE, P_M_XSCALE, P_M_YSPREAD, G_MIDI
     };
     static const uint8_t owners[] = {1u, 1u, 1u, 1u, 2u, 2u, 2u, 2u, 2u};
     int bad = 0, ok = 1;
@@ -1191,12 +1191,13 @@ static int test_marbles_page_ownership(void)
     int16_t *value = 0;
     const param_desc_t *desc;
     track_t saved_t, saved_x, saved_4;
-    int16_t saved_bpm;
+    int16_t saved_bpm, saved_midi;
     ui_power_on();
     saved_t = trk[1];
     saved_x = trk[2];
     saved_4 = trk[3];
     saved_bpm = song.g[G_BPM];
+    saved_midi = song.g[G_MIDI];
     for (j = 0; j < sizeof page_names / sizeof page_names[0]; ++j) {
         pages[j] = NPAGES;
         for (i = 0; i < NPAGES; ++i)
@@ -1211,13 +1212,13 @@ static int test_marbles_page_ownership(void)
     trk[2].p[P_M_XMODE] = 23;
     trk[2].p[P_M_XSCALE] = 24;
     trk[2].p[P_M_YSPREAD] = 25;
-    trk[2].p[P_M_YRANGE] = 26;
+    song.g[G_MIDI] = 26;
     trk[3].p[P_GRIDS_BD] = 33;
     trk[3].p[P_GRIDS_HH] = 44;
     song.sel = 3;                                    /* deliberately select Track 4 */
     for (j = 0; j < sizeof page_names / sizeof page_names[0] && ok; ++j) {
         desc = page_desc(&PAGES[pages[j]], 0u, &value);
-        ok &= value == &trk[owners[j]].p[first_ids[j]];
+        ok &= value == (j == 8u ? &song.g[G_MIDI] : &trk[owners[j]].p[first_ids[j]]);
         ok &= desc != 0;
         if (value) *value = (int16_t)(60u + j);
     }
@@ -1226,7 +1227,7 @@ static int test_marbles_page_ownership(void)
           trk[1].p[P_M_DV] == 63 &&
           trk[2].p[P_GRIDS_HH] == 64 && trk[2].p[P_M_XMODE] == 65 &&
           trk[2].p[P_M_XSCALE] == 66 && trk[2].p[P_M_YSPREAD] == 67 &&
-          trk[2].p[P_M_YRANGE] == 68 &&
+          song.g[G_MIDI] == 68 &&
           trk[3].p[P_GRIDS_BD] == 33 && trk[3].p[P_GRIDS_HH] == 44;
     song.sel = 1u;
     for (j = 0u; j < 4u; ++j)
@@ -1248,9 +1249,9 @@ static int test_marbles_page_ownership(void)
     trk[1].p[P_M_TMODEL] = 1;
     desc = page_desc(&PAGES[pages[1]], 1u, &value);
     ok &= desc == &marbles_t_range_limited_desc;
-    trk[1].p[P_M_TMODEL] = 6;
+    trk[1].p[P_M_TMODEL] = 5;
     desc = page_desc(&PAGES[pages[1]], 0u, &value);
-    ok &= NELEM(N_M_TMODEL) == 7u && str_eq(N_M_TMODEL[6], "MARKOV") &&
+    ok &= NELEM(N_M_TMODEL) == 6u && str_eq(N_M_TMODEL[5], "3STATE") &&
           value == &trk[1].p[P_M_TMODEL] && desc != 0 &&
           page_visible(pages[1]);
     trk[1].p[P_M_TMODEL] = 4;
@@ -1262,6 +1263,7 @@ static int test_marbles_page_ownership(void)
     trk[2] = saved_x;
     trk[3] = saved_4;
     song.g[G_BPM] = saved_bpm;
+    song.g[G_MIDI] = saved_midi;
     song.sel = 0;
     return bad;
 }
