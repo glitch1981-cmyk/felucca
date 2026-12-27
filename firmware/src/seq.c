@@ -1411,7 +1411,7 @@ static void mi_grids_update_enable(void)
             mi_grids_param_u8(song.g[G_DRLVL]),
             mi_grids_param_u8(song.g[G_DRREV]),
             mi_grids_param_u8(song.g[G_INFO]), density);
-        mi_grids_set_options(&mi_grids, MI_GRIDS_DRUMS, 0u, 1u, 0u);
+        mi_grids_set_options(&mi_grids, MI_GRIDS_DRUMS, 0u, 0u, 0u);
     }
 }
 
@@ -1495,7 +1495,7 @@ static void mi_marbles_emit_lane(uint32_t lane, uint32_t cv_lane, uint32_t block
 
 static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance)
 {
-    uint32_t samples, beat, step_len, interval, consumed = 0u, remaining;
+    uint32_t samples, beat, step_len, interval, consumed = 0u, remaining, grids_cursor = 0u;
     uint64_t total;
     uint8_t grids_block_hits = 0u;
     uint8_t active = (uint8_t)(mi_grids_enabled || mi_marbles_enabled);
@@ -1559,6 +1559,10 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
                 mi_marbles_clock_fall_pending = 1u;
         }
         if (mi_grids_enabled) {
+            while (grids_cursor < sample_index) {
+                mi_grids_increment_pulse_counter(&mi_grids);
+                ++grids_cursor;
+            }
             mi_grids_tick_clock(&mi_grids, 1u);
             state = mi_grids_state(&mi_grids);
             hits = (uint8_t)(state & 0x07u);
@@ -1584,6 +1588,12 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
         total = (uint64_t)mi_grids_clock_remainder + remaining;
     }
     mi_grids_clock_remainder = (uint32_t)total;
+    if (mi_grids_enabled) {
+        while (grids_cursor < block_samples) {
+            mi_grids_increment_pulse_counter(&mi_grids);
+            ++grids_cursor;
+        }
+    }
     mi_grids_gate_mask = grids_block_hits;
 
     if (mi_marbles_enabled) {
