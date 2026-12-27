@@ -231,9 +231,7 @@ static const param_desc_t GP[G_COUNT] = {
     [G_INITSND] = PE("INIT", N_GO, 0),
     /* the reverb's model on the REVERB page: the id of the old GM drum channel (G_DRCH, inert since 1.0) */
     [G_RTYPE] = PE("TYPE", N_RTYPE, 2),         /* HALL at power-on since 1.2 (ROOM before; projects keep theirs) */
-    /* inert: they set the GM drum part (level, reverb send), which is gone (drums are the DRUM engine
-     * on any part). On no page; kept so the ids and G_COUNT, which the project format and the
-     * editor protocol depend on, do not move */
+    /* The former GM drum part level/reverb controls were inert since 1.0; reused for Grids X/Y without moving IDs. */
     [G_DRLVL] = PD("X", F_INT, 0, 127, 64),     /* Grids map X; legacy GM drum level was inert */
     [G_DRREV] = PD("Y", F_INT, 0, 127, 64),     /* Grids map Y; legacy GM drum reverb was inert */
 
