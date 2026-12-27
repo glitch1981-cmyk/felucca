@@ -59,7 +59,7 @@ static int test_all_marbles_rate_caps(void)
                     upstream_t_rate_divider_index_from_state(cap, 0u) != max_index ||
                     upstream_t_rate_divider_index_from_state(cap, 8u) != max_index ||
                     upstream_t_max_output_hz(cap, range, bpm, model) > 44100.0f / 32.0f) {
-                    printf("Marbles rate cap FAIL: model=%u range=%u BPM=%u effective=%u cap=%u index=%u\\n",
+                    printf("Marbles rate cap FAIL: model=%u range=%u BPM=%u effective=%u cap=%u index=%u\n",
                            (unsigned)model, (unsigned)requested_range, (unsigned)bpm,
                            (unsigned)range, (unsigned)cap, (unsigned)max_index);
                     return 0;
@@ -67,7 +67,7 @@ static int test_all_marbles_rate_caps(void)
             }
         }
     }
-    printf("Marbles rate caps: all 7 models x 3 ranges x 201 BPM values fit the original hysteresis quantizer and 32-sample boundary\\n");
+    printf("Marbles rate caps: all 7 models x 3 ranges x 201 BPM values fit the original hysteresis quantizer and 32-sample boundary\n");
     return 1;
 }
 
