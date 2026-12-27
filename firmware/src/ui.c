@@ -444,13 +444,15 @@ static int page_visible(uint32_t i)
         return song.sel == 0u;                    /* Grids controls belong to Track 1 only */
     if (PAGES[i].id[0] == G_NAME)
         return song.sel == 1u || song.sel == 2u;   /* Marbles enable belongs to Tracks 2/3 */
+    if (PAGES[i].id[0] == G_MIDI)
+        return song.sel == 2u;                    /* Marbles Y voltage range belongs to Track 3 */
     if (PAGES[i].fam == FAM_ARP &&
         (PAGES[i].id[0] == P_GRIDS_BD || (PAGES[i].id[0] >= P_M_TMODEL && PAGES[i].id[0] <= P_M_TPWS) ||
          PAGES[i].id[0] == P_M_DV))
         return song.sel == 1u;                    /* Marbles T settings */
     if (PAGES[i].fam == FAM_ARP &&
         (PAGES[i].id[0] == P_GRIDS_HH ||
-         (PAGES[i].id[0] >= P_M_XMODE && PAGES[i].id[0] <= P_M_YSCALE)))
+         (PAGES[i].id[0] >= P_M_XMODE && PAGES[i].id[0] <= P_M_YSTEPS)))
         return song.sel == 2u;                    /* Marbles X/Y settings */
     if (PAGES[i].scope == SC_TRACK && PAGES[i].id[0] >= P_LN0 && PAGES[i].id[0] <= P_LN7)
         return TSEL->eng_req % NENGINES == ENGI_DRUM;
