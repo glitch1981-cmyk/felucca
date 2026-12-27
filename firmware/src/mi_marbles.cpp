@@ -143,9 +143,9 @@ extern "C" void mi_marbles_init(uint32_t seed, float sample_rate) {
 
     random_generator->Init(seed ? seed : 1u);
     random_stream->Init(random_generator);
-    /* FM-1 runs at 44.1 kHz by default and can also expose 48 kHz USB audio.
-     * Select a float constant so the soft-float target needs no uint32->float helper. */
-    const float marbles_sample_rate = sample_rate >= 47000u ? 48000.0f : 44100.0f;
+    /* The FM-1 generator runs at the agreed 44.1 kHz production rate. */
+    (void)sample_rate;
+    const float marbles_sample_rate = 44100.0f;
     t_generator->Init(random_stream, marbles_sample_rate);
     xy_generator->Init(random_stream, marbles_sample_rate);
 
