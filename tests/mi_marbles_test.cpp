@@ -13,10 +13,18 @@ static uint8_t clock_flags[kSamples];
 static uint8_t gates_a[kSamples * 2u], gates_b[kSamples * 2u];
 static float cv_a[kSamples * 4u], cv_b[kSamples * 4u];
 
-static int run(uint32_t seed, uint8_t *gates, float *cv)
+static int run(uint32_t seed, uint32_t sample_rate, uint8_t *gates, float *cv)
 {
     uint32_t block, i;
-    mi_marbles_init(seed, 44100u);
+    uint32_t pulse_samples = (sample_rate + 24u) / 48u; /* 120 BPM, 24 PPQN */
+    memset(clock_flags, 0, sizeof clock_flags);
+    for (i = 0; i < kSamples; i += pulse_samples) {
+        clock_flags[i] = 3u;                 /* RISING | HIGH */
+        if (i + 1u < kSamples)
+            clock_flags[i + 1u] = 4u;        /* FALLING */
+    }
+
+    mi_marbles_init(seed, sample_rate);
     for (block = 0; block < kBlocks; ++block) {
         mi_marbles_process(&clock_flags[block * kBlock], kBlock,
                            (uint8_t)(block == 0u),
@@ -31,27 +39,20 @@ static int run(uint32_t seed, uint8_t *gates, float *cv)
     return 0;
 }
 
-int main(void)
+static int test_sample_rate(uint32_t sample_rate)
 {
     uint32_t i, gate_count = 0u;
     float lo = 1000.0f, hi = -1000.0f;
     uint8_t deterministic = 1u, finite_range = 1u;
 
-    memset(clock_flags, 0, sizeof clock_flags);
-    /* 24-PPQN clock at about 120 BPM, including explicit rising/falling flags. */
-    for (i = 0; i < kSamples; i += 919u) {
-        clock_flags[i] = 3u;                 /* RISING | HIGH */
-        if (i + 1u < kSamples)
-            clock_flags[i + 1u] = 4u;        /* FALLING */
-    }
-
-    if (run(0x13579BDFu, gates_a, cv_a)) {
-        puts("Marbles: invalid gate representation");
-        return 1;
-    }
-    if (run(0x13579BDFu, gates_b, cv_b)) {
-        puts("Marbles: invalid gate representation on repeat");
-        return 1;
+    memset(gates_a, 0, sizeof gates_a);
+    memset(gates_b, 0, sizeof gates_b);
+    memset(cv_a, 0, sizeof cv_a);
+    memset(cv_b, 0, sizeof cv_b);
+    if (run(0x13579BDFu, sample_rate, gates_a, cv_a) ||
+        run(0x13579BDFu, sample_rate, gates_b, cv_b)) {
+        printf("Marbles: invalid gate representation at %u Hz\n", (unsigned)sample_rate);
+        return 0;
     }
 
     for (i = 0; i < kSamples * 2u; ++i) {
@@ -66,11 +67,15 @@ int main(void)
         if (v > hi) hi = v;
     }
 
-    printf("Marbles: deterministic replay: %s\n", deterministic ? "ok" : "FAIL");
-    printf("Marbles: gate events: %u\n", (unsigned)gate_count);
-    printf("Marbles: X/Y CV range: %.3f .. %.3f V (%s)\n",
-           lo, hi, finite_range ? "ok" : "FAIL");
-    if (!deterministic || !gate_count || !finite_range || !(hi > lo))
+    printf("Marbles %u Hz: deterministic=%s gates=%u CV=%.3f..%.3f V %s\n",
+           (unsigned)sample_rate, deterministic ? "ok" : "FAIL",
+           (unsigned)gate_count, lo, hi, finite_range ? "ok" : "FAIL");
+    return deterministic && gate_count && finite_range && hi > lo;
+}
+
+int main(void)
+{
+    if (!test_sample_rate(32000u) || !test_sample_rate(44100u))
         return 1;
     return 0;
 }
