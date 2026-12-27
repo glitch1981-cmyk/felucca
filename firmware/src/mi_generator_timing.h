@@ -21,37 +21,54 @@ static inline uint32_t mi_generator_step_length_for_swing(
 /* Gate transitions produced sample-by-sample by original Marbles T outputs.
  * Felucca consumes note events at 32-sample control boundaries, so preserve
  * both edges even when a complete pulse fits inside one host block. */
-/* The FM-1 starts/releases notes on 32-sample control boundaries (1378.125
- * events/s at 44.1 kHz). Original Marbles T can multiply its master ramp:
- * CLUSTERS reaches 16x per output, DIVIDER reaches 8x, other models 1x.
- * Keep the original algorithms intact but constrain only the host clock
- * settings that could produce multiple same-lane edges inside one block. */
-static inline uint8_t mi_generator_marbles_range_limit(uint8_t range, uint8_t model)
+/* The FM-1 starts/releases notes on 32-sample control boundaries. Marbles
+ * CLUSTERS can multiply its T master ramp by 16, DIVIDER by 8, other models
+ * by 1. Select the highest original T divider that fits the 44.1 kHz host
+ * event budget; lower the requested range only if even the 0.25x divider
+ * cannot fit. Integer rational arithmetic keeps this out of the audio FP path. */
+static inline uint8_t mi_generator_marbles_max_divider_index(
+    uint8_t range, uint16_t bpm, uint8_t model)
 {
-    if (model == 1u && range > 0u) /* CLUSTERS: allow its 16x output multiplier */
-        return 0u;                 /* 0.25x T range */
-    if (model == 4u && range > 1u) /* DIVIDER: allow its 8x output multiplier */
-        return 1u;                 /* 1x T range */
+    static const uint8_t ratio_num[9] = {1u, 1u, 1u, 2u, 1u, 3u, 2u, 3u, 4u};
+    static const uint8_t ratio_den[9] = {4u, 3u, 2u, 3u, 1u, 2u, 1u, 1u, 1u};
+    static const uint8_t range_num[3] = {1u, 1u, 4u};
+    static const uint8_t range_den[3] = {4u, 1u, 1u};
+    static const uint8_t model_multiplier[6] = {1u, 16u, 1u, 1u, 8u, 1u};
+    int i;
+    if (range > 2u) range = 2u;
+    if (model > 5u) model = 0u;
+    for (i = 8; i >= 0; --i) {
+        uint64_t lhs = (uint64_t)24u * bpm * 32u *
+                       ratio_num[i] * range_num[range] * model_multiplier[model];
+        uint64_t rhs = (uint64_t)44100u * 60u * ratio_den[i] * range_den[range];
+        if (lhs <= rhs)
+            return (uint8_t)i;
+    }
+    return 0xFFu;
+}
+
+static inline uint8_t mi_generator_marbles_range_limit(
+    uint8_t range, uint16_t bpm, uint8_t model)
+{
+    if (range > 2u) range = 2u;
+    while (range > 0u &&
+           mi_generator_marbles_max_divider_index(range, bpm, model) == 0xFFu)
+        --range;
     return range;
 }
 
 static inline uint8_t mi_generator_marbles_rate_limit(
     uint8_t rate, uint8_t range, uint16_t bpm, uint8_t model)
 {
-    uint8_t effective_range = mi_generator_marbles_range_limit(range, model);
-    uint8_t maximum = 127u;
-    if (model == 1u) {             /* CLUSTERS: max ratio 16:1 */
-        if (bpm >= 216u)
-            maximum = 100u;        /* 3:1 * 0.25x * 16 = 12x */
-    } else if (model == 4u) {      /* DIVIDER: max ratio 8:1 */
-        if (effective_range == 1u)
-            maximum = bpm >= 216u ? 75u : 85u; /* 1.5x or 2x, then * 8 */
-    } else if (effective_range == 2u && bpm >= 216u) {
-        maximum = 100u;            /* 3:1 * 4x = 12x */
-    }
+    static const uint8_t max_rate_for_divider[9] = {
+        25u, 36u, 46u, 57u, 68u, 79u, 89u, 100u, 127u
+    };
+    uint8_t effective_range = mi_generator_marbles_range_limit(range, bpm, model);
+    uint8_t max_index = mi_generator_marbles_max_divider_index(
+        effective_range, bpm, model);
+    uint8_t maximum = max_index == 0xFFu ? 25u : max_rate_for_divider[max_index];
     return (uint8_t)(rate > maximum ? maximum : rate);
 }
-
 typedef struct {
     uint32_t last_rise;
     uint8_t rose;
