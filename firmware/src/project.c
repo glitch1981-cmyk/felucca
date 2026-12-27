@@ -170,8 +170,19 @@ _Static_assert(sizeof(project_v5_t) == 3352u && sizeof(project_v6_t) == 3388u, "
  * channels make, else CH1-4), which is all a firmware before 1.5.5 reads (these bytes it never did): a TRACK project plays
  * there as that block. Every project before has them 0: channels 1..4, MIDI IN as its G_ROUTE says */
 #define PROJ_MIDI_OFF (PROJ_FM6_OFF - 3u)
-_Static_assert(68u + NTRK * (P_COUNT + 2u + NSTEP * 9u) + sizeof(chain_config_t) + sizeof(motion_store_t) <= PROJ_MIDI_OFF,
-               "track parameters, chain and motion must fit before MIDI metadata");
+#define PROJ_GENERATORS_MIGRATED 0x01u
+#define PROJ_BASE_E0 P_M_TMODEL
+#define PROJ_BASE_NP (PROJ_BASE_E0 + 8u)
+#define PROJ_MARBLES_PARAM_COUNT 13u
+#define PROJ_MARBLES_META_START 64u  /* the first 64 patch-byte high bits hold User Bank metadata */
+#define PROJ_MARBLES_META_BITS (PROJ_MARBLES_PARAM_COUNT * 7u)
+#define PROJ_MARBLES_META_MARK (PROJ_MARBLES_META_START + PROJ_MARBLES_META_BITS)
+_Static_assert(P_E0 - PROJ_BASE_E0 == PROJ_MARBLES_PARAM_COUNT && P_COUNT == 127u,
+               "Marbles controls stay below the 7-bit motion-ID boundary");
+_Static_assert(PROJ_MARBLES_META_MARK < NTRK * FM6_PACKED,
+               "Marbles project metadata fits in unused FM6 patch high bits");
+_Static_assert(68u + NTRK * (PROJ_BASE_NP + 2u + NSTEP * 9u) + sizeof(chain_config_t) + sizeof(motion_store_t) <= PROJ_MIDI_OFF,
+               "base track parameters, chain and motion must fit before MIDI metadata");
 /* 1.8.6 (#357): the User Bank sound of each track: 8 bytes, four slots + 1 (0 none), then four tags of the sounds
  * (proj_user_tag: a slot saved over since names nothing). No 8 spare bytes are left, so they ride in bit 7 of the first
  * 64 patch bytes at PROJ_FM6_OFF, bit j of byte i in byte 8i + j (a patch byte is 0..127): every project before has
@@ -329,16 +340,20 @@ static void proj_drums_to_part(project_t *q)
 
 /* Run only after proj_drums_to_part: legacy projects still need G_DRLVL/G_DRREV
  * to restore the old GM drum part's LEVEL/REV before those inert slots become
- * Grids X/Y. G_MIDI marks projects that have already received this migration. */
+ * Grids X/Y. The FUN10 reserved header byte records that this migration ran. */
 static void proj_generators_migrate(project_t *q)
 {
-    if (q->g[G_MIDI] < 64) {
-        q->g[G_SYNC] = 0;
-        q->g[G_DRLVL] = 64;
-        q->g[G_DRREV] = 64;
-        q->g[G_INFO] = 0;
-        q->g[G_NAME] = 0;
-        q->g[G_MIDI] = 127;
+    if (!(q->rsv & PROJ_GENERATORS_MIGRATED)) {
+        if (q->g[G_MIDI] < 64) { /* pre-generator project; otherwise preserve an earlier Grids configuration */
+            q->g[G_SYNC] = 0;
+            q->g[G_DRLVL] = 64;
+            q->g[G_DRREV] = 64;
+            q->g[G_INFO] = 0;
+            q->g[G_NAME] = 0;
+        }
+        q->g[G_MIDI] = GP[G_MIDI].def;       /* Marbles Y range: bipolar +/-5 V */
+        q->t[2].p[P_ED_FX] = TP[P_ED_FX].def; /* Marbles Y divider: original 1/8 default */
+        q->rsv |= PROJ_GENERATORS_MIGRATED;
         q->sum = proj_sum(q);
     }
 }
@@ -666,6 +681,54 @@ static void proj_midi_unpack(project_t *q, const uint8_t *b)
         q->g[G_ROUTE] = ROUTE_TRACK;
 }
 
+/* Marbles settings live in the otherwise-unused high bit of FM6 patch bytes.
+ * The first 64 high bits remain the User Bank slot/tag metadata (1.8.6).
+ * Old firmware masks these bits off, so FUN10 remains readable by 1.8.6. */
+static int16_t *proj_marbles_param(project_t *q, uint32_t i)
+{
+    switch (i) {
+    case 0: return &q->t[1].p[P_M_TMODEL];
+    case 1: return &q->t[1].p[P_M_TRANGE];
+    case 2: return &q->t[1].p[P_M_TDEJA];
+    case 3: return &q->t[1].p[P_M_TLEN];
+    case 4: return &q->t[1].p[P_M_TPW];
+    case 5: return &q->t[1].p[P_M_TPWS];
+    case 6: return &q->t[2].p[P_M_XMODE];
+    case 7: return &q->t[2].p[P_M_XRANGE];
+    case 8: return &q->t[1].p[P_M_DV];
+    case 9: return &q->t[2].p[P_M_XSCALE];
+    case 10: return &q->t[2].p[P_M_YSPREAD];
+    case 11: return &q->t[2].p[P_M_YBIAS];
+    case 12: return &q->t[2].p[P_M_YSTEPS];
+    default: return 0;
+    }
+}
+static int proj_marbles_pack(uint8_t *b, const project_t *q)
+{
+    uint32_t i, j;
+    project_t *mutable_q = (project_t *)q;
+    for (i = 0; i < PROJ_MARBLES_PARAM_COUNT; i++) {
+        int16_t *v = proj_marbles_param(mutable_q, i);
+        if (!v || *v < 0 || *v > 127) return 0;
+        for (j = 0; j < 7u; j++)
+            if (((uint16_t)*v >> j) & 1u)
+                b[PROJ_FM6_OFF + PROJ_MARBLES_META_START + i * 7u + j] |= 0x80u;
+    }
+    b[PROJ_FM6_OFF + PROJ_MARBLES_META_MARK] |= 0x80u;
+    return 1;
+}
+static void proj_marbles_unpack(project_t *q, const uint8_t *b)
+{
+    uint32_t i, j;
+    if (!(b[PROJ_FM6_OFF + PROJ_MARBLES_META_MARK] & 0x80u)) return;
+    for (i = 0; i < PROJ_MARBLES_PARAM_COUNT; i++) {
+        uint16_t v = 0;
+        for (j = 0; j < 7u; j++)
+            v |= (uint16_t)((b[PROJ_FM6_OFF + PROJ_MARBLES_META_START + i * 7u + j] >> 7) & 1u) << j;
+        *proj_marbles_param(q, i) = (int16_t)v;
+    }
+}
+
 /* A stable serialized schema: first header retains FUN6's fields; at byte66
  * np, format flags, then four byte-param tracks and nine-byte steps; FUN8: the patches at PROJ_FM6_OFF. */
 static int proj_pack(project_store_t *out, const project_t *q)
@@ -676,13 +739,20 @@ static int proj_pack(project_store_t *out, const project_t *q)
             if (q->fm6[t][i] > 127u) return 0;
     if (!chain_valid(&q->chain) || !motion_valid(&q->motion) || P_COUNT > 127u) return 0;
     memset(out, 0, sizeof *out); memcpy(b, &magic, 4); memcpy(b + 4, &size, 4);
-    memcpy(b + 8, q->g, sizeof q->g); b[62] = q->sel; b[63] = q->parts; b[64] = q->phys; b[66] = P_COUNT;
+    memcpy(b + 8, q->g, sizeof q->g); b[62] = q->sel; b[63] = q->parts; b[64] = q->phys; b[65] = q->rsv; b[66] = PROJ_BASE_NP;
     for (t = 0; t < NTRK; t++) {
-        for (i = 0; i < P_COUNT; i++) {
+        /* Keep the FUN10 parameter stream at its Grids-era count: common parameters
+         * before Marbles, then the eight engine values. Marbles' 13 controls are in
+         * the FM6 patch high-bit plane below. */
+        for (i = 0; i < PROJ_BASE_E0; i++) {
             if (q->t[t].p[i] < -64 || q->t[t].p[i] > 127) return 0;
             b[pos++] = (uint8_t)(q->t[t].p[i] + 64);
         }
         b[pos++] = q->t[t].engine; b[pos++] = q->t[t].preset;
+        for (i = 0; i < 8u; i++) {
+            if (q->t[t].p[P_E0 + i] < -64 || q->t[t].p[P_E0 + i] > 127) return 0;
+            b[pos++] = (uint8_t)(q->t[t].p[P_E0 + i] + 64);
+        }
         for (i = 0; i < NSTEP; i++) {
             const step_t *s = &q->t[t].step[i];
             uint32_t r = step_ratchet(s) - 1u;          /* RATCH: bit 7 of the velocity and chance bytes (see the top) */
@@ -700,11 +770,16 @@ static int proj_pack(project_store_t *out, const project_t *q)
     }
     if (pos + sizeof q->chain + sizeof q->motion > PROJ_MIDI_OFF) return 0;
     memcpy(b + pos, &q->chain, sizeof q->chain); pos += sizeof q->chain;
-    memcpy(b + pos, &q->motion, sizeof q->motion);
+    {
+        motion_store_t stored_motion = q->motion;
+        if (!proj_motion_ids_pack(&stored_motion)) return 0;
+        memcpy(b + pos, &stored_motion, sizeof stored_motion);
+    }
     proj_midi_pack(b, q);
     memcpy(b + PROJ_FM6_OFF, q->fm6, sizeof q->fm6);
     for (i = 0; i < 16u * NTRK; i++)                    /* (PROJ_FM6_OFF: the User Bank sounds) */
         b[PROJ_FM6_OFF + i] |= (uint8_t)(((i / 8u < NTRK ? q->user[i / 8u] : q->utag[i / 8u - NTRK]) >> (i % 8u) & 1u) << 7);
+    if (!proj_marbles_pack(b, q)) return 0;
     {   /* the name (0-padded; stops at the first 0) */
         char n[PROJ_NAME_LEN + 1u];
         memcpy(b + PROJ_NAME_OFF, n, proj_name_get(n, (const uint8_t *)q->name));
@@ -759,10 +834,10 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
     memcpy(&magic, b, 4); memcpy(&size, b + 4, 4); memcpy(&sum, b + st - 4u, 4);
     if (magic != (v7 ? PROJ_MAGIC_V7 : st == PROJ_STORE_V8 ? PROJ_MAGIC_V8 : st == PROJ_STORE_V9 ? PROJ_MAGIC_V9 : PROJ_MAGIC) ||
         size != st || sum != proj_hash(b, st - 4u) ||
-        np < 8u || np > P_COUNT || 68u + NTRK * (np + 2u + NSTEP * 9u) + chn + mot > end)
+        np < 8u || np > PROJ_BASE_NP || 68u + NTRK * (np + 2u + NSTEP * 9u) + chn + mot > end)
         return 0;
     memset(q, 0, sizeof *q); q->magic = PROJ_MAGIC; q->size = sizeof *q;
-    memcpy(q->g, b + 8, sizeof q->g); q->sel = b[62]; q->parts = b[63]; q->phys = b[64];
+    memcpy(q->g, b + 8, sizeof q->g); q->sel = b[62]; q->parts = b[63]; q->phys = b[64]; q->rsv = b[65];
     if (v7 && (q->g[G_RTYPE] < 0 || q->g[G_RTYPE] > 1))   /* a FUN7 may still hold the old drum channel there */
         proj_rtype_room(q->g);
     for (t = 0; t < NTRK; t++) {
@@ -815,6 +890,7 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
             for (i = 0; i < FM6_PACKED; i++)
                 q->fm6[t][i] = b[end + t * FM6_PACKED + i] & 0x7Fu;
     }
+    if (v10) proj_marbles_unpack(q, b);
     {
         char n[PROJ_NAME_LEN + 1u];
         memcpy(q->name, n, proj_name_get(n, b + name_off));
@@ -923,6 +999,7 @@ static void project_capture(project_t *p)
     p->sel = song.sel;
     p->parts = NPART;
     p->phys = PROJ_PHYS;
+    p->rsv = PROJ_GENERATORS_MIGRATED;
     p->chain = chain_config;
     for (i = 0; i < NTRK; i++) {
         for (uint32_t j = 0; j < P_COUNT; j++) p->t[i].p[j] = motion_base_value(&trk[i], j);
@@ -1211,6 +1288,7 @@ static int project_new(void)
     q->magic = PROJ_MAGIC;
     q->size = sizeof *q;
     q->parts = NPART;
+    q->rsv = PROJ_GENERATORS_MIGRATED;
     for (i = 0; i < G_COUNT; i++)
         q->g[i] = GP[i].def;
     chain_defaults(&q->chain);
