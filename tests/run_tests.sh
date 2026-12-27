@@ -305,7 +305,7 @@ if [ -f build/gen/felucca_tables.h ]; then
         firmware/third_party/mi/marbles/resources.cc \
         firmware/third_party/mi/stmlib/dsp/units.cc \
         firmware/third_party/mi/stmlib/utils/random.cc -lm
-    run "Mutable Instruments Marbles: six stock T models, shared T/X Deja Vu and length, X/Y ranges and Y divider" "$OUT/mi_marbles_test"
+    run "Mutable Instruments Marbles: six T models, six factory scales, original rate, T/X Deja Vu and length, X/Y ranges and Y divider" "$OUT/mi_marbles_test"
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/scale_test" tests/scale_test.c -lm
     run "scales: white-key mapping and note lifecycle" "$OUT/scale_test"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/chord_test" tests/chord_test.c -lm
