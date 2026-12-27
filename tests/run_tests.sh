@@ -208,26 +208,6 @@ CC="${CC:-cc} -O1 -Wall -Wno-unused-function $HALI"
 fail=0
 run() { echo "== $1"; shift; "$@" || fail=1; }
 
-$CC -O2 -Ifirmware/src -o "$OUT/mi_grids_test" tests/mi_grids_test.c firmware/src/mi_grids.c firmware/src/mi_grids_resources.c
-run "Mutable Instruments Grids: map logic, 32-step clock, density isolation and 1 ms pulse" "$OUT/mi_grids_test"
-if command -v c++ >/dev/null 2>&1; then
-    c++ -O2 -std=c++11 -Ifirmware/src -Ifirmware/third_party/mi -o "$OUT/mi_marbles_test" tests/mi_marbles_test.cpp \
-        firmware/src/mi_marbles.cpp \
-        firmware/third_party/mi/marbles/random/t_generator.cc \
-        firmware/third_party/mi/marbles/random/x_y_generator.cc \
-        firmware/third_party/mi/marbles/random/output_channel.cc \
-        firmware/third_party/mi/marbles/random/quantizer.cc \
-        firmware/third_party/mi/marbles/random/discrete_distribution_quantizer.cc \
-        firmware/third_party/mi/marbles/random/lag_processor.cc \
-        firmware/third_party/mi/marbles/ramp/ramp_extractor.cc \
-        firmware/third_party/mi/marbles/resources.cc \
-        firmware/third_party/mi/stmlib/dsp/units.cc \
-        firmware/third_party/mi/stmlib/utils/random.cc -lm
-    run "Mutable Instruments Marbles: 32/44.1 kHz, six T models, X/Y ranges and Y divider" "$OUT/mi_marbles_test"
-else
-    echo "== skip Marbles host test (no C++ compiler)"
-fi
-
 run "package flash boundaries (synthetic SDK)" python3 tests/fm1pkg_test.py
 run "package flash boundaries (Python -O, synthetic SDK)" python3 -O tests/fm1pkg_test.py
 run "#346 fm1_rescue accepts UC25HQ80 (B36014)" python3 tests/fm1_rescue_flash_ids_test.py
@@ -312,7 +292,7 @@ run "update loader: other app -> this build" "$OUT/ldr_test" "$OUT/old.fwsc" bui
 if [ -f build/gen/felucca_tables.h ]; then
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/hostsim" tests/hostsim.c -lm
     $CC -O2 -w -Ifirmware/src -o "$OUT/mi_grids_test" tests/mi_grids_test.c firmware/src/mi_grids.c firmware/src/mi_grids_resources.c
-    run "Mutable Instruments Grids: deterministic phase, density gates and independent lanes" "$OUT/mi_grids_test"
+    run "Mutable Instruments Grids: deterministic phase, density, 1 ms pulse timeout and swing perturbation" "$OUT/mi_grids_test"
     c++ -std=c++11 -O2 -fno-exceptions -fno-rtti -Ifirmware/src -Ifirmware/third_party/mi -Ifirmware/third_party/mi/ministd \
         -o "$OUT/mi_marbles_test" tests/mi_marbles_test.cpp firmware/src/mi_marbles.cpp \
         firmware/third_party/mi/marbles/random/t_generator.cc \
@@ -325,7 +305,7 @@ if [ -f build/gen/felucca_tables.h ]; then
         firmware/third_party/mi/marbles/resources.cc \
         firmware/third_party/mi/stmlib/dsp/units.cc \
         firmware/third_party/mi/stmlib/utils/random.cc -lm
-    run "Mutable Instruments Marbles: deterministic T gates and X/Y voltage outputs" "$OUT/mi_marbles_test"
+    run "Mutable Instruments Marbles: six stock T models, shared T/X Deja Vu and length, X/Y ranges and Y divider" "$OUT/mi_marbles_test"
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/scale_test" tests/scale_test.c -lm
     run "scales: white-key mapping and note lifecycle" "$OUT/scale_test"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/chord_test" tests/chord_test.c -lm
