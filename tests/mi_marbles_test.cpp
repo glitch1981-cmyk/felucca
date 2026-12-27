@@ -191,6 +191,11 @@ static int test_stock_t_models(uint32_t sample_rate)
 static int test_host_cv_mapping(void)
 {
     int ok = 1;
+    ok &= mi_marbles_rate_from_normalized(0.0f) == -60.0f;
+    ok &= mi_marbles_rate_from_normalized(0.5f) == 0.0f;
+    ok &= mi_marbles_rate_from_normalized(1.0f) == 60.0f;
+    ok &= mi_marbles_rate_from_normalized(-1.0f) == -60.0f;
+    ok &= mi_marbles_rate_from_normalized(2.0f) == 60.0f;
     ok &= mi_marbles_cv_to_bipolar(0.0f, 0u) == -32767;
     ok &= mi_marbles_cv_to_bipolar(1.0f, 0u) == 0;
     ok &= mi_marbles_cv_to_bipolar(2.0f, 0u) == 32767;
@@ -205,7 +210,7 @@ static int test_host_cv_mapping(void)
     ok &= mi_marbles_deja_vu(0.5f) == 0.5f;
     ok &= mi_marbles_deja_vu(0.53f) == 0.5f;
     ok &= mi_marbles_deja_vu(1.0f) == 1.0f;
-    printf("Marbles host CV normalization and original Deja Vu curve: %s\n", ok ? "ok" : "FAIL");
+    printf("Marbles host rate/CV normalization and original Deja Vu curve: %s\n", ok ? "ok" : "FAIL");
     return ok;
 }
 

@@ -47,6 +47,13 @@ extern "C" float sqrtf(float x) {
 }
 
 
+extern "C" float mi_marbles_rate_from_normalized(float amount) {
+    if (amount < 0.0f) amount = 0.0f;
+    if (amount > 1.0f) amount = 1.0f;
+    /* Original Marbles T RATE pot spans -60..+60 semitones, with 0 at noon. */
+    return amount * 120.0f - 60.0f;
+}
+
 extern "C" float mi_marbles_deja_vu(float amount) {
     if (amount < 0.47f)
         amount *= 1.06382978723f;
@@ -113,8 +120,7 @@ extern "C" void mi_marbles_process(const uint8_t *clock_flags, uint32_t n, uint8
 
     t_generator->set_model(static_cast<marbles::TGeneratorModel>(t_model <= 5u ? t_model : 0u));
     t_generator->set_range(static_cast<marbles::TGeneratorRange>(t_range <= marbles::T_GENERATOR_RANGE_4X ? t_range : marbles::T_GENERATOR_RANGE_1X));
-    /* The original TGenerator rate control is 0..96; the FM-1 page stores 0..127. */
-    t_generator->set_rate(t_rate * 96.0f);
+    t_generator->set_rate(mi_marbles_rate_from_normalized(t_rate));
     t_generator->set_bias(t_bias);
     t_generator->set_jitter(t_jitter);
     t_generator->set_deja_vu(t_deja_mode == 2u ? 0.5f : (t_deja_mode == 1u ? deja_vu_amount : 0.0f));

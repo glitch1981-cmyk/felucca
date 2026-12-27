@@ -7,6 +7,7 @@ extern "C" {
 #define MI_MARBLES_MAX_BLOCK 128u
 void mi_marbles_init(uint32_t seed, uint32_t sample_rate);
 float mi_marbles_deja_vu(float amount);
+float mi_marbles_rate_from_normalized(float amount);
 int16_t mi_marbles_cv_to_bipolar(float voltage, uint8_t range);
 void mi_marbles_process(const uint8_t *clock_flags, uint32_t n, uint8_t reset,
                         float t_rate, float t_bias, float t_jitter,
