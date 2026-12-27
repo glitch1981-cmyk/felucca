@@ -139,7 +139,7 @@ extern "C" void mi_marbles_process(const uint8_t *clock_flags, uint32_t n, uint8
         n == 0u || n > MI_MARBLES_MAX_BLOCK)
         return;
 
-    t_generator->set_model(static_cast<marbles::TGeneratorModel>(t_model <= 5u ? t_model : 0u));
+    t_generator->set_model(static_cast<marbles::TGeneratorModel>(t_model <= 6u ? t_model : 0u));
     t_generator->set_range(static_cast<marbles::TGeneratorRange>(t_range <= marbles::T_GENERATOR_RANGE_4X ? t_range : marbles::T_GENERATOR_RANGE_1X));
     t_generator->set_rate(mi_marbles_rate_from_normalized(t_rate));
     t_generator->set_bias(t_bias);
