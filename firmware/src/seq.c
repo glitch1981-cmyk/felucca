@@ -905,6 +905,7 @@ static void seq_start(void)
 {
     uint32_t i;
     midi_grid_reset();
+    mi_grids_release();
     mi_grids_clock_remainder = mi_grids_last_beat = 0u;
     if (mi_grids_initialized) mi_grids_reset(&mi_grids);
     motion_begin();
