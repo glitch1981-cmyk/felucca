@@ -17,6 +17,14 @@ static void settings_all_on(grids_settings_t *s)
     s->mode = GRIDS_MODE_DRUMS;
 }
 
+/* DRUM is always polyphonic in the firmware. The generic host preset loader
+ * derives VOICE from preset metadata, so enforce the engine invariant here. */
+static void host_grids_drums(track_t *t)
+{
+    host_drums(t);
+    t->p[P_VOICE] = V_POLY;
+}
+
 int main(void)
 {
     grids_state_t g;
@@ -62,7 +70,7 @@ int main(void)
      * Clock pulses make one Grids step; native swing is applied once. */
     host_tracks_init();
     song.playing = 0u;
-    host_drums(&trk[0]);
+    host_grids_drums(&trk[0]);
     grids_param[8] = 0u;
     grids_param[7] = 1u;
     grids_params_changed(); /* clock tests exercise an enabled, autonomous Grids module */
@@ -138,8 +146,8 @@ int main(void)
 
     /* Grids is assigned to the selected Felucca track; the other tracks remain ordinary. */
     host_tracks_init();
-    host_drums(&trk[0]);
-    host_drums(&trk[3]);
+    host_grids_drums(&trk[0]);
+    host_grids_drums(&trk[3]);
     song.playing = 0u;
     song.sel = 3u;
     grids_param[7] = 0; grids_params_changed();
@@ -184,7 +192,7 @@ int main(void)
     }
     /* Explicit OFF restores the complete STEP path on the assigned Track 4. */
     host_tracks_init();
-    host_drums(&trk[3]);
+    host_grids_drums(&trk[3]);
     song.sel = 3u;
     song.playing = 0u;
     grids_param[0] = 0; grids_param[1] = 0; grids_param[2] = 0;
@@ -228,8 +236,8 @@ int main(void)
 
     /* Reset voices so the following checks count only their own trigger path. */
     host_tracks_init();
-    host_drums(&trk[0]);
-    host_drums(&trk[3]);
+    host_grids_drums(&trk[0]);
+    host_grids_drums(&trk[3]);
     song.sel = 3u;
     song.playing = 0u;
     /* OFF: all eight STEP lanes play. ON: the whole assigned track is owned. */
@@ -249,7 +257,7 @@ int main(void)
         bad += check("Track 1 STEP events remain unchanged", trk[0].seq_n == 8u);
     }
     grids_param[7] = 1;
-    host_drums(&trk[3]);
+    host_grids_drums(&trk[3]);
     grids_settings.options.drums.x = 0u;
     grids_settings.options.drums.y = 0u;
     grids_settings.options.drums.randomness = 0u;
