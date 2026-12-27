@@ -703,6 +703,7 @@ static int16_t *proj_marbles_param(project_t *q, uint32_t i)
     default: return 0;
     }
 }
+static int proj_motion_ids_pack(motion_store_t *m);
 static int proj_marbles_pack(uint8_t *b, const project_t *q)
 {
     uint32_t i, j;
