@@ -1,0 +1,61 @@
+name: FM-1 firmware validation
+
+on:
+  push:
+    branches:
+      - restart/fm1-grids-marbles
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout with firmware submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git curl xz-utils
+          python -m pip install --upgrade pip
+          python -m pip install Pillow fonttools
+
+      - name: Install JieLi pi32v2 toolchain
+        run: tools/get_toolchain.sh "$HOME/.jieli"
+
+      - name: Fetch the pinned JieLi AC79 SDK
+        run: |
+          git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 \
+            https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"
+
+      - name: Build FM-1 firmware and FWSC package
+        run: ./build.sh
+
+      - name: Run host regression suite
+        run: tests/run_tests.sh
+
+      - name: Upload build outputs
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fm1-firmware-${{ github.sha }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            build/felucca.fwsc
+            build/felucca.bin
+            build/loader/ota.bin
