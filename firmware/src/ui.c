@@ -430,8 +430,14 @@ static uint32_t layer_btn(void);
 static int page_visible(uint32_t i)
 {
     if (PAGES[i].id[0] == G_SYNC ||
-        (PAGES[i].id[0] >= P_GRIDS_BD && PAGES[i].id[0] <= P_GRIDS_HH))
+        (PAGES[i].fam == FAM_SEQ && PAGES[i].id[0] >= P_GRIDS_BD && PAGES[i].id[0] <= P_GRIDS_HH))
         return song.sel == 0u;                    /* Grids controls belong to Track 1 only */
+    if (PAGES[i].id[0] == G_NAME)
+        return song.sel == 1u || song.sel == 2u;   /* Marbles enable belongs to Tracks 2/3 */
+    if (PAGES[i].fam == FAM_ARP && PAGES[i].id[0] == P_GRIDS_BD)
+        return song.sel == 1u;                    /* Marbles T settings */
+    if (PAGES[i].fam == FAM_ARP && PAGES[i].id[0] == P_GRIDS_HH)
+        return song.sel == 2u;                    /* Marbles X settings */
     if (PAGES[i].scope == SC_TRACK && PAGES[i].id[0] >= P_LN0 && PAGES[i].id[0] <= P_LN7)
         return TSEL->eng_req % NENGINES == ENGI_DRUM;
     if (PAGES[i].id[0] == P_FTYPE)                    /* FILTER (1.5, #104): ANALOG's */
