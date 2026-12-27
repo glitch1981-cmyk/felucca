@@ -1352,11 +1352,11 @@ static int test_generator_page_visibility(void)
     song.g[G_SYNC] = 0;
     song.g[G_NAME] = 1;
     song.sel = 1u;
-    ok &= page_visible(page[3]) && !page_visible(page[4]) && page_visible(page[5]);
+    ok &= !page_visible(page[3]) && page_visible(page[4]) && page_visible(page[5]);
     song.sel = 2u;
-    ok &= page_visible(page[3]) && !page_visible(page[4]) && page_visible(page[5]);
+    ok &= !page_visible(page[3]) && page_visible(page[4]) && page_visible(page[5]);
 
-    bad += check("Grids owns only Track 1; Marbles owns only Tracks 2/3; pages hide STEP/ARP but keep MIXER", ok);
+    bad += check("Grids owns only Track 1; Marbles owns only Tracks 2/3; pages hide STEP but keep ARP/MIXER", ok);
     mi_grids_enabled = saved_grids_enabled;
     mi_marbles_enabled = saved_marbles_enabled;
     song = saved_song;
