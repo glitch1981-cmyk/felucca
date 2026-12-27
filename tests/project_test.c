@@ -699,6 +699,59 @@ int main(void)
         bad += check("FUN4 with a SAMPLE PERC track: DRUM's kit, the same", ok);
 #undef PERC_OK
     }
+
+    {   /* Grids/Marbles settings: legacy FUN10 migration is one-shot; the compact Marbles high-bit plane round-trips. */
+        project_t a, c, d;
+        static project_store_t st;
+        uint32_t i, sum;
+        memset(&a, 0, sizeof a);
+        a.magic = PROJ_MAGIC; a.size = sizeof a; a.parts = NPART; a.phys = PROJ_PHYS;
+        a.rsv = 0u; a.g[G_MIDI] = 0;       /* legacy MIDI selector, before this slot became Marbles Y RANGE */
+        a.g[G_SYNC] = 1; a.g[G_DRLVL] = 111; a.g[G_DRREV] = 91; a.g[G_INFO] = 77; a.g[G_NAME] = 1;
+        chain_defaults(&a.chain);
+        for (t = 0; t < NTRK; t++) {
+            a.t[t].engine = 0u;
+            a.t[t].preset = 0u;
+            memcpy(a.fm6[t], FM6_INIT, FM6_PACKED);
+        }
+        a.t[2].p[P_ED_FX] = 3;              /* the old unused ENV FX slot becomes Marbles Y DIV */
+        a.sum = proj_sum(&a);
+        ok = proj_pack(&st, &a);
+        /* A pre-generator FUN10 has neither the metadata marker nor Marbles high-bit payload. */
+        st.raw[PROJ_FM6_OFF + PROJ_MARBLES_META_MARK] &= 0x7Fu;
+        for (i = 0; i < PROJ_MARBLES_META_BITS; i++)
+            st.raw[PROJ_FM6_OFF + PROJ_MARBLES_META_START + i] &= 0x7Fu;
+        sum = proj_hash(st.raw, PROJ_STORE_SIZE - 4u);
+        memcpy(st.raw + PROJ_STORE_SIZE - 4u, &sum, 4u);
+        ok = ok && proj_import(&c, &st, sizeof st);
+        bad += check("legacy FUN10: generator defaults migrate once; old inert MIDI slot becomes Y RANGE",
+                     ok && c.rsv == PROJ_GENERATORS_MIGRATED && c.g[G_SYNC] == 0 &&
+                     c.g[G_DRLVL] == 64 && c.g[G_DRREV] == 64 && c.g[G_INFO] == 0 &&
+                     c.g[G_NAME] == 0 && c.g[G_MIDI] == 2 && c.t[2].p[P_ED_FX] == 6);
+        ok = proj_import(&d, &c, sizeof c);
+        bad += check("generator migration is idempotent on the next project load",
+                     ok && !memcmp(&c, &d, sizeof c));
+
+        c.g[G_SYNC] = 1; c.g[G_NAME] = 1;
+        c.g[G_DRLVL] = 17; c.g[G_DRREV] = 91; c.g[G_INFO] = 55; c.g[G_MIDI] = 1;
+        c.t[1].p[P_M_TMODEL] = 5; c.t[1].p[P_M_TRANGE] = 2; c.t[1].p[P_M_TDEJA] = 8;
+        c.t[1].p[P_M_TLEN] = 74; c.t[1].p[P_M_TPW] = 100; c.t[1].p[P_M_TPWS] = 25;
+        c.t[2].p[P_M_XMODE] = 2; c.t[2].p[P_M_XRANGE] = 1; c.t[1].p[P_M_DV] = 77;
+        c.t[2].p[P_M_XSCALE] = 5; c.t[2].p[P_M_YSPREAD] = 23;
+        c.t[2].p[P_M_YBIAS] = 99; c.t[2].p[P_M_YSTEPS] = 55; c.t[2].p[P_ED_FX] = 9;
+        c.sum = proj_sum(&c);
+        ok = proj_pack(&st, &c) && proj_import(&d, &st, sizeof st);
+        bad += check("FUN10 round trip: Grids controls, Marbles T/X/Y controls and shared ranges persist",
+                     ok && d.rsv == PROJ_GENERATORS_MIGRATED && d.g[G_SYNC] == 1 && d.g[G_NAME] == 1 &&
+                     d.g[G_DRLVL] == 17 && d.g[G_DRREV] == 91 && d.g[G_INFO] == 55 && d.g[G_MIDI] == 1 &&
+                     d.t[1].p[P_M_TMODEL] == 5 && d.t[1].p[P_M_TRANGE] == 2 && d.t[1].p[P_M_TDEJA] == 8 &&
+                     d.t[1].p[P_M_TLEN] == 74 && d.t[1].p[P_M_TPW] == 100 && d.t[1].p[P_M_TPWS] == 25 &&
+                     d.t[2].p[P_M_XMODE] == 2 && d.t[2].p[P_M_XRANGE] == 1 && d.t[1].p[P_M_DV] == 77 &&
+                     d.t[2].p[P_M_XSCALE] == 5 && d.t[2].p[P_M_YSPREAD] == 23 &&
+                     d.t[2].p[P_M_YBIAS] == 99 && d.t[2].p[P_M_YSTEPS] == 55 &&
+                     d.t[2].p[P_ED_FX] == 9 && proj_ok(&d));
+    }
+
     printf("%s\n", bad ? "PROJECT FORMAT TEST FAILED" : "project format test passed");
     return bad != 0;
 }
