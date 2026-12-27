@@ -51,7 +51,7 @@
 enum {                          /* per-track parameters */
     P_LEVEL,
     P_ATK, P_DEC, P_SUS, P_REL,
-    P_ED_FLT, P_ED_PIT, P_ED_SHP, P_ED_FX,     /* P_ED_FX: unused, kept for the formats / protocol */
+    P_ED_FLT, P_ED_PIT, P_ED_SHP, P_ED_FX,     /* P_ED_FX: Marbles Y divider (was unused; ID retained) */
     P_LRATE, P_LWAVE, P_LPHASE, P_LFADE,
     P_LD_PIT, P_LD_FLT, P_LD_SHP, P_LD_AMP,
     P_AMODE, P_ARATE, P_AOCT, P_AGATE,
@@ -79,11 +79,12 @@ enum {                          /* per-track parameters */
     P_FTYPE,                                   /* 1.5 (#104): ANALOG's filter TYPE, LP (as before) / BP / HP (eng_analog.c) */
     P_ESYNC,                                   /* 1.5 (#175): ENV SYNC: ATK DEC REL as note values of the tempo (voice.c) */
     P_ATSNS, P_ATDST, P_ATAMT,                 /* 1.8: AFTERTOUCH: the keys' pressure (keytouch.c) and its routing (mod.c) */
-    /* Grids generator controls. Common parameters stay before P_E0 so old project/preset layouts map by count. */
+    /* Grids controls plus 13 compact Marbles controls. Y DIV reuses P_ED_FX; Y RANGE reuses G_MIDI.
+     * T/X Deja Vu modes share one 9-state field; Y Deja Vu/length/scale are fixed by the original module. */
     P_GRIDS_BD, P_GRIDS_SD, P_GRIDS_HH,
     P_M_TMODEL, P_M_TRANGE, P_M_TDEJA, P_M_TLEN, P_M_TPW, P_M_TPWS,
-    P_M_XMODE, P_M_XRANGE, P_M_XDEJA, P_M_DV, P_M_XSCALE,
-    P_M_YSPREAD, P_M_YBIAS, P_M_YSTEPS, P_M_YDIV, P_M_YRANGE, P_M_YDEJA, P_M_YLEN, P_M_YSCALE,
+    P_M_XMODE, P_M_XRANGE, P_M_DV, P_M_XSCALE,
+    P_M_YSPREAD, P_M_YBIAS, P_M_YSTEPS,
     P_E0, P_E1, P_E2, P_E3, P_E4, P_E5, P_E6, P_E7,
     P_COUNT
 };
@@ -92,7 +93,7 @@ enum {                          /* global parameters */
     G_BPM, G_SWING, G_CLOCK, G_TUNE,
     G_DTIME, G_DFDBK, G_DCOLOR, G_DMIX,
     G_RSIZE, G_RDAMP, G_CRATE, G_CDEPTH,
-    G_MIDI, G_SYNC, G_ROUTE, G_INFO,   /* G_ROUTE: MIDI IN, 0 CH1-4 (channels 1..4 -> parts 1..4, 5..16 ignored), 1 SEL;
+    G_MIDI, G_SYNC, G_ROUTE, G_INFO,   /* G_MIDI: Marbles Y range (legacy inert); G_ROUTE: MIDI IN, 0 CH1-4 (channels 1..4 -> parts 1..4, 5..16 ignored), 1 SEL;
                                         * 1.2: 2..4 CH5-8 CH9-12 CH13-16 (seq.c midi_base); 1.5.5: 5 TRACK (song.mch) */
     G_SLOT, G_NAME, G_LOAD, G_SAVE,
     G_ENGSEL, G_ENGGO,          /* no page: the editor switches the engine with a SET of G_ENGSEL; G_ENGGO is
