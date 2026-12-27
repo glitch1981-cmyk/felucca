@@ -88,7 +88,7 @@ void RampExtractor::Reset() {
   next_bucket_ = 48.0f * sample_rate_scale;
   
   average_pulse_width_ = 0.0f;
-  fill(&predicted_period_[0], &predicted_period_[PREDICTOR_LAST], 4000.0f);
+  fill(&predicted_period_[0], &predicted_period_[PREDICTOR_LAST], 4000.0f * sample_rate_scale);
   fill(&prediction_accuracy_[0], &prediction_accuracy_[PREDICTOR_LAST], 0.0f);
   fill(
       &prediction_hash_table_[0],
@@ -184,6 +184,7 @@ void RampExtractor::Process(
     reset_at_next_pulse_ = true;
   }
   const float sample_rate_compensation = 32000.0f / sample_rate_;
+  const float initial_bucket_period = 48.0f * sample_rate_ / 32000.0f;
   const float minimum_pulse_width_samples = sample_rate_ / 1000.0f;
   while (size--) {
     GateFlags flags = *gate_flags++;
@@ -278,7 +279,7 @@ void RampExtractor::Process(
       history_[current_pulse_].on_duration = 0;
       history_[current_pulse_].total_duration = 0;
       history_[current_pulse_].bucket = 0;
-      next_bucket_ = 48.0f;
+      next_bucket_ = initial_bucket_period;
     }
     
     // Update history buffer with total duration and on duration.
