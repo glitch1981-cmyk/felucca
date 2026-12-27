@@ -59,3 +59,6 @@ jobs:
             build/felucca.fwsc
             build/felucca.bin
             build/loader/ota.bin
+            build/felucca.elf
+            build/felucca.dis
+            build/loader/loader.dis
