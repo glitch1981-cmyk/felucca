@@ -53,13 +53,14 @@
  *   - P_COUNT 104 (P_E0 96): LFO 2's SYNC TRIG POL, QUANTIZE and SPREAD (P_LSYNC .. P_SPRD) before the engine
  *     values. SPREAD (#148) came before FUN10's release, into the spare bytes below: a FUN10 of a 1.2 build before
  *     it holds 103 (byte 66) and loads by count (SPREAD 0, its engine values and their motion moved up by one);
- *   - Grids' three lane-density parameters (P_GRIDS_BD .. P_GRIDS_HH) use 12 of the 13 bytes before PROJ_MIDI_OFF:
- *     P_COUNT 114, P_E0 106; one byte remains before the three-byte MIDI slot. Enable / X / Y / randomness reuse
- *     legacy global slots that were inert; the FUN10 reserved byte marks migration, and G_MIDI is Marbles Y range.
- *   - Marbles adds 13 runtime parameters (P_COUNT 127, P_E0 119), but does not grow the 114-byte FUN10 track stream:
- *     the 13 seven-bit values are packed into unused high bits of FM6 patch bytes after the first 64 User Bank metadata bits.
+ *   - Grids' three lane densities and Marbles' T/X controls live in three virtual per-track generator values, not P[]:
+ *     this keeps the 7-bit motion-ID space and the fixed FUN10 track stream unchanged. The 12 values (three per track)
+ *     are packed into unused FM6 patch high bits after the 13 Marbles settings and the first 64 User Bank metadata bits.
+ *     Enable / X / Y / randomness reuse legacy global slots that were inert; G_MIDI is Marbles Y range.
+ *   - Marbles adds 13 ordinary runtime parameters (P_COUNT 127, P_E0 119), but does not grow the 114-byte FUN10 track
+ *     stream: its seven-bit values and the virtual generator values share the unused FM6 patch high-bit plane.
  *     Engine values and motion IDs are translated to/from the legacy 114-parameter layout; older firmware masks the extra
- *     high bits and continues to read the project, while ignoring Marbles settings.
+ *     high bits and continues to read the project, while ignoring generator settings.
  *   - 128 motion records (core.h MOTION_MAX, 64 before), 3 bytes each (place, id, the value as an int8_t: the values
  *     were always -64..127): the block is 4 + 384 = 388 bytes (FUN9's 260 held 64 of 4 bytes);
  *   - each step's NUDGE (core.h step_nudge, -8..+7) in bit 7 of its four note bytes (bit j in note j), bits every
