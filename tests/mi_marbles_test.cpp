@@ -39,7 +39,7 @@ int main(void)
 
     memset(clock_flags, 0, sizeof clock_flags);
     /* 24-PPQN clock at about 120 BPM, including explicit rising/falling flags. */
-    for (i = 0; i < kSamples; i += 92u) {
+    for (i = 0; i < kSamples; i += 919u) {
         clock_flags[i] = 3u;                 /* RISING | HIGH */
         if (i + 1u < kSamples)
             clock_flags[i + 1u] = 4u;        /* FALLING */
