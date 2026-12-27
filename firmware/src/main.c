@@ -61,7 +61,7 @@ static void felucca_init(void)
     for (i = 0; i < NTRK; i++) {
         track_t *t = &trk[i];
         track_defaults(t);
-        t->mi_gen[0] = t->mi_gen[1] = t->mi_gen[2] = 64;
+        mi_gen[i][0] = mi_gen[i][1] = mi_gen[i][2] = 64;
         set_engine_of(t, TRK_DEF[i][0]);
         apply_preset_to(t, TRK_DEF[i][1]);    /* with its sends */
         t->engine = t->eng_req;
