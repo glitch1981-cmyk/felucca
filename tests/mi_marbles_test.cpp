@@ -316,7 +316,8 @@ int main(void)
         !test_max_rate_block_edges(1u, 240u, 2u, 1.0f) ||
         !test_max_rate_block_edges(1u, 215u, 2u, 1.0f) ||
         !test_max_rate_block_edges(4u, 240u, 2u, 1.0f) ||
-        !test_max_rate_block_edges(4u, 215u, 2u, 1.0f))
+        !test_max_rate_block_edges(4u, 215u, 2u, 1.0f) ||
+        !test_max_rate_block_edges(6u, 240u, 2u, 1.0f))
         return 1;
     return 0;
 }
