@@ -1643,17 +1643,20 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
     if (mi_marbles_enabled) {
         uint8_t x_range = (uint8_t)clamp(trk[2].p[P_M_XRANGE], 0, 2);
         uint8_t y_range = (uint8_t)clamp(trk[2].p[P_M_YRANGE], 0, 2);
-        uint8_t t_range = (uint8_t)clamp(trk[1].p[P_M_TRANGE], 0, 2);
+        uint8_t t_model = (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 5);
+        uint8_t t_requested_range = (uint8_t)clamp(trk[1].p[P_M_TRANGE], 0, 2);
+        uint16_t t_bpm = (uint16_t)clamp(song.g[G_BPM], 40, 240);
+        uint8_t t_range = mi_generator_marbles_range_limit(t_requested_range, t_model);
         uint8_t t_rate = mi_generator_marbles_rate_limit(
-            (uint8_t)clamp(trk[1].p[P_GRIDS_BD], 0, 127), t_range,
-            (uint16_t)clamp(song.g[G_BPM], 40, 240));
+            (uint8_t)clamp(trk[1].p[P_GRIDS_BD], 0, 127),
+            t_requested_range, t_bpm, t_model);
         float deja_vu = mi_marbles_deja_vu(mi_marbles_param(trk[1].p[P_M_DV]));
         uint8_t t_length = mi_marbles_length_from_index(trk[1].p[P_M_TLEN]);
         mi_marbles_process(mi_marbles_clock, block_samples, mi_marbles_reset_pending,
             mi_marbles_param(t_rate),
             mi_marbles_param(trk[1].p[P_GRIDS_SD]),
             mi_marbles_param(trk[1].p[P_GRIDS_HH]),
-            (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 5),
+            t_model,
             t_range,
             (uint8_t)clamp(trk[1].p[P_M_TDEJA], 0, 2),
             t_length,
