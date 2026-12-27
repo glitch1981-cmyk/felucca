@@ -1113,8 +1113,6 @@ static int test_generator_swing(void)
     uint8_t saved_enabled = mi_grids_enabled;
     uint8_t saved_gate_mask = mi_grids_gate_mask;
     uint8_t saved_step_index = mi_generators_step_index;
-    int16_t saved_sync = song.g[G_SYNC], saved_swing = song.g[G_SWING], saved_random = song.g[G_INFO];
-    int16_t saved_bd = trk[0].p[P_GRIDS_BD], saved_sd = trk[0].p[P_GRIDS_SD], saved_hh = trk[0].p[P_GRIDS_HH];
     ui_power_on();
     mi_grids_initialized = 0u;
     mi_grids_enabled = 0u;
