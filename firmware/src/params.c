@@ -23,6 +23,7 @@ static const char *const N_M_XYMODE[] = {"SAME", "BUMP", "TILT"};
 static const char *const N_M_XYRANGE[] = {"2V", "5V", "+/-5V"};
 static const char *const N_M_XYSCALE[] = {"MAJOR", "TENTH"};
 static const char *const N_M_DEJAVU[] = {"OFF", "ON", "LOCK"};
+static const char *const N_M_TLEN[] = {"1", "2", "3", "4", "5", "6", "7", "8", "10", "12", "14", "16"};
 static const char *const N_M_YDIV[] = {"1/64", "1/48", "1/32", "1/24", "1/16", "1/12", "1/8", "1/6", "1/4", "1/3", "1/2", "1/1"};
 static const char *const N_ONOFF[] = {"OFF", "ON"};
 /* ANALOG's filter TYPE (1.5, #104; eng_analog.c): the SVF's low-pass (as always), band-pass, high-pass output */
@@ -190,7 +191,7 @@ static const param_desc_t TP[P_COUNT] = {
     [P_M_TMODEL] = PE("MODEL", N_M_TMODEL, 0),
     [P_M_TRANGE] = PE("RANGE", N_M_TRANGE, 1),
     [P_M_TDEJA] = PE("T DEJA", N_M_DEJAVU, 0),
-    [P_M_TLEN] = PD("LENGTH", F_STEPS, 1, 16, 16),
+    [P_M_TLEN] = PE("LENGTH", N_M_TLEN, 5),
     [P_M_TPW] = PD("PULSE", F_PCT, 0, 127, 64),
     [P_M_TPWS] = PD("PW STD", F_PCT, 0, 127, 0),
     [P_M_XMODE] = PE("X MODE", N_M_XYMODE, 0),

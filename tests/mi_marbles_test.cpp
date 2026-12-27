@@ -205,7 +205,7 @@ static int test_host_cv_mapping(void)
     ok &= mi_marbles_deja_vu(0.5f) == 0.5f;
     ok &= mi_marbles_deja_vu(0.53f) == 0.5f;
     ok &= mi_marbles_deja_vu(1.0f) == 1.0f;
-    printf("Marbles host CV normalization and original Deja Vu curve: %s\\n", ok ? "ok" : "FAIL");
+    printf("Marbles host CV normalization and original Deja Vu curve: %s\n", ok ? "ok" : "FAIL");
     return ok;
 }
 

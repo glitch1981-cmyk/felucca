@@ -1462,6 +1462,12 @@ static uint8_t mi_marbles_cv_note(float cv)
     return (uint8_t)clamp(note, 0, 127);
 }
 
+static uint8_t mi_marbles_length_from_index(int16_t value)
+{
+    static const uint8_t lengths[12] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 10u, 12u, 14u, 16u};
+    return lengths[clamp(value, 0, 11)];
+}
+
 static float mi_marbles_param(int16_t value)
 {
     return (float)clamp(value, 0, 127) * (1.0f / 127.0f);
@@ -1606,6 +1612,7 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
         uint8_t x_range = (uint8_t)clamp(trk[2].p[P_M_XRANGE], 0, 2);
         uint8_t y_range = (uint8_t)clamp(trk[2].p[P_M_YRANGE], 0, 2);
         float deja_vu = mi_marbles_deja_vu(mi_marbles_param(trk[1].p[P_M_DV]));
+        uint8_t t_length = mi_marbles_length_from_index(trk[1].p[P_M_TLEN]);
         mi_marbles_process(mi_marbles_clock, block_samples, mi_marbles_reset_pending,
             mi_marbles_param(trk[1].p[P_GRIDS_BD]),
             mi_marbles_param(trk[1].p[P_GRIDS_SD]),
@@ -1613,7 +1620,7 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
             (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 5),
             (uint8_t)clamp(trk[1].p[P_M_TRANGE], 0, 2),
             (uint8_t)clamp(trk[1].p[P_M_TDEJA], 0, 2),
-            (uint8_t)clamp(trk[1].p[P_M_TLEN], 1, 16),
+            t_length,
             deja_vu,
             mi_marbles_param(trk[1].p[P_M_TPW]),
             mi_marbles_param(trk[1].p[P_M_TPWS]),
