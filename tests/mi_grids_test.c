@@ -62,5 +62,23 @@ int main(void)
         check("per-part density isolates BD and HH", isolated);
     }
     check("middle density lane remains independently active", any_hit != 0u);
+
+    mi_grids_reset(&a);
+    mi_grids_set_drum_settings(&a, 128u, 128u, 0u, full);
+    mi_grids_set_options(&a, MI_GRIDS_DRUMS, 0u, 0u, 0u);
+    any_hit = 0u;
+    for (i = 0; i < 96u && !any_hit; ++i) {
+        mi_grids_tick_clock(&a, 1u);
+        any_hit = (uint8_t)(mi_grids_state(&a) & 0x07u);
+    }
+    check("trigger mode produces a gate before its pulse timeout", any_hit != 0u);
+    for (i = 0; i < 10u; ++i)
+        mi_grids_increment_pulse_counter(&a);
+    check("trigger mode holds the state for ten FM-1 samples",
+          (mi_grids_state(&a) & 0x07u) != 0u);
+    mi_grids_increment_pulse_counter(&a);
+    check("trigger mode clears after eleven samples at 44.1 kHz",
+          (mi_grids_state(&a) & 0x07u) == 0u);
+
     return failures ? 1 : 0;
 }
