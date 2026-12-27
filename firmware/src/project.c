@@ -782,9 +782,9 @@ static int proj_pack(project_store_t *out, const project_t *q)
         for (i = 0; i < FM6_PACKED; i++)
             if (q->fm6[t][i] > 127u) return 0;
     if (!chain_valid(&q->chain) || !motion_valid(&q->motion) || P_COUNT > 127u ||
-        !(q->rsv & PROJ_GENERATORS_MIGRATED) || !(q->rsv & PROJ_GEN_PARAMS_PACKED)) return 0;
+        !(q->rsv & PROJ_GENERATORS_MIGRATED)) return 0;
     memset(out, 0, sizeof *out); memcpy(b, &magic, 4); memcpy(b + 4, &size, 4);
-    memcpy(b + 8, q->g, sizeof q->g); b[62] = q->sel; b[63] = q->parts; b[64] = q->phys; b[65] = q->rsv; b[66] = PROJ_BASE_NP;
+    memcpy(b + 8, q->g, sizeof q->g); b[62] = q->sel; b[63] = q->parts; b[64] = q->phys; b[65] = q->rsv | PROJ_GEN_PARAMS_PACKED; b[66] = PROJ_BASE_NP;
     for (t = 0; t < NTRK; t++) {
         /* Keep the FUN10 parameter stream at its Grids-era count: common parameters
          * before Marbles, then the eight engine values. Marbles' 13 controls are in
@@ -890,13 +890,12 @@ static int proj_motion_v9(motion_store_t *m, const uint8_t *b)
 static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
 {
     uint32_t pos = 68u, t, i, magic, size, sum, np = b[66], v7 = st == PROJ_STORE_V7, v10 = st == PROJ_STORE_SIZE;
-    uint32_t legacy_gen = v10 && np == PROJ_BASE_NP + 3u;
     uint32_t name_off = st - 4u - PROJ_NAME_LEN, end = v7 ? name_off : name_off - NTRK * FM6_PACKED;
     uint32_t mot = v10 ? sizeof q->motion : PROJ_MOTION_V9, chn = v10 ? sizeof q->chain : sizeof(chain_v9_t);
     memcpy(&magic, b, 4); memcpy(&size, b + 4, 4); memcpy(&sum, b + st - 4u, 4);
     if (magic != (v7 ? PROJ_MAGIC_V7 : st == PROJ_STORE_V8 ? PROJ_MAGIC_V8 : st == PROJ_STORE_V9 ? PROJ_MAGIC_V9 : PROJ_MAGIC) ||
         size != st || sum != proj_hash(b, st - 4u) ||
-        np < 8u || (np > PROJ_BASE_NP && !legacy_gen) ||
+        np < 8u || np > PROJ_BASE_NP ||
         68u + NTRK * (np + 2u + NSTEP * 9u) + chn + mot > end)
         return 0;
     memset(q, 0, sizeof *q); q->magic = PROJ_MAGIC; q->size = sizeof *q;
@@ -906,21 +905,14 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
     if (v7 && (q->g[G_RTYPE] < 0 || q->g[G_RTYPE] > 1))   /* a FUN7 may still hold the old drum channel there */
         proj_rtype_room(q->g);
     for (t = 0; t < NTRK; t++) {
-        int16_t values[P_COUNT], mapped[P_COUNT], def[P_COUNT];
+        int16_t values[P_COUNT], def[P_COUNT];
         uint32_t common = np - 8u;
         for (i = 0; i < common; i++) { if (b[pos] > 191u) return 0; values[i] = (int16_t)b[pos++] - 64; }
         q->t[t].engine = b[pos++]; q->t[t].preset = b[pos++];
         if (q->t[t].engine >= NENGINES) return 0;
         for (i = 0; i < 8u; i++) { if (b[pos] > 191u) return 0; values[common + i] = (int16_t)b[pos++] - 64; }
         for (i = 0; i < P_COUNT; i++) def[i] = param_desc_of(q->t[t].engine, i)->def;
-        if (legacy_gen) {
-            for (i = 0; i < PROJ_BASE_E0; i++) mapped[i] = values[i];
-            for (i = 0; i < 3u; i++) q->t[t].mi_gen[i] = values[PROJ_BASE_E0 + i];
-            for (i = 0; i < 8u; i++) mapped[PROJ_BASE_E0 + i] = values[common + i];
-            params_by_count(q->t[t].p, mapped, PROJ_BASE_NP, def);
-        } else {
-            params_by_count(q->t[t].p, values, np, def);
-        }
+        params_by_count(q->t[t].p, values, np, def);
         for (i = 0; i < NSTEP; i++) {
             step_t *s = &q->t[t].step[i]; uint32_t meta, nd = 0;
             for (uint32_t j = 0; j < 4u; j++) {         /* (FUN10: bit 7 of note j is bit j of the nudge) */
