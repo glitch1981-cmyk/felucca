@@ -535,12 +535,15 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
         *valp = 0;
         return 0;
     }
+    /* Marbles owns fixed lanes: T controls live on Track 2, X controls on
+     * Track 3. Bind their pages to those owners, not to whichever track is
+     * currently selected; otherwise the UI edits values the generator ignores. */
     if (pg->fam == FAM_ARP && pg->id[0] == P_GRIDS_BD) {
-        *valp = &TSEL->p[id];
+        *valp = &trk[1].p[id];
         return &marbles_t_desc[slot];
     }
     if (pg->fam == FAM_ARP && pg->id[0] == P_GRIDS_HH) {
-        *valp = &TSEL->p[id];
+        *valp = &trk[2].p[id];
         return &marbles_x_desc[slot];
     }
     if (pg->scope == SC_STEP || pg->scope == SC_TRK) {
