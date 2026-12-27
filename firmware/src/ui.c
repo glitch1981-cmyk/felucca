@@ -429,7 +429,8 @@ static uint32_t layer_btn(void);
  * track's (its patch's operators, ui_fm6op.c) */
 static int page_visible(uint32_t i)
 {
-    if (PAGES[i].id[0] >= P_GRIDS_ENABLE && PAGES[i].id[0] <= P_GRIDS_HH)
+    if (PAGES[i].id[0] == G_SYNC ||
+        (PAGES[i].id[0] >= P_GRIDS_BD && PAGES[i].id[0] <= P_GRIDS_HH))
         return song.sel == 0u;                    /* Grids controls belong to Track 1 only */
     if (PAGES[i].scope == SC_TRACK && PAGES[i].id[0] >= P_LN0 && PAGES[i].id[0] <= P_LN7)
         return TSEL->eng_req % NENGINES == ENGI_DRUM;
