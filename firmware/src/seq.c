@@ -1333,7 +1333,7 @@ static void mi_grids_release(void)
 static void mi_grids_update_enable(void)
 {
     track_t *t = &trk[0];
-    uint8_t enabled = (uint8_t)(t->p[P_GRIDS_ENABLE] != 0);
+    uint8_t enabled = (uint8_t)(song.g[G_SYNC] != 0);
     if (!mi_grids_initialized) {
         mi_grids_init(&mi_grids, (uint16_t)rng());
         mi_grids_initialized = 1u;
@@ -1361,9 +1361,9 @@ static void mi_grids_update_enable(void)
             mi_grids_param_u8(t->p[P_GRIDS_HH])
         };
         mi_grids_set_drum_settings(&mi_grids,
-            mi_grids_param_u8(t->p[P_GRIDS_X]),
-            mi_grids_param_u8(t->p[P_GRIDS_Y]),
-            mi_grids_param_u8(t->p[P_GRIDS_RAND]), density);
+            mi_grids_param_u8(song.g[G_DRLVL]),
+            mi_grids_param_u8(song.g[G_DRREV]),
+            mi_grids_param_u8(song.g[G_INFO]), density);
         mi_grids_set_options(&mi_grids, MI_GRIDS_DRUMS, 0u, 1u, 0u);
     }
 }
