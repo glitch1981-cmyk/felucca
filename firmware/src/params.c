@@ -24,6 +24,7 @@ static const char *const N_M_XYMODE[] = {"SAME", "BUMP", "TILT"};
 static const char *const N_M_XYRANGE[] = {"2V", "5V", "+/-5V"};
 static const char *const N_M_XYSCALE[] = {"C MAJ", "C MIN", "PENTA", "PELOG", "BHAIRAV", "SHRI"};
 static const char *const N_M_DEJAVU[] = {"OFF", "ON", "LOCK"};
+static const char *const N_M_T_X_DEJA[] = {"T0X0", "T0X1", "T0X2", "T1X0", "T1X1", "T1X2", "T2X0", "T2X1", "T2X2"};
 static const char *const N_M_TLEN[] = {"1", "2", "2", "2", "2", "2", "2", "2", "2", "2", "2", "2", "3", "3", "3", "3", "3", "3", "3", "3", "3", "3", "3", "4", "4", "4", "4", "4", "4", "4", "4", "4", "4", "4", "4", "5", "5", "5", "5", "6", "6", "6", "6", "6", "6", "6", "6", "6", "6", "6", "6", "7", "7", "8", "8", "8", "8", "8", "8", "8", "8", "8", "10", "10", "10", "12", "12", "12", "12", "12", "12", "12", "14", "14", "16"};
 static const char *const N_M_YDIV[] = {"1/64", "1/48", "1/32", "1/24", "1/16", "1/12", "1/8", "1/6", "1/4", "1/3", "1/2", "1/1"};
 static const char *const N_ONOFF[] = {"OFF", "ON"};
@@ -105,7 +106,7 @@ static const param_desc_t TP[P_COUNT] = {
     [P_ED_FLT] = PD("FLT", F_BIPCT, -64, 63, 0),
     [P_ED_PIT] = PD("PIT", F_BIPCT, -64, 63, 0),
     [P_ED_SHP] = PD("SHP", F_BIPCT, -64, 63, 0),
-    [P_ED_FX] = PD("FX", F_BIPCT, -64, 63, 0),
+    [P_ED_FX] = PE("Y DIV", N_M_YDIV, 6),
     [P_LRATE] = PD("RATE", F_LFOHZ, 0, 127, 60),
     [P_LWAVE] = PE("WAVE", N_LWAVE, 0),
     [P_LPHASE] = PD("PHS", F_INT, 0, 127, 0),
@@ -191,23 +192,17 @@ static const param_desc_t TP[P_COUNT] = {
     [P_GRIDS_HH] = PD("HH", F_PCT, 0, 127, 64),
     [P_M_TMODEL] = PE("MODEL", N_M_TMODEL, 0),
     [P_M_TRANGE] = PE("RANGE", N_M_TRANGE, 1),
-    [P_M_TDEJA] = PE("T DEJA", N_M_DEJAVU, 0),
+    [P_M_TDEJA] = PE("T/X DV", N_M_T_X_DEJA, 0),
     [P_M_TLEN] = PE("LENGTH", N_M_TLEN, 37),
     [P_M_TPW] = PD("PULSE", F_PCT, 0, 127, 64),
     [P_M_TPWS] = PD("PW STD", F_PCT, 0, 127, 0),
     [P_M_XMODE] = PE("X MODE", N_M_XYMODE, 0),
     [P_M_XRANGE] = PE("X RANGE", N_M_XYRANGE, 2),
-    [P_M_XDEJA] = PE("X DEJA", N_M_DEJAVU, 0),
     [P_M_DV] = PD("DV AMT", F_PCT, 0, 127, 64),
     [P_M_XSCALE] = PE("X SCALE", N_M_XYSCALE, 0),
     [P_M_YSPREAD] = PD("Y SPRD", F_PCT, 0, 127, 64),
     [P_M_YBIAS] = PD("Y BIAS", F_PCT, 0, 127, 64),
     [P_M_YSTEPS] = PD("Y QUANT", F_PCT, 0, 127, 0),
-    [P_M_YDIV] = PE("Y DIV", N_M_YDIV, 6),
-    [P_M_YRANGE] = PE("Y RANGE", N_M_XYRANGE, 2),
-    [P_M_YDEJA] = PD("-", F_INT, 0, 0, 0),
-    [P_M_YLEN] = PD("-", F_INT, 0, 0, 0),
-    [P_M_YSCALE] = PD("-", F_INT, 0, 0, 0),
 };
 
 /* the INSERT's A B C as its TYPE means them (TP's ranges and defaults): the drives DRIVE TONE LEVEL, CRUSH BITS RATE
@@ -239,9 +234,9 @@ static const param_desc_t GP[G_COUNT] = {
     [G_RDAMP] = PD("DAMP", F_PCT, 0, 127, 60),
     [G_CRATE] = PD("CRT", F_LFOHZ, 0, 127, 40),
     [G_CDEPTH] = PD("CDP", F_PCT, 0, 127, 60),
-    /* Legacy global slots reused by Grids: G_SYNC is enable, G_DRLVL / G_DRREV are X / Y, G_INFO is randomness.
-     * G_MIDI is a hidden migration marker. These slots were inert in the current UI/transport before this feature. */
-    [G_MIDI] = PD("MIG", F_INT, 0, 127, 127),  /* migration marker for generator settings; legacy value was inert */
+    /* Legacy global slots reused by Grids/Marbles: G_MIDI is Y range, G_SYNC is Grids enable,
+     * G_DRLVL / G_DRREV are Grids X/Y, G_INFO is randomness. These slots were inert before this feature. */
+    [G_MIDI] = PE("Y RNG", N_M_XYRANGE, 2),    /* Marbles Y voltage range; legacy global slot was inert */
     [G_SYNC] = PE("GRID", N_ONOFF, 0),             /* Grids enable; legacy SYNC placeholder was never used */
 
     /* MIDI IN's routing, edited on MENU > MIDI > MIDI IN (1.2: menu_items.c MI_MIDIIN; up to 1.1.5 GLO > SYSTEM ROUT),
@@ -544,10 +539,10 @@ static const page_t PAGES[] = {
     {"MARBLES T3", FAM_ARP, SC_TRACK, GR_NONE, {P_M_TPW, P_M_TPWS, 0xFF, 0xFF}},
     {"MARBLES T4", FAM_ARP, SC_TRACK, GR_NONE, {P_M_DV, 0xFF, 0xFF, 0xFF}},
     {"MARBLES X", FAM_ARP, SC_TRACK, GR_NONE, {P_GRIDS_HH, P_GRIDS_SD, P_GRIDS_BD, 0xFF}},
-    {"MARBLES X2", FAM_ARP, SC_TRACK, GR_NONE, {P_M_XMODE, P_M_XRANGE, P_M_XDEJA, 0xFF}},
+    {"MARBLES X2", FAM_ARP, SC_TRACK, GR_NONE, {P_M_XMODE, P_M_XRANGE, 0xFF, 0xFF}},
     {"MARBLES X3", FAM_ARP, SC_TRACK, GR_NONE, {P_M_XSCALE, 0xFF, 0xFF, 0xFF}},
-    {"MARBLES Y", FAM_ARP, SC_TRACK, GR_NONE, {P_M_YSPREAD, P_M_YBIAS, P_M_YSTEPS, P_M_YDIV}},
-    {"MARBLES Y2", FAM_ARP, SC_TRACK, GR_NONE, {P_M_YRANGE, 0xFF, 0xFF, 0xFF}},
+    {"MARBLES Y", FAM_ARP, SC_TRACK, GR_NONE, {P_M_YSPREAD, P_M_YBIAS, P_M_YSTEPS, P_ED_FX}},
+    {"MARBLES Y2", FAM_ARP, SC_GLOBAL, GR_NONE, {G_MIDI, 0xFF, 0xFF, 0xFF}},
     /* HOME's pages (1.2): HOME tapped on HOME the MIXER (up to 1.1.5 GLO's; LEVEL PAN REV MUTE), again CLOCK (up to 1.1.5
      * GLO > GLOBAL; its TUNE is MENU > AUDIO's now), again HOME (ui.c home_tap) */
     {"MIXER", FAM_TRK, SC_TRK, GR_TRK, {0, 1, 2, 3}},
