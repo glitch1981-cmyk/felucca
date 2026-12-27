@@ -1106,6 +1106,8 @@ static int test_generator_swing(void)
 {
     int bad = 0, ok = 1;
     uint32_t even, odd;
+    song_t saved_song = song;
+    track_t saved_track = trk[0];
     mi_grids_t saved_grids = mi_grids;
     uint8_t saved_initialized = mi_grids_initialized;
     uint8_t saved_enabled = mi_grids_enabled;
@@ -1142,15 +1144,10 @@ static int test_generator_swing(void)
     mi_grids_enabled = saved_enabled;
     mi_grids_gate_mask = saved_gate_mask;
     mi_generators_step_index = saved_step_index;
-    song.g[G_SYNC] = saved_sync;
-    song.g[G_SWING] = saved_swing;
-    song.g[G_INFO] = saved_random;
-    trk[0].p[P_GRIDS_BD] = saved_bd;
-    trk[0].p[P_GRIDS_SD] = saved_sd;
-    trk[0].p[P_GRIDS_HH] = saved_hh;
+    song = saved_song;
+    trk[0] = saved_track;
     return bad;
 }
-
 static int test_marbles_page_ownership(void)
 {
     static const char *const page_names[] = {
