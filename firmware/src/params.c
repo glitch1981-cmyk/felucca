@@ -512,6 +512,8 @@ static const page_t PAGES[] = {
                                                              * (ui.c detail_on, ui_input.c sd_turn) */
     {"AUTOMATION", FAM_SEQ, SC_TRACK, GR_EVENTS, {0xFF, 0xFF, 0xFF, 0xFF}},  /* the locks, events, CHANCE and RATCH as a
                                                                              * list, PLAY and CLEAR (ui_events.c) */
+    {"GRIDS", FAM_SEQ, SC_TRACK, GR_NONE, {P_GRIDS_ENABLE, P_GRIDS_X, P_GRIDS_Y, P_GRIDS_RAND}},
+    {"GRID DENS", FAM_SEQ, SC_TRACK, GR_NONE, {P_GRIDS_BD, P_GRIDS_SD, P_GRIDS_HH, 0xFF}},
     /* HOME's pages (1.2): HOME tapped on HOME the MIXER (up to 1.1.5 GLO's; LEVEL PAN REV MUTE), again CLOCK (up to 1.1.5
      * GLO > GLOBAL; its TUNE is MENU > AUDIO's now), again HOME (ui.c home_tap) */
     {"MIXER", FAM_TRK, SC_TRK, GR_TRK, {0, 1, 2, 3}},
