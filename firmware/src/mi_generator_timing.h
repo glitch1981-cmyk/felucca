@@ -33,10 +33,10 @@ static inline uint8_t mi_generator_marbles_max_divider_index(
     static const uint8_t ratio_den[9] = {4u, 3u, 2u, 3u, 1u, 2u, 1u, 1u, 1u};
     static const uint8_t range_num[3] = {1u, 1u, 4u};
     static const uint8_t range_den[3] = {4u, 1u, 1u};
-    static const uint8_t model_multiplier[6] = {1u, 16u, 1u, 1u, 8u, 1u};
+    static const uint8_t model_multiplier[7] = {1u, 16u, 1u, 1u, 8u, 1u, 1u};
     int i;
     if (range > 2u) range = 2u;
-    if (model > 5u) model = 0u;
+    if (model > 6u) model = 0u;
     for (i = 8; i >= 0; --i) {
         uint64_t lhs = (uint64_t)24u * bpm * 32u *
                        ratio_num[i] * range_num[range] * model_multiplier[model];
