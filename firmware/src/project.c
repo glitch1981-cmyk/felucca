@@ -1571,7 +1571,7 @@ static uint32_t autosave_sig(void)
             int16_t v = motion_base_value(t, j);
             h = as_mix(h, &v, sizeof v);
         }
-        h = as_mix(h, mi_gen[k], sizeof mi_gen[k]);
+        h = as_mix(h, mi_gen[i], sizeof mi_gen[i]);
         h = as_mix(h, &t->eng_req, 1);
         h = as_mix(h, &t->preset, 1);
         h = as_mix(h, t->step, sizeof t->step);
