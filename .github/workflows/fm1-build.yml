@@ -60,7 +60,7 @@ jobs:
 
       - name: Build FM-1 firmware and FWSC package
         id: build
-        run: ./build.sh
+        run: AC79_SDK="$HOME/fw-AC79_AIoT_SDK" ./build.sh
 
       - name: Run full host regression suite
         run: tests/run_tests.sh
