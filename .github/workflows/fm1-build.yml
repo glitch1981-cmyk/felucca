@@ -19,7 +19,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Check out source and pinned submodules
         uses: actions/checkout@v4
@@ -44,21 +44,14 @@ jobs:
             https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"
 
       - name: Build FM-1 firmware and FWSC package
-        env:
-          JIELI_TOOLCHAIN: ${{ github.workspace }}/../.jieli/toolchain
-          AC79_SDK: ${{ github.workspace }}/../fw-AC79_AIoT_SDK
+        id: build
         run: ./build.sh
 
-      - name: Run focused generator host tests
-        run: |
-          cc -O2 -Ifirmware/src -o build/mi_grids_test \
-            tests/mi_grids_test.c firmware/src/mi_grids.c firmware/src/mi_grids_resources.c
-          ./build/mi_grids_test
-          cc -O2 -Ifirmware/src -o build/mod_test tests/mod_test.c -lm
-          ./build/mod_test
+      - name: Run full host regression suite
+        run: tests/run_tests.sh
 
       - name: Upload flashable package
-        if: success()
+        if: always() && steps.build.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: fm1-fwsc-${{ github.sha }}
