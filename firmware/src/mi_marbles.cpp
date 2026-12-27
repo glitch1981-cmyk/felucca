@@ -24,6 +24,7 @@ float ramp_external[MI_MARBLES_MAX_BLOCK];
 float ramp_master[MI_MARBLES_MAX_BLOCK];
 float ramp_slave_1[MI_MARBLES_MAX_BLOCK];
 float ramp_slave_2[MI_MARBLES_MAX_BLOCK];
+bool gate_buffer[MI_MARBLES_MAX_BLOCK * 2u];
 
 }
 
@@ -112,7 +113,9 @@ extern "C" void mi_marbles_process(const uint8_t *clock_flags, uint32_t n, uint8
     bool reset_t = reset != 0u;
     bool reset_xy = reset != 0u;
     const stmlib::GateFlags* clock = reinterpret_cast<const stmlib::GateFlags*>(clock_flags);
-    t_generator->Process(true, &reset_t, clock, ramps, reinterpret_cast<bool*>(gate_out), n);
+    t_generator->Process(true, &reset_t, clock, ramps, gate_buffer, n);
+    for (uint32_t i = 0; i < n * 2u; ++i)
+        gate_out[i] = gate_buffer[i] ? 1u : 0u;
     xy_generator->Process(marbles::CLOCK_SOURCE_INTERNAL_T1_T2_T3, x, y,
                           &reset_xy, clock, ramps, voltage_out, n);
 }
