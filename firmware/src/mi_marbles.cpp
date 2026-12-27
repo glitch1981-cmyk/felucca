@@ -135,6 +135,19 @@ extern "C" int16_t mi_marbles_cv_to_bipolar(float voltage, uint8_t range) {
     return (int16_t)result;
 }
 
+static float mi_marbles_u32_to_float(uint32_t value) {
+    union { float f; uint32_t u; } result;
+    uint32_t msb = 0u, significand;
+    if (!value) {
+        result.u = 0u;
+        return result.f;
+    }
+    while (value >> (msb + 1u)) ++msb;
+    significand = value << (23u - msb);
+    result.u = ((msb + 127u) << 23) | (significand & 0x7FFFFFu);
+    return result.f;
+}
+
 extern "C" void mi_marbles_init(uint32_t seed, uint32_t sample_rate) {
     random_generator = new (random_generator_storage) marbles::RandomGenerator();
     random_stream = new (random_stream_storage) marbles::RandomStream();
@@ -143,9 +156,9 @@ extern "C" void mi_marbles_init(uint32_t seed, uint32_t sample_rate) {
 
     random_generator->Init(seed ? seed : 1u);
     random_stream->Init(random_generator);
-    /* The FM-1 generator runs at the agreed 44.1 kHz production rate. */
-    (void)sample_rate;
-    const float marbles_sample_rate = 44100.0f;
+    /* Convert integer sample rate without the target's missing uint32->float helper.
+     * The FM-1 passes 44.1 kHz; host tests also exercise the original 32 kHz rate. */
+    const float marbles_sample_rate = mi_marbles_u32_to_float(sample_rate);
     t_generator->Init(random_stream, marbles_sample_rate);
     xy_generator->Init(random_stream, marbles_sample_rate);
 
