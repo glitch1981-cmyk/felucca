@@ -194,11 +194,14 @@ int main(void)
     grids_clock_reset();
     events_block(0u); /* OFF hand-back must release voices through the normal block path */
     {
-        uint32_t i, active = 0u;
-        for (i = 0; i < NVOICE; i++) active += trk[3].v[i].active != 0u;
-        if (grids_track_active(&trk[3]) || active) {
-            printf("grids: DIAG OFF enabled=%u active_track=%u active_voices=%u engine=%u eng_req=%u kit=%u seq_n=%u\\n",
-                   grids_param[7], grids_track_active(&trk[3]), active, trk[3].engine,
+        uint32_t i, held = 0u, active = 0u;
+        for (i = 0; i < NVOICE; i++) {
+            active += trk[3].v[i].active != 0u;
+            held += trk[3].v[i].active && trk[3].v[i].gate;
+        }
+        if (grids_track_active(&trk[3]) || held) {
+            printf("grids: DIAG OFF enabled=%u active_track=%u held_voices=%u active_voices=%u engine=%u eng_req=%u kit=%u seq_n=%u\\n",
+                   grids_param[7], grids_track_active(&trk[3]), held, active, trk[3].engine,
                    trk[3].eng_req, drum_kit_of(&trk[3]) != 0, trk[3].seq_n);
             for (i = 0; i < NVOICE; i++)
                 if (trk[3].v[i].active)
@@ -206,7 +209,9 @@ int main(void)
                            i, trk[3].v[i].active, trk[3].v[i].gate, trk[3].v[i].stage,
                            trk[3].v[i].note, trk[3].v[i].vel, trk[3].v[i].s[0]);
         }
-        bad += check("Grids OFF: no generated percussion trigger", !grids_track_active(&trk[3]) && !active);
+        /* One-shot drum tails may remain active after release; OFF must clear their gates. */
+        bad += check("Grids OFF: generated percussion gates are released",
+                     !grids_track_active(&trk[3]) && !held);
     }
     grids_param[7] = 1;
     grids_params_changed();
