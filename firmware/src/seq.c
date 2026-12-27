@@ -1642,9 +1642,10 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
 
     if (mi_marbles_enabled) {
         uint8_t x_range = (uint8_t)clamp(trk[2].p[P_M_XRANGE], 0, 2);
-        uint8_t y_range = (uint8_t)clamp(trk[2].p[P_M_YRANGE], 0, 2);
+        uint8_t y_range = (uint8_t)clamp(song.g[G_MIDI], 0, 2);
         uint8_t t_model = (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 5);
         uint8_t t_requested_range = (uint8_t)clamp(trk[1].p[P_M_TRANGE], 0, 2);
+        uint8_t deja_modes = (uint8_t)clamp(trk[1].p[P_M_TDEJA], 0, 8);
         uint16_t t_bpm = (uint16_t)clamp(song.g[G_BPM], 40, 240);
         uint8_t t_range = mi_generator_marbles_range_limit(t_requested_range, t_bpm, t_model);
         uint8_t t_rate = mi_generator_marbles_rate_limit(
@@ -1658,7 +1659,7 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
             mi_marbles_param(trk[1].p[P_GRIDS_HH]),
             t_model,
             t_range,
-            (uint8_t)clamp(trk[1].p[P_M_TDEJA], 0, 2),
+            (uint8_t)(deja_modes / 3u),
             t_length,
             deja_vu,
             mi_marbles_param(trk[1].p[P_M_TPW]),
@@ -1668,13 +1669,13 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
             mi_marbles_param(trk[2].p[P_GRIDS_BD]),
             (uint8_t)clamp(trk[2].p[P_M_XMODE], 0, 2),
             (uint8_t)clamp(trk[2].p[P_M_XRANGE], 0, 2),
-            (uint8_t)clamp(trk[2].p[P_M_XDEJA], 0, 2),
+            (uint8_t)(deja_modes % 3u),
             (uint8_t)clamp(trk[2].p[P_M_XSCALE], 0, 5),
             mi_marbles_param(trk[2].p[P_M_YSPREAD]),
             mi_marbles_param(trk[2].p[P_M_YBIAS]),
             mi_marbles_param(trk[2].p[P_M_YSTEPS]),
-            (uint8_t)clamp(trk[2].p[P_M_YDIV], 0, 11),
-            (uint8_t)clamp(trk[2].p[P_M_YRANGE], 0, 2),
+            (uint8_t)clamp(trk[2].p[P_ED_FX], 0, 11),
+            y_range,
             mi_marbles_gate, mi_marbles_cv);
         mi_marbles_reset_pending = 0u;
         {
