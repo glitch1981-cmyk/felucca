@@ -186,9 +186,6 @@ static const param_desc_t TP[P_COUNT] = {
     [P_ATSNS] = PE("AT", N_ATSNS, 0),
     [P_ATDST] = PE("ATDST", N_MDST, 0),
     [P_ATAMT] = PD("ATAMT", F_BIPCT, -64, 63, 0),
-    [P_GRIDS_BD] = PD("BD", F_PCT, 0, 127, 64),
-    [P_GRIDS_SD] = PD("SD", F_PCT, 0, 127, 64),
-    [P_GRIDS_HH] = PD("HH", F_PCT, 0, 127, 64),
     [P_M_TMODEL] = PE("MODEL", N_M_TMODEL, 0),
     [P_M_TRANGE] = PE("RANGE", N_M_TRANGE, 1),
     [P_M_TDEJA] = PE("T/X DV", N_M_T_X_DEJA, 0),
@@ -560,6 +557,9 @@ static const param_desc_t marbles_t_range_limited_desc =
 static const param_desc_t marbles_x_desc[3] = {
     PD("SPRD", F_PCT, 0, 127, 64), PD("BIAS", F_PCT, 0, 127, 64), PD("STEPS", F_PCT, 0, 127, 64)
 };
+static const param_desc_t grids_density_desc[3] = {
+    PD("BD", F_PCT, 0, 127, 64), PD("SD", F_PCT, 0, 127, 64), PD("HH", F_PCT, 0, 127, 64)
+};
 
 static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **valp)
 {
@@ -568,23 +568,31 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
         *valp = 0;
         return 0;
     }
+    if (pg->fam == FAM_SEQ && pg->id[0] == P_GRIDS_BD) {
+        *valp = &trk[0].mi_gen[id - P_GRIDS_BD];
+        return &grids_density_desc[slot];
+    }
     /* Marbles owns fixed lanes: T controls live on Track 2, X controls on
-     * Track 3. Bind their pages to those owners, not to whichever track is
-     * currently selected; otherwise the UI edits values the generator ignores. */
-    if (pg->fam == FAM_ARP &&
-        (pg->id[0] == P_GRIDS_BD || pg->id[0] == P_M_DV ||
-         (pg->id[0] >= P_M_TMODEL && pg->id[0] <= P_M_TPWS))) {
-        *valp = &trk[1].p[id];
-        if (pg->id[0] == P_GRIDS_BD) {
+     * Track 3. Bind their pages to those owners, not to the selected track. */
+    if (pg->fam == FAM_ARP && pg->id[0] == P_GRIDS_BD) {
+        *valp = &trk[1].mi_gen[id - P_GRIDS_BD];
+        if (slot == 0u) {
             uint8_t model = (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 6);
             uint8_t range = (uint8_t)clamp(trk[1].p[P_M_TRANGE], 0, 2);
             uint16_t bpm = (uint16_t)clamp(song.g[G_BPM], 40, 240);
-            uint8_t rate = (uint8_t)clamp(trk[1].p[P_GRIDS_BD], 0, 127);
-            if (slot == 0u &&
-                mi_generator_marbles_rate_limit(rate, range, bpm, model) != rate)
+            uint8_t rate = (uint8_t)clamp(trk[1].mi_gen[0], 0, 127);
+            if (mi_generator_marbles_rate_limit(rate, range, bpm, model) != rate)
                 return &marbles_t_rate_limited_desc;
-            return &marbles_t_desc[slot];
         }
+        return &marbles_t_desc[slot];
+    }
+    if (pg->fam == FAM_ARP && pg->id[0] == P_GRIDS_HH) {
+        *valp = &trk[2].mi_gen[id - P_GRIDS_BD];
+        return &marbles_x_desc[slot];
+    }
+    if (pg->fam == FAM_ARP &&
+        (pg->id[0] == P_M_DV || (pg->id[0] >= P_M_TMODEL && pg->id[0] <= P_M_TPWS))) {
+        *valp = &trk[1].p[id];
         if (pg->id[0] == P_M_TMODEL && slot == 1u) {
             uint8_t model = (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 5);
             uint8_t range = (uint8_t)clamp(trk[1].p[P_M_TRANGE], 0, 2);
@@ -593,10 +601,6 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
                 return &marbles_t_range_limited_desc;
         }
         return track_desc(&trk[1], id);
-    }
-    if (pg->fam == FAM_ARP && pg->id[0] == P_GRIDS_HH) {
-        *valp = &trk[2].p[id];
-        return &marbles_x_desc[slot];
     }
     if (pg->fam == FAM_ARP && pg->id[0] >= P_M_XMODE && pg->id[0] <= P_M_YSTEPS) {
         *valp = &trk[2].p[id];
@@ -610,7 +614,7 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
         *valp = &song.g[id];
         return &GP[id];
     }
-    if (pg->graph == GR_MOD)                          /* SRC DST AMT of the slot shown */
+    if (pg->graph == GR_MOD)
         id += 3u * mod_ui_slot;
     *valp = &TSEL->p[id];
     return track_desc(TSEL, id);
