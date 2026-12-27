@@ -1219,6 +1219,60 @@ static int test_marbles_page_ownership(void)
     return bad;
 }
 
+static int test_generator_page_visibility(void)
+{
+    static const char *const names[] = {"GRIDS", "GRID DENS", "MARBLES", "STEP", "ARP", "MIXER"};
+    uint32_t page[sizeof names / sizeof names[0]];
+    uint32_t i, j;
+    int bad = 0, ok = 1;
+    song_t saved_song = song;
+
+    ui_power_on();
+    for (j = 0; j < sizeof names / sizeof names[0]; ++j) {
+        page[j] = NPAGES;
+        for (i = 0; i < NPAGES; ++i)
+            if (str_eq(PAGES[i].title, names[j]))
+                page[j] = i;
+        ok &= page[j] < NPAGES;
+    }
+    if (!ok) {
+        bad += check("generator control pages are registered", 0);
+        song = saved_song;
+        return bad;
+    }
+
+    song.g[G_SYNC] = 0;
+    song.g[G_NAME] = 0;
+    song.sel = 0u;
+    ok &= page_visible(page[0]) && page_visible(page[1]) &&
+          !page_visible(page[2]) && page_visible(page[3]) &&
+          page_visible(page[4]) && page_visible(page[5]);
+
+    song.sel = 1u;
+    ok &= !page_visible(page[0]) && !page_visible(page[1]) &&
+          page_visible(page[2]) && page_visible(page[3]) &&
+          page_visible(page[4]) && page_visible(page[5]);
+
+    song.sel = 2u;
+    ok &= !page_visible(page[0]) && !page_visible(page[1]) &&
+          page_visible(page[2]) && page_visible(page[3]) &&
+          page_visible(page[4]) && page_visible(page[5]);
+
+    song.g[G_SYNC] = 1;
+    song.sel = 0u;
+    ok &= !page_visible(page[3]) && page_visible(page[4]) && page_visible(page[5]);
+    song.g[G_SYNC] = 0;
+    song.g[G_NAME] = 1;
+    song.sel = 1u;
+    ok &= page_visible(page[3]) && !page_visible(page[4]) && page_visible(page[5]);
+    song.sel = 2u;
+    ok &= page_visible(page[3]) && !page_visible(page[4]) && page_visible(page[5]);
+
+    bad += check("Grids/Marbles pages follow their owner tracks; generators hide STEP/ARP but keep MIXER", ok);
+    song = saved_song;
+    return bad;
+}
+
 static int test_tracks(void)
 {
     int bad = 0;
@@ -10170,6 +10224,7 @@ int main(void)
     bad += test_marbles_length_mapping();
     bad += test_generator_swing();
     bad += test_marbles_page_ownership();
+    bad += test_generator_page_visibility();
     bad += test_grid();
     bad += test_screen();
     bad += test_favorites();
