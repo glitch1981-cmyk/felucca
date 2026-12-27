@@ -18,7 +18,7 @@ static const char *const N_DTIME[] = {"1/4", "1/8", "1/16", "1/32", "8T", "16T",
                                       "1/8D", "1/16D", "1/4D"};
 static const char *const N_SCALE[] = {"CHR", "MAJ", "MIN", "DOR", "MIX", "PEN", "MPEN", "HARM",
                                     "PHRY", "LYD", "LOC", "MEL", "BLUES", "WHOLE", "DIMHW", "DIMWH"};
-static const char *const N_M_TMODEL[] = {"COMP", "CLUST", "DRUM", "INDEP", "DIV", "3STATE", "MARKOV"};
+static const char *const N_M_TMODEL[] = {"COMP", "CLUST", "DRUM", "INDEP", "DIV", "3STATE"};
 static const char *const N_M_TRANGE[] = {"1/4X", "1X", "4X"};
 static const char *const N_M_XYMODE[] = {"SAME", "BUMP", "TILT"};
 static const char *const N_M_XYRANGE[] = {"2V", "5V", "+/-5V"};
@@ -582,7 +582,7 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
          (pg->id[0] >= P_M_TMODEL && pg->id[0] <= P_M_TPWS))) {
         *valp = &trk[1].p[id];
         if (pg->id[0] == P_GRIDS_BD) {
-            uint8_t model = (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 6);
+            uint8_t model = (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 5);
             uint8_t range = (uint8_t)clamp(trk[1].p[P_M_TRANGE], 0, 2);
             uint16_t bpm = (uint16_t)clamp(song.g[G_BPM], 40, 240);
             uint8_t rate = (uint8_t)clamp(trk[1].p[P_GRIDS_BD], 0, 127);
@@ -592,7 +592,7 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
             return &marbles_t_desc[slot];
         }
         if (pg->id[0] == P_M_TMODEL && slot == 1u) {
-            uint8_t model = (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 6);
+            uint8_t model = (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 5);
             uint8_t range = (uint8_t)clamp(trk[1].p[P_M_TRANGE], 0, 2);
             uint16_t bpm = (uint16_t)clamp(song.g[G_BPM], 40, 240);
             if (mi_generator_marbles_range_limit(range, bpm, model) != range)
