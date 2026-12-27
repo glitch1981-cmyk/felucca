@@ -63,6 +63,7 @@ static uint32_t trk_index(const track_t *t) { return (uint32_t)(t - trk); }
 /* Mutable Instruments Grids: Track 1 event source. Its own phase and RNG are
  * independent; only its 24-PPQN clock advances from Felucca's transport. */
 #include "mi_marbles.h"
+#include "mi_generator_timing.h"
 
 static mi_grids_t mi_grids;
 static uint8_t mi_grids_initialized, mi_grids_enabled, mi_grids_gate_mask;
@@ -1448,11 +1449,9 @@ static void mi_marbles_update_enable(void)
 
 static uint32_t mi_generator_step_length(uint32_t beat)
 {
-    uint32_t base = beat / 8u;
-    uint32_t swing = (uint32_t)clamp(song.g[G_SWING], 0, 100);
-    uint32_t amount = (uint32_t)((uint64_t)base * swing / 250u);
-    /* Use Felucca's native global swing phase: even 32nd steps lengthen, odd steps shorten. */
-    return (mi_generators_step_index & 1u) ? base - amount : base + amount;
+    /* Use Felucca's native track + global swing amount with Grids' original two-step phase. */
+    return mi_generator_step_length_for_swing(beat, (uint32_t)track_swing(&trk[0]),
+                                               mi_generators_step_index);
 }
 
 static uint8_t mi_marbles_cv_note(float cv)
