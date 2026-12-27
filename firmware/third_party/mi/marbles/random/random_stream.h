@@ -67,7 +67,36 @@ class RandomStream {
   
   inline float GetFloat() {
     uint32_t word = GetWord();
-    return static_cast<float>(word) / 4294967296.0f;
+    if (!word) return 0.0f;
+
+    /* Exact IEEE-754 equivalent of float(word) / 2^32, without the
+     * target's missing uint32->float soft-float helper. */
+    uint32_t msb = 0u;
+    for (uint32_t v = word; v >>= 1; ) ++msb;
+
+    uint32_t exponent = msb + 95u;
+    uint32_t significand;
+    if (msb <= 23u) {
+      significand = word << (23u - msb);
+    } else {
+      uint32_t shift = msb - 23u;
+      significand = word >> shift;
+      uint32_t mask = (1u << shift) - 1u;
+      uint32_t remainder = word & mask;
+      uint32_t halfway = 1u << (shift - 1u);
+      if (remainder > halfway ||
+          (remainder == halfway && (significand & 1u))) {
+        ++significand;
+        if (significand == 0x1000000u) {
+          significand >>= 1;
+          ++exponent;
+        }
+      }
+    }
+
+    union { float f; uint32_t u; } result;
+    result.u = (exponent << 23) | (significand & 0x7FFFFFu);
+    return result.f;
   }
   
  private:
