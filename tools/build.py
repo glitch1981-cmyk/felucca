@@ -234,6 +234,9 @@ def build_app():
         FW / "third_party" / "mi" / "marbles" / "random" / "lag_processor.cc",
         FW / "third_party" / "mi" / "marbles" / "ramp" / "ramp_extractor.cc",
         FW / "third_party" / "mi" / "marbles" / "resources.cc",
+        # STMLib lookup tables and static RNG state used by the original Marbles code.
+        FW / "src" / "mi" / "stmlib" / "dsp" / "units.cc",
+        FW / "src" / "mi" / "stmlib" / "utils" / "random.cc",
     ]
     marbles_objects = [OUT / ("mi_" + src.stem + ".o") for src in marbles_sources]
     marbles_flags = [*flags, "-x", "c++", "-std=c++11", "-fno-exceptions", "-fno-rtti",
