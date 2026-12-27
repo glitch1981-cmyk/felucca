@@ -322,9 +322,9 @@ typedef struct track {
     uint8_t lfo_wrap;            /* the LFO's phase wrapped this block: its S&H is drawn after the parts (voice.c) */
     uint32_t esync_k[3];         /* ATK's step, DEC's and REL's coefficient (Q16) this block (voice.c esync_coef) */
     uint8_t spread_on;           /* SPREAD this block (fx.c mix_part, voice.c track_render) */
-    uint8_t rsv_sz[25];          /* preserve the 16-byte track stride after three Grids parameters (+6 B) */
+    uint8_t rsv_sz[21];          /* preserve the 16-byte track stride after Grids + Marbles modulation state (+4 B) */
 #else
-    uint8_t rsv_sz[22];          /* preserve the 16-byte track stride after three Grids parameters (+6 B) */
+    uint8_t rsv_sz[18];          /* preserve the 16-byte track stride after Grids + Marbles modulation state (+4 B) */
 #endif
     int16_t armp, aholdp;        /* P_AMODE / P_AHOLD as last seen by the ISR */
     /* engine switch (voice.c engine_block): the old engine's voices fade out, then it switches */
@@ -337,6 +337,7 @@ typedef struct track {
     uint8_t m_vel, m_key, m_vi;  /* the latest note-on: velocity, note, voice index (per-block destinations) */
     uint8_t sp_alt;              /* SPREAD: the side the next voice starts on (alternating, voice.c voice_start) */
     int16_t m_rnd;               /* .. its RAND */
+    int16_t marbles_x2, marbles_y; /* Marbles' unused X2 / Y outputs, Q15 bipolar modulation sources */
     int32_t m_env;               /* the amp envelope of voice m_vi, last block (Q15) */
 } track_t;
 /* the audio ISR indexes trk[] with a multiply by a small immediate and a shift while the size is a multiple of 16; 1.5's
