@@ -147,6 +147,45 @@ extern "C" void mi_marbles_init(uint32_t seed, uint32_t sample_rate) {
     }
 }
 
+static const float mi_marbles_rate_u7[128] = {
+    -60.0000000f, -59.0551186f, -58.1102371f, -57.1653557f,
+    -56.2204742f, -55.2755890f, -54.3307076f, -53.3858261f,
+    -52.4409447f, -51.4960632f, -50.5511818f, -49.6063004f,
+    -48.6614151f, -47.7165375f, -46.7716522f, -45.8267708f,
+    -44.8818893f, -43.9370079f, -42.9921265f, -42.0472412f,
+    -41.1023636f, -40.1574783f, -39.2125969f, -38.2677155f,
+    -37.3228340f, -36.3779526f, -35.4330711f, -34.4881897f,
+    -33.5433044f, -32.5984268f, -31.6535416f, -30.7086601f,
+    -29.7637787f, -28.8188972f, -27.8740158f, -26.9291344f,
+    -25.9842529f, -25.0393677f, -24.0944862f, -23.1496048f,
+    -22.2047234f, -21.2598419f, -20.3149605f, -19.3700790f,
+    -18.4251938f, -17.4803123f, -16.5354309f, -15.5905495f,
+    -14.6456680f, -13.7007866f, -12.7559052f, -11.8110237f,
+    -10.8661423f, -9.92125702f, -8.97637558f, -8.03149414f,
+    -7.08661270f, -6.14173126f, -5.19684982f, -4.25196838f,
+    -3.30708313f, -2.36220551f, -1.41732025f, -0.472442627f,
+    0.472442627f, 1.41732025f, 2.36220551f, 3.30708313f,
+    4.25196838f, 5.19684601f, 6.14173126f, 7.08660889f,
+    8.03149414f, 8.97637939f, 9.92126465f, 10.8661423f,
+    11.8110275f, 12.7559052f, 13.7007904f, 14.6456680f,
+    15.5905533f, 16.5354309f, 17.4803162f, 18.4251938f,
+    19.3700790f, 20.3149567f, 21.2598419f, 22.2047195f,
+    23.1496124f, 24.0944901f, 25.0393753f, 25.9842529f,
+    26.9291382f, 27.8740158f, 28.8189011f, 29.7637787f,
+    30.7086639f, 31.6535416f, 32.5984268f, 33.5433044f,
+    34.4881897f, 35.4330673f, 36.3779526f, 37.3228302f,
+    38.2677155f, 39.2126007f, 40.1574860f, 41.1023636f,
+    42.0472488f, 42.9921265f, 43.9370117f, 44.8818893f,
+    45.8267746f, 46.7716522f, 47.7165375f, 48.6614151f,
+    49.6063004f, 50.5511780f, 51.4960632f, 52.4409409f,
+    53.3858337f, 54.3307114f, 55.2755890f, 56.2204742f,
+    57.1653595f, 58.1102371f, 59.0551147f, 60.0000000f
+};
+
+static float mi_marbles_rate_from_u7(uint8_t value) {
+    return mi_marbles_rate_u7[value & 0x7Fu];
+}
+
 static float mi_marbles_normalize(uint8_t value) {
     return static_cast<float>(value) * (1.0f / 127.0f);
 }
@@ -174,7 +213,7 @@ extern "C" void mi_marbles_process_raw(const uint8_t *clock_flags, uint32_t n, u
 
     t_generator->set_model(static_cast<marbles::TGeneratorModel>(t_model <= 6u ? t_model : 0u));
     t_generator->set_range(static_cast<marbles::TGeneratorRange>(t_range <= marbles::T_GENERATOR_RANGE_4X ? t_range : marbles::T_GENERATOR_RANGE_1X));
-    t_generator->set_rate(mi_marbles_rate_from_normalized(mi_marbles_normalize(t_rate)));
+    t_generator->set_rate(mi_marbles_rate_from_u7(t_rate));
     t_generator->set_bias(mi_marbles_normalize(t_bias));
     t_generator->set_jitter(mi_marbles_normalize(t_jitter));
     float deja_vu = mi_marbles_deja_vu(mi_marbles_normalize(deja_vu_amount));
