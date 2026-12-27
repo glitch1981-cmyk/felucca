@@ -81,6 +81,7 @@ enum {                          /* per-track parameters */
     P_ATSNS, P_ATDST, P_ATAMT,                 /* 1.8: AFTERTOUCH: the keys' pressure (keytouch.c) and its routing (mod.c) */
     /* Grids generator controls. Common parameters stay before P_E0 so old project/preset layouts map by count. */
     P_GRIDS_BD, P_GRIDS_SD, P_GRIDS_HH,
+    P_M_TMODEL, P_M_TRANGE, P_M_TDEJA, P_M_TLEN, P_M_TPW, P_M_TPWS,
     P_E0, P_E1, P_E2, P_E3, P_E4, P_E5, P_E6, P_E7,
     P_COUNT
 };

@@ -60,22 +60,24 @@ extern "C" void mi_marbles_init(uint32_t seed, uint32_t sample_rate) {
 
 extern "C" void mi_marbles_process(const uint8_t *clock_flags, uint32_t n, uint8_t reset,
                                    float t_rate, float t_bias, float t_jitter,
+                                   uint8_t t_model, uint8_t t_range, float t_deja_vu,
+                                   uint8_t t_length, float t_pulse_width_mean, float t_pulse_width_std,
                                    float x_spread, float x_bias, float x_steps,
                                    uint8_t *gate_out, float *voltage_out) {
     if (!t_generator || !xy_generator || !clock_flags || !gate_out || !voltage_out ||
         n == 0u || n > MI_MARBLES_MAX_BLOCK)
         return;
 
-    t_generator->set_model(marbles::T_GENERATOR_MODEL_COMPLEMENTARY_BERNOULLI);
-    t_generator->set_range(marbles::T_GENERATOR_RANGE_1X);
+    t_generator->set_model(static_cast<marbles::TGeneratorModel>(t_model <= marbles::T_GENERATOR_MODEL_MARKOV ? t_model : 0u));
+    t_generator->set_range(static_cast<marbles::TGeneratorRange>(t_range <= marbles::T_GENERATOR_RANGE_4X ? t_range : marbles::T_GENERATOR_RANGE_1X));
     /* The original TGenerator rate control is 0..96; the FM-1 page stores 0..127. */
     t_generator->set_rate(t_rate * 96.0f);
     t_generator->set_bias(t_bias);
     t_generator->set_jitter(t_jitter);
-    t_generator->set_deja_vu(0.0f);
-    t_generator->set_length(16);
-    t_generator->set_pulse_width_mean(0.5f);
-    t_generator->set_pulse_width_std(0.0f);
+    t_generator->set_deja_vu(t_deja_vu);
+    t_generator->set_length(t_length < 1u ? 1 : t_length > 16u ? 16 : t_length);
+    t_generator->set_pulse_width_mean(t_pulse_width_mean);
+    t_generator->set_pulse_width_std(t_pulse_width_std);
 
     marbles::GroupSettings x;
     x.control_mode = marbles::CONTROL_MODE_IDENTICAL;

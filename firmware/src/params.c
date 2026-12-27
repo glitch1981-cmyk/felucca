@@ -17,6 +17,8 @@ static const char *const N_DTIME[] = {"1/4", "1/8", "1/16", "1/32", "8T", "16T",
                                       "1/8D", "1/16D", "1/4D"};
 static const char *const N_SCALE[] = {"CHR", "MAJ", "MIN", "DOR", "MIX", "PEN", "MPEN", "HARM",
                                     "PHRY", "LYD", "LOC", "MEL", "BLUES", "WHOLE", "DIMHW", "DIMWH"};
+static const char *const N_M_TMODEL[] = {"COMP", "CLUST", "DRUM", "INDEP", "DIV", "3STATE", "MARKOV"};
+static const char *const N_M_TRANGE[] = {"1/4X", "1X", "4X"};
 static const char *const N_ONOFF[] = {"OFF", "ON"};
 /* ANALOG's filter TYPE (1.5, #104; eng_analog.c): the SVF's low-pass (as always), band-pass, high-pass output */
 static const char *const N_FTYPE[] = {"LP", "BP", "HP"};
@@ -180,6 +182,12 @@ static const param_desc_t TP[P_COUNT] = {
     [P_GRIDS_BD] = PD("BD", F_PCT, 0, 127, 64),
     [P_GRIDS_SD] = PD("SD", F_PCT, 0, 127, 64),
     [P_GRIDS_HH] = PD("HH", F_PCT, 0, 127, 64),
+    [P_M_TMODEL] = PE("MODEL", N_M_TMODEL, 0),
+    [P_M_TRANGE] = PE("RANGE", N_M_TRANGE, 1),
+    [P_M_TDEJA] = PD("DEJA", F_PCT, 0, 127, 0),
+    [P_M_TLEN] = PD("LENGTH", F_STEPS, 1, 16, 16),
+    [P_M_TPW] = PD("PULSE", F_PCT, 0, 127, 0),
+    [P_M_TPWS] = PD("PW STD", F_PCT, 0, 127, 0),
 };
 
 /* the INSERT's A B C as its TYPE means them (TP's ranges and defaults): the drives DRIVE TONE LEVEL, CRUSH BITS RATE
@@ -512,6 +520,8 @@ static const page_t PAGES[] = {
     {"GRID DENS", FAM_SEQ, SC_TRACK, GR_NONE, {P_GRIDS_BD, P_GRIDS_SD, P_GRIDS_HH, 0xFF}},
     {"MARBLES", FAM_ARP, SC_GLOBAL, GR_NONE, {G_NAME, 0xFF, 0xFF, 0xFF}},
     {"MARBLES T", FAM_ARP, SC_TRACK, GR_NONE, {P_GRIDS_BD, P_GRIDS_SD, P_GRIDS_HH, 0xFF}},
+    {"MARBLES T2", FAM_ARP, SC_TRACK, GR_NONE, {P_M_TMODEL, P_M_TRANGE, P_M_TDEJA, P_M_TLEN}},
+    {"MARBLES T3", FAM_ARP, SC_TRACK, GR_NONE, {P_M_TPW, P_M_TPWS, 0xFF, 0xFF}},
     {"MARBLES X", FAM_ARP, SC_TRACK, GR_NONE, {P_GRIDS_HH, P_GRIDS_SD, P_GRIDS_BD, 0xFF}},
     /* HOME's pages (1.2): HOME tapped on HOME the MIXER (up to 1.1.5 GLO's; LEVEL PAN REV MUTE), again CLOCK (up to 1.1.5
      * GLO > GLOBAL; its TUNE is MENU > AUDIO's now), again HOME (ui.c home_tap) */
