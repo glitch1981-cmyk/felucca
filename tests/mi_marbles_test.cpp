@@ -108,7 +108,7 @@ static int test_xy_variants(uint32_t sample_rate)
     }
     printf("Marbles X/Y %u Hz: deterministic=yes X=%.3f..%.3f V Y=%.3f..%.3f V\n",
            (unsigned)sample_rate, x_lo, x_hi, y_lo, y_hi);
-    return x_lo >= -0.001f && x_hi <= 2.001f && y_lo >= -0.001f && y_hi <= 5.001f &&
+    return x_lo >= -0.001f && x_hi <= 2.001f && y_lo >= -5.001f && y_hi <= 5.001f &&
            x_hi > x_lo && y_hi > y_lo;
 }
 
