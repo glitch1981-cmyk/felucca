@@ -7,7 +7,7 @@
 #include "mi_generator_timing.h"
 
 static const uint32_t kBlock = 128u;
-static const uint32_t kBlocks = 128u;
+static const uint32_t kBlocks = 1024u;
 static const uint32_t kSamples = kBlock * kBlocks;
 
 static uint8_t clock_flags[kSamples];
