@@ -740,6 +740,16 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
         return 0;
     memset(q, 0, sizeof *q); q->magic = PROJ_MAGIC; q->size = sizeof *q;
     memcpy(q->g, b + 8, sizeof q->g); q->sel = b[62]; q->parts = b[63]; q->phys = b[64];
+    /* The old G_MIDI/G_SYNC/G_INFO/G_DRLVL/G_DRREV slots were inert. G_MIDI
+     * now marks initialized generator settings; migrate every pre-Grids project
+     * to a centered map, disabled Grids and zero randomness. */
+    if (q->g[G_MIDI] < 64) {
+        q->g[G_SYNC] = 0;
+        q->g[G_DRLVL] = 64;
+        q->g[G_DRREV] = 64;
+        q->g[G_INFO] = 0;
+        q->g[G_MIDI] = 127;
+    }
     if (v7 && (q->g[G_RTYPE] < 0 || q->g[G_RTYPE] > 1))   /* a FUN7 may still hold the old drum channel there */
         proj_rtype_room(q->g);
     for (t = 0; t < NTRK; t++) {
