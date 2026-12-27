@@ -1440,7 +1440,7 @@ static void mi_marbles_update_enable(void)
     uint8_t enabled = (uint8_t)(song.g[G_NAME] != 0);
     uint32_t i;
     if (enabled && !mi_marbles_initialized) {
-        mi_marbles_init((uint32_t)rng(), 44100.0f);
+        mi_marbles_init((uint32_t)rng(), 44100u);
         mi_marbles_initialized = 1u;
     }
     if (enabled == mi_marbles_enabled)
