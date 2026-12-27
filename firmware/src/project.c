@@ -119,6 +119,7 @@
 #define PROJ_NAME_LEN 12u                      /* the name: FUN7 bytes PROJ_NAME_OFF.. (the reserved tail's end) */
 typedef struct {                               /* one track */
     int16_t p[P_COUNT];
+    int16_t mi_gen[3];                          /* generator-only controls, stored in FUN10's reserved 12-byte plane */
     uint8_t engine, preset;
     step_t step[NSTEP];
 } proj_trk_t;
@@ -167,14 +168,17 @@ _Static_assert(sizeof(project_v5_t) == 3352u && sizeof(project_v6_t) == 3388u, "
 #define PROJ_STORE_V7 3388u                    /* FUN7 */
 #define PROJ_NAME_OFF (PROJ_STORE_SIZE - 4u - PROJ_NAME_LEN)
 #define PROJ_FM6_OFF (PROJ_NAME_OFF - NTRK * FM6_PACKED)
-/* 1.5.5 (#202): MIDI IN TRACK, the last 3 of FUN10's spare bytes (just before the patches; one byte remains
- * before this three-byte field after Grids lane-density parameters). 24 bits LE: bits 5k..5k+4 track k's channel
+/* 1.5.5 (#202): MIDI IN TRACK, the last 3 bytes before the patches. The preceding
+ * 13 bytes hold the four tracks' 3 generator controls (12 bytes) and one spare byte.
+ * 24 bits LE: bits 5k..5k+4 track k's channel
  * as song.mch holds it (0..15 its distance up from channel k + 1, 16 OMNI, 17 OFF; 18..31 read as 0), bit 23 set: MIDI IN
  * is TRACK. Then the globals' G_ROUTE holds the block TRACK falls back to (proj_route_fallback: the block its four
  * channels make, else CH1-4), which is all a firmware before 1.5.5 reads (these bytes it never did): a TRACK project plays
  * there as that block. Every project before has them 0: channels 1..4, MIDI IN as its G_ROUTE says */
 #define PROJ_MIDI_OFF (PROJ_FM6_OFF - 3u)
+#define PROJ_GEN_PARAMS_OFF (PROJ_MIDI_OFF - 13u)
 #define PROJ_GENERATORS_MIGRATED 0x01u
+#define PROJ_GEN_PARAMS_PACKED 0x02u
 #define PROJ_BASE_E0 P_M_TMODEL
 #define PROJ_BASE_NP (PROJ_BASE_E0 + 8u)
 #define PROJ_MARBLES_PARAM_COUNT 13u
@@ -185,8 +189,8 @@ _Static_assert(P_E0 - PROJ_BASE_E0 == PROJ_MARBLES_PARAM_COUNT && P_COUNT == 127
                "Marbles controls stay below the 7-bit motion-ID boundary");
 _Static_assert(PROJ_MARBLES_META_MARK < NTRK * FM6_PACKED,
                "Marbles project metadata fits in unused FM6 patch high bits");
-_Static_assert(68u + NTRK * (PROJ_BASE_NP + 2u + NSTEP * 9u) + sizeof(chain_config_t) + sizeof(motion_store_t) <= PROJ_MIDI_OFF,
-               "base track parameters, chain and motion must fit before MIDI metadata");
+_Static_assert(68u + NTRK * (PROJ_BASE_NP + 2u + NSTEP * 9u) + sizeof(chain_config_t) + sizeof(motion_store_t) <= PROJ_GEN_PARAMS_OFF,
+               "base track parameters, chain, motion and generator controls must fit before MIDI metadata");
 /* 1.8.6 (#357): the User Bank sound of each track: 8 bytes, four slots + 1 (0 none), then four tags of the sounds
  * (proj_user_tag: a slot saved over since names nothing). No 8 spare bytes are left, so they ride in bit 7 of the first
  * 64 patch bytes at PROJ_FM6_OFF, bit j of byte i in byte 8i + j (a patch byte is 0..127): every project before has
@@ -299,6 +303,7 @@ static void proj_trk_from(proj_trk_t *d, const int16_t *p, uint32_t np, uint8_t 
     for (k = 0; k < P_E0; k++)
         def[k] = TP[k].def;
     params_by_count(d->p, p, np, def);
+    d->mi_gen[0] = d->mi_gen[1] = d->mi_gen[2] = 64;
     d->engine = engine;                         /* (indices 0..7 of formats 1 and 2 as they were) */
     d->preset = preset;
     for (k = 0; k < NSTEP; k++) {
@@ -357,9 +362,12 @@ static void proj_generators_migrate(project_t *q)
         }
         q->g[G_MIDI] = GP[G_MIDI].def;       /* Marbles Y range: bipolar +/-5 V */
         q->t[2].p[P_ED_FX] = TP[P_ED_FX].def; /* Marbles Y divider: original 1/8 default */
+        for (uint32_t t = 0; t < NTRK; t++)
+            q->t[t].mi_gen[0] = q->t[t].mi_gen[1] = q->t[t].mi_gen[2] = 64;
         q->rsv |= PROJ_GENERATORS_MIGRATED;
-        q->sum = proj_sum(q);
     }
+    q->rsv |= PROJ_GEN_PARAMS_PACKED;
+    q->sum = proj_sum(q);
 }
 
 /* PHYS tracks of a project written before PROJ_PHYS (see the top) -> today's: DUST as MODAL bowed, MODEL
@@ -532,6 +540,7 @@ static int proj_from_v1(project_t *q, const project_v1_t *v1, int n)
         uint32_t k;
         for (k = 0; k < P_COUNT; k++)
             q->t[i].p[k] = param_desc_of(trk_def_engine(i), k)->def;
+        q->t[i].mi_gen[0] = q->t[i].mi_gen[1] = q->t[i].mi_gen[2] = 64;
         q->t[i].engine = (uint8_t)trk_def_engine(i);
         q->t[i].preset = PROJ_DEF_SOUND;
         for (k = 0; k < NSTEP; k++)
@@ -733,6 +742,24 @@ static void proj_marbles_unpack(project_t *q, const uint8_t *b)
         *proj_marbles_param(q, i) = (int16_t)v;
     }
 }
+static int proj_gen_pack(uint8_t *b, const project_t *q)
+{
+    uint32_t t, j;
+    for (t = 0; t < NTRK; t++)
+        for (j = 0; j < 3u; j++) {
+            int16_t v = q->t[t].mi_gen[j];
+            if (v < 0 || v > 127) return 0;
+            b[PROJ_GEN_PARAMS_OFF + t * 3u + j] = (uint8_t)v;
+        }
+    return 1;
+}
+static void proj_gen_unpack(project_t *q, const uint8_t *b)
+{
+    uint32_t t, j;
+    for (t = 0; t < NTRK; t++)
+        for (j = 0; j < 3u; j++)
+            q->t[t].mi_gen[j] = b[PROJ_GEN_PARAMS_OFF + t * 3u + j] & 127u;
+}
 
 /* A stable serialized schema: first header retains FUN6's fields; at byte66
  * np, format flags, then four byte-param tracks and nine-byte steps; FUN8: the patches at PROJ_FM6_OFF. */
@@ -742,7 +769,8 @@ static int proj_pack(project_store_t *out, const project_t *q)
     for (t = 0; t < NTRK; t++)
         for (i = 0; i < FM6_PACKED; i++)
             if (q->fm6[t][i] > 127u) return 0;
-    if (!chain_valid(&q->chain) || !motion_valid(&q->motion) || P_COUNT > 127u || !(q->rsv & PROJ_GENERATORS_MIGRATED)) return 0;
+    if (!chain_valid(&q->chain) || !motion_valid(&q->motion) || P_COUNT > 127u ||
+        !(q->rsv & PROJ_GENERATORS_MIGRATED) || !(q->rsv & PROJ_GEN_PARAMS_PACKED)) return 0;
     memset(out, 0, sizeof *out); memcpy(b, &magic, 4); memcpy(b + 4, &size, 4);
     memcpy(b + 8, q->g, sizeof q->g); b[62] = q->sel; b[63] = q->parts; b[64] = q->phys; b[65] = q->rsv; b[66] = PROJ_BASE_NP;
     for (t = 0; t < NTRK; t++) {
@@ -773,7 +801,7 @@ static int proj_pack(project_store_t *out, const project_t *q)
             b[pos++] = (uint8_t)(s->probability | (r >> 1) << 7);
         }
     }
-    if (pos + sizeof q->chain + sizeof q->motion > PROJ_MIDI_OFF) return 0;
+    if (pos + sizeof q->chain + sizeof q->motion > PROJ_GEN_PARAMS_OFF) return 0;
     memcpy(b + pos, &q->chain, sizeof q->chain); pos += sizeof q->chain;
     {
         motion_store_t stored_motion = q->motion;
@@ -781,6 +809,7 @@ static int proj_pack(project_store_t *out, const project_t *q)
         memcpy(b + pos, &stored_motion, sizeof stored_motion);
     }
     proj_midi_pack(b, q);
+    if (!proj_gen_pack(b, q)) return 0;
     memcpy(b + PROJ_FM6_OFF, q->fm6, sizeof q->fm6);
     for (i = 0; i < 16u * NTRK; i++)                    /* (PROJ_FM6_OFF: the User Bank sounds) */
         b[PROJ_FM6_OFF + i] |= (uint8_t)(((i / 8u < NTRK ? q->user[i / 8u] : q->utag[i / 8u - NTRK]) >> (i % 8u) & 1u) << 7);
@@ -850,24 +879,37 @@ static int proj_motion_v9(motion_store_t *m, const uint8_t *b)
 static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
 {
     uint32_t pos = 68u, t, i, magic, size, sum, np = b[66], v7 = st == PROJ_STORE_V7, v10 = st == PROJ_STORE_SIZE;
+    uint32_t legacy_gen = v10 && np == PROJ_BASE_NP + 3u;
     uint32_t name_off = st - 4u - PROJ_NAME_LEN, end = v7 ? name_off : name_off - NTRK * FM6_PACKED;
     uint32_t mot = v10 ? sizeof q->motion : PROJ_MOTION_V9, chn = v10 ? sizeof q->chain : sizeof(chain_v9_t);
     memcpy(&magic, b, 4); memcpy(&size, b + 4, 4); memcpy(&sum, b + st - 4u, 4);
     if (magic != (v7 ? PROJ_MAGIC_V7 : st == PROJ_STORE_V8 ? PROJ_MAGIC_V8 : st == PROJ_STORE_V9 ? PROJ_MAGIC_V9 : PROJ_MAGIC) ||
         size != st || sum != proj_hash(b, st - 4u) ||
-        np < 8u || np > PROJ_BASE_NP || 68u + NTRK * (np + 2u + NSTEP * 9u) + chn + mot > end)
+        np < 8u || (np > PROJ_BASE_NP && !legacy_gen) ||
+        68u + NTRK * (np + 2u + NSTEP * 9u) + chn + mot > end)
         return 0;
     memset(q, 0, sizeof *q); q->magic = PROJ_MAGIC; q->size = sizeof *q;
+    for (t = 0; t < NTRK; t++)
+        q->t[t].mi_gen[0] = q->t[t].mi_gen[1] = q->t[t].mi_gen[2] = 64;
     memcpy(q->g, b + 8, sizeof q->g); q->sel = b[62]; q->parts = b[63]; q->phys = b[64]; q->rsv = v10 ? b[65] : 0u;
     if (v7 && (q->g[G_RTYPE] < 0 || q->g[G_RTYPE] > 1))   /* a FUN7 may still hold the old drum channel there */
         proj_rtype_room(q->g);
     for (t = 0; t < NTRK; t++) {
-        int16_t values[P_COUNT], def[P_COUNT];
-        for (i = 0; i < np; i++) { if (b[pos] > 191u) return 0; values[i] = (int16_t)b[pos++] - 64; }
+        int16_t values[P_COUNT], mapped[P_COUNT], def[P_COUNT];
+        uint32_t common = np - 8u;
+        for (i = 0; i < common; i++) { if (b[pos] > 191u) return 0; values[i] = (int16_t)b[pos++] - 64; }
         q->t[t].engine = b[pos++]; q->t[t].preset = b[pos++];
         if (q->t[t].engine >= NENGINES) return 0;
+        for (i = 0; i < 8u; i++) { if (b[pos] > 191u) return 0; values[common + i] = (int16_t)b[pos++] - 64; }
         for (i = 0; i < P_COUNT; i++) def[i] = param_desc_of(q->t[t].engine, i)->def;
-        params_by_count(q->t[t].p, values, np, def);
+        if (legacy_gen) {
+            for (i = 0; i < PROJ_BASE_E0; i++) mapped[i] = values[i];
+            for (i = 0; i < 3u; i++) q->t[t].mi_gen[i] = values[PROJ_BASE_E0 + i];
+            for (i = 0; i < 8u; i++) mapped[PROJ_BASE_E0 + i] = values[common + i];
+            params_by_count(q->t[t].p, mapped, PROJ_BASE_NP, def);
+        } else {
+            params_by_count(q->t[t].p, values, np, def);
+        }
         for (i = 0; i < NSTEP; i++) {
             step_t *s = &q->t[t].step[i]; uint32_t meta, nd = 0;
             for (uint32_t j = 0; j < 4u; j++) {         /* (FUN10: bit 7 of note j is bit j of the nudge) */
@@ -901,6 +943,7 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
     if (!proj_motion_ids(&q->motion, np) || !chain_valid(&q->chain) || !motion_valid(&q->motion)) return 0;
     if (v10) {
         proj_midi_unpack(q, b);                         /* (1.5.5: 0 in every FUN10 before, FUN9..FUN7 have none) */
+        if (q->rsv & PROJ_GEN_PARAMS_PACKED) proj_gen_unpack(q, b);
         for (i = 0; i < 16u * NTRK; i++)                /* (1.8.6: 0 in every FUN10 before; proj_user_of checks) */
             *(i / 8u < NTRK ? &q->user[i / 8u] : &q->utag[i / 8u - NTRK]) |= (uint8_t)((b[PROJ_FM6_OFF + i] >> 7) << (i % 8u));
     }
@@ -986,6 +1029,7 @@ static void proj_bound(project_t *q)
             const param_desc_t *d = param_desc_of(q->t[t].engine % NENGINES, i);
             q->t[t].p[i] = (int16_t)param_fit(d, q->t[t].p[i]);   /* (a retired KIT: the kit it plays) */
         }
+        for (i = 0; i < 3u; i++) q->t[t].mi_gen[i] = (int16_t)clamp(q->t[t].mi_gen[i], 0, 127);
     }
     q->sum = proj_sum(q);
 }
@@ -1020,10 +1064,11 @@ static void project_capture(project_t *p)
     p->sel = song.sel;
     p->parts = NPART;
     p->phys = PROJ_PHYS;
-    p->rsv = PROJ_GENERATORS_MIGRATED;
+    p->rsv = PROJ_GENERATORS_MIGRATED | PROJ_GEN_PARAMS_PACKED;
     p->chain = chain_config;
     for (i = 0; i < NTRK; i++) {
         for (uint32_t j = 0; j < P_COUNT; j++) p->t[i].p[j] = motion_base_value(&trk[i], j);
+        memcpy(p->t[i].mi_gen, trk[i].mi_gen, sizeof p->t[i].mi_gen);
         p->t[i].engine = trk[i].eng_req;
         p->t[i].preset = trk[i].preset;
 #ifdef FELUCCA_UPRESET
@@ -1255,6 +1300,7 @@ static int project_restore_runtime(const project_t *input)
             const param_desc_t *d = param_desc_of(e, i);
             t->p[i] = (int16_t)param_fit(d, s->p[i]);
         }
+        memcpy(t->mi_gen, s->mi_gen, sizeof t->mi_gen);
         t->preset = (uint8_t)(ENGINES[e]->npresets ? (s->preset >= PROJ_DEF_KEEP ? 0u : s->preset) % ENGINES[e]->npresets : 0u);
         memcpy(t->step, s->step, sizeof t->step);
         proj_steps(t->step);
@@ -1309,7 +1355,7 @@ static int project_new(void)
     q->magic = PROJ_MAGIC;
     q->size = sizeof *q;
     q->parts = NPART;
-    q->rsv = PROJ_GENERATORS_MIGRATED;
+    q->rsv = PROJ_GENERATORS_MIGRATED | PROJ_GEN_PARAMS_PACKED;
     for (i = 0; i < G_COUNT; i++)
         q->g[i] = GP[i].def;
     chain_defaults(&q->chain);
@@ -1518,6 +1564,7 @@ static uint32_t autosave_sig(void)
             int16_t v = motion_base_value(t, j);
             h = as_mix(h, &v, sizeof v);
         }
+        h = as_mix(h, t->mi_gen, sizeof t->mi_gen);
         h = as_mix(h, &t->eng_req, 1);
         h = as_mix(h, &t->preset, 1);
         h = as_mix(h, t->step, sizeof t->step);
