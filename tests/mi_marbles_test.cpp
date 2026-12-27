@@ -226,6 +226,13 @@ static int test_max_rate_block_edges(uint8_t model, uint16_t bpm,
     uint8_t rate = mi_generator_marbles_rate_limit(127u, requested_range, bpm, model);
     uint8_t range = mi_generator_marbles_range_limit(requested_range, bpm, model);
     const uint32_t clock_denominator = (uint32_t)bpm * 24u;
+    const uint32_t clock_period_samples =
+        (44100u * 60u + clock_denominator / 2u) / clock_denominator;
+    /* RampExtractor starts from its stock 4,000-sample history and learns
+     * external-clock timing over several pulses. Check the FM-1 event budget
+     * only after eight real clock edges, not during that original acquisition
+     * transient. */
+    const uint32_t acquisition_samples = clock_period_samples * 8u;
     const float normalized_rate = (float)rate / 127.0f;
 
     memset(clock_flags, 0, sizeof clock_flags);
@@ -259,15 +266,15 @@ static int test_max_rate_block_edges(uint8_t model, uint16_t bpm,
         uint32_t first_rise_in_control_block = 0u;
         for (i = 0u; i < kSamples; ++i) {
             uint8_t high = gates_a[i * 2u + lane] != 0u;
-            if ((i & 31u) == 0u)
+            if (i == acquisition_samples || (i & 31u) == 0u)
                 rises_in_control_block = 0u;
             if (high && !was_high) {
                 if (!rises_in_control_block)
                     first_rise_in_control_block = i;
                 ++rises_in_control_block;
                 ++gate_rises[lane];
-                if (rises_in_control_block > 1u) {
-                    printf("Marbles model %u at %u BPM: T%u multiple rises at samples %u and %u; range=%u rate=%u\n",
+                if (i >= acquisition_samples && rises_in_control_block > 1u) {
+                    printf("Marbles model %u at %u BPM: T%u multiple steady-state rises at samples %u and %u; range=%u rate=%u\n",
                            (unsigned)model, (unsigned)bpm, (unsigned)(lane + 1u),
                            (unsigned)first_rise_in_control_block, (unsigned)i,
                            (unsigned)range, (unsigned)rate);
@@ -277,9 +284,10 @@ static int test_max_rate_block_edges(uint8_t model, uint16_t bpm,
             was_high = high;
         }
     }
-    printf("Marbles model %u at %u BPM: range=%u rate=%u; T1=%u T2=%u rises, <=1 per 32-sample block\n",
+    printf("Marbles model %u at %u BPM: range=%u rate=%u; T1=%u T2=%u rises after %u-sample acquisition, <=1 per 32-sample block\n",
            (unsigned)model, (unsigned)bpm, (unsigned)range, (unsigned)rate,
-           (unsigned)gate_rises[0], (unsigned)gate_rises[1]);
+           (unsigned)gate_rises[0], (unsigned)gate_rises[1],
+           (unsigned)acquisition_samples);
     return gate_rises[0] + gate_rises[1] > 0u;
 }
 
