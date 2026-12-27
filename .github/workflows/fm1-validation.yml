@@ -40,7 +40,7 @@ jobs:
             https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"
 
       - name: Build FM-1 firmware and FWSC package
-        run: AC79_SDK="$HOME/fw-AC79_AIoT_SDK" ./build.sh
+        run: JIELI_TOOLCHAIN="$HOME/.jieli/toolchain" AC79_SDK="$HOME/fw-AC79_AIoT_SDK" ./build.sh
 
       - name: Run host regression suite
         run: tests/run_tests.sh
