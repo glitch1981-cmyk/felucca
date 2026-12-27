@@ -471,6 +471,10 @@ int main(void)
         a.t[1].p[P_M_TMODEL] = 5;
         a.t[1].p[P_M_TDEJA] = 8;
         a.t[1].p[P_M_TLEN] = 74;
+        a.t[0].mi_gen[0] = 12; a.t[0].mi_gen[1] = 34; a.t[0].mi_gen[2] = 56;
+        a.t[1].mi_gen[0] = 78; a.t[1].mi_gen[1] = 90; a.t[1].mi_gen[2] = 101;
+        a.t[2].mi_gen[0] = 111; a.t[2].mi_gen[1] = 122; a.t[2].mi_gen[2] = 127;
+        a.t[3].mi_gen[0] = 7; a.t[3].mi_gen[1] = 8; a.t[3].mi_gen[2] = 9;
         a.t[2].p[P_M_XMODE] = 2;
         a.t[2].p[P_M_YSTEPS] = 127;
         a.t[2].p[P_ED_FX] = 11;
@@ -486,8 +490,13 @@ int main(void)
         ok &= c.g[G_MIDI] == 1 && c.t[1].p[P_M_TMODEL] == 5 && c.t[1].p[P_M_TDEJA] == 8 &&
               c.t[1].p[P_M_TLEN] == 74 && c.t[2].p[P_M_XMODE] == 2 &&
               c.t[2].p[P_M_YSTEPS] == 127 && c.t[2].p[P_ED_FX] == 11 &&
-              (st.raw[PROJ_FM6_OFF + PROJ_MARBLES_META_MARK] & 0x80u);
-        bad += check("FUN10: FM6 patches and all compact Marbles settings round trip without changing patch payload", ok && !memcmp(c.name, "FM SONG", 7));
+              c.t[0].mi_gen[0] == 12 && c.t[0].mi_gen[2] == 56 &&
+              c.t[1].mi_gen[0] == 78 && c.t[1].mi_gen[2] == 101 &&
+              c.t[2].mi_gen[0] == 111 && c.t[2].mi_gen[2] == 127 &&
+              c.t[3].mi_gen[0] == 7 && c.t[3].mi_gen[2] == 9 &&
+              (st.raw[PROJ_FM6_OFF + PROJ_MARBLES_META_MARK] & 0x80u) &&
+              (st.raw[PROJ_FM6_OFF + PROJ_GEN_META_MARK] & 0x80u);
+        bad += check("FUN10: FM6 patches, Marbles and generator controls round trip without changing patch payload", ok && !memcmp(c.name, "FM SONG", 7));
         st.raw[PROJ_FM6_OFF + 5] ^= 1u;
         bad += check("FUN10: a patch byte changed: the hash refuses it", !proj_import(&c, &st, sizeof st));
         st.raw[PROJ_FM6_OFF + 5] ^= 1u;
