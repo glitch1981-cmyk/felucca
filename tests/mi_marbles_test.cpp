@@ -29,6 +29,7 @@ static int run(uint32_t seed, uint32_t sample_rate, uint8_t *gates, float *cv)
         mi_marbles_process(&clock_flags[block * kBlock], kBlock,
                            (uint8_t)(block == 0u),
                            0.5f, 0.5f, 0.0f,
+                           0u, 1u, 0.0f, 16u, 0.0f, 0.0f,
                            0.5f, 0.5f, 0.5f,
                            &gates[block * kBlock * 2u],
                            &cv[block * kBlock * 4u]);
