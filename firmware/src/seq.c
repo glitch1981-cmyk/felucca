@@ -72,8 +72,9 @@ static uint8_t mi_marbles_gate_active[2], mi_marbles_gate_release_pending[2];
 static uint8_t mi_marbles_note[2] = {60u, 60u};
 static uint8_t mi_marbles_clock_fall_pending, mi_generators_was_active;
 static uint8_t mi_generators_step_index, mi_generators_pulse_in_step;
-static uint8_t mi_marbles_clock[CTL], mi_marbles_gate[CTL * 2u];
-static float mi_marbles_cv[CTL * 4u];
+static uint8_t mi_marbles_clock[CTL] __attribute__((section(".pool")));
+static uint8_t mi_marbles_gate[CTL * 2u] __attribute__((section(".pool")));
+static float mi_marbles_cv[CTL * 4u] __attribute__((section(".pool")));
 static uint32_t mi_grids_clock_remainder, mi_grids_last_interval;
 static void mi_grids_clock_reset(void);
 static const uint8_t MI_GRIDS_NOTE[MI_GRIDS_PARTS] = {36u, 38u, 42u}; /* BD, SD, closed HH */
