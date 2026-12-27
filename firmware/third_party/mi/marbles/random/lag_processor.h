@@ -31,8 +31,6 @@
 
 #include "stmlib/stmlib.h"
 
-#include <cstdio>
-
 namespace marbles {
 
 class LagProcessor {
