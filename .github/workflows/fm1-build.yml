@@ -49,7 +49,9 @@ jobs:
             firmware/third_party/mi/marbles/random/discrete_distribution_quantizer.cc \
             firmware/third_party/mi/marbles/random/lag_processor.cc \
             firmware/third_party/mi/marbles/ramp/ramp_extractor.cc \
-            firmware/third_party/mi/marbles/resources.cc -lm
+            firmware/third_party/mi/marbles/resources.cc \
+            firmware/third_party/mi/stmlib/dsp/units.cc \
+            firmware/third_party/mi/stmlib/utils/random.cc -lm
           ./build/mi_marbles_test
 
       - name: Install JieLi pi32v2 toolchain
