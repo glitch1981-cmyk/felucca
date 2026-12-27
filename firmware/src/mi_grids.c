@@ -7,7 +7,7 @@
 #include "mi_grids.h"
 
 #define MI_GRIDS_PULSES_PER_STEP 3u
-#define MI_GRIDS_PULSE_DURATION 8u
+#define MI_GRIDS_PULSE_DURATION 11u /* 8 samples at upstream 32 kHz, scaled to FM-1 44.1 kHz */
 #define MI_GRIDS_BIT_COMMON 0x08u
 #define MI_GRIDS_BIT_CLOCK  0x10u
 #define MI_GRIDS_BIT_RESET  0x20u
