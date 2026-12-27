@@ -10,21 +10,21 @@
 #include "marbles/random/quantizer.h"
 
 namespace {
-alignas(marbles::RandomGenerator) uint8_t random_generator_storage[sizeof(marbles::RandomGenerator)];
-alignas(marbles::RandomStream) uint8_t random_stream_storage[sizeof(marbles::RandomStream)];
-alignas(marbles::TGenerator) uint8_t t_generator_storage[sizeof(marbles::TGenerator)];
-alignas(marbles::XYGenerator) uint8_t xy_generator_storage[sizeof(marbles::XYGenerator)];
+alignas(marbles::RandomGenerator) uint8_t random_generator_storage[sizeof(marbles::RandomGenerator)] __attribute__((section(".pool")));
+alignas(marbles::RandomStream) uint8_t random_stream_storage[sizeof(marbles::RandomStream)] __attribute__((section(".pool")));
+alignas(marbles::TGenerator) uint8_t t_generator_storage[sizeof(marbles::TGenerator)] __attribute__((section(".pool")));
+alignas(marbles::XYGenerator) uint8_t xy_generator_storage[sizeof(marbles::XYGenerator)] __attribute__((section(".pool")));
 
 marbles::RandomGenerator* random_generator;
 marbles::RandomStream* random_stream;
 marbles::TGenerator* t_generator;
 marbles::XYGenerator* xy_generator;
 
-float ramp_external[MI_MARBLES_MAX_BLOCK];
-float ramp_master[MI_MARBLES_MAX_BLOCK];
-float ramp_slave_1[MI_MARBLES_MAX_BLOCK];
-float ramp_slave_2[MI_MARBLES_MAX_BLOCK];
-bool gate_buffer[MI_MARBLES_MAX_BLOCK * 2u];
+float ramp_external[MI_MARBLES_MAX_BLOCK] __attribute__((section(".pool")));
+float ramp_master[MI_MARBLES_MAX_BLOCK] __attribute__((section(".pool")));
+float ramp_slave_1[MI_MARBLES_MAX_BLOCK] __attribute__((section(".pool")));
+float ramp_slave_2[MI_MARBLES_MAX_BLOCK] __attribute__((section(".pool")));
+bool gate_buffer[MI_MARBLES_MAX_BLOCK * 2u] __attribute__((section(".pool")));
 const marbles::Ratio y_divider_ratios[12] = {
     {1, 64}, {1, 48}, {1, 32}, {1, 24}, {1, 16}, {1, 12},
     {1, 8}, {1, 6}, {1, 4}, {1, 3}, {1, 2}, {1, 1}
