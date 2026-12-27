@@ -262,7 +262,7 @@ static int test_max_rate_block_edges(void)
                 ++rises_in_control_block;
                 ++gate_rises[lane];
                 if (rises_in_control_block > 1u) {
-                    printf("Marbles max-rate T%u: multiple rising edges in one 32-sample block\\n",
+                    printf("Marbles max-rate T%u: multiple rising edges in one 32-sample block\n",
                            (unsigned)(lane + 1u));
                     return 0;
                 }
@@ -270,7 +270,7 @@ static int test_max_rate_block_edges(void)
             was_high = high;
         }
     }
-    printf("Marbles max-rate 240 BPM / 4x range at 44.1 kHz: T1=%u T2=%u rising edges; one per 32-sample block maximum\\n",
+    printf("Marbles max-rate 240 BPM / 4x range at 44.1 kHz: T1=%u T2=%u rising edges; one per 32-sample block maximum\n",
            (unsigned)gate_rises[0], (unsigned)gate_rises[1]);
     return gate_rises[0] > 0u && gate_rises[1] > 0u;
 }
