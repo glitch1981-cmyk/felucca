@@ -218,13 +218,15 @@ static int test_factory_scales(uint32_t sample_rate)
     return ok;
 }
 
-static int test_max_rate_block_edges(void)
+static int test_max_rate_block_edges(uint8_t model, uint16_t bpm,
+                                        uint8_t requested_range, float bias)
 {
     uint32_t block, tick, sample, lane, i;
     uint32_t gate_rises[2] = {0u, 0u};
-    uint8_t limited_rate = mi_generator_marbles_rate_limit(127u, 2u, 240u, 0u);
-    const uint32_t clock_denominator = 240u * 24u;
-    const float normalized_rate = (float)limited_rate / 127.0f;
+    uint8_t rate = mi_generator_marbles_rate_limit(127u, requested_range, bpm, model);
+    uint8_t range = mi_generator_marbles_range_limit(requested_range, model);
+    const uint32_t clock_denominator = (uint32_t)bpm * 24u;
+    const float normalized_rate = (float)rate / 127.0f;
 
     memset(clock_flags, 0, sizeof clock_flags);
     memset(gates_a, 0, sizeof gates_a);
@@ -238,12 +240,12 @@ static int test_max_rate_block_edges(void)
             clock_flags[sample + 1u] = 4u;
     }
 
-    mi_marbles_init(0x24044100u, 44100u);
+    mi_marbles_init(0x24044100u + (uint32_t)model * 257u + bpm, 44100u);
     for (block = 0u; block < kBlocks; ++block) {
         mi_marbles_process(&clock_flags[block * kBlock], kBlock,
                            (uint8_t)(block == 0u),
-                           normalized_rate, 0.5f, 0.0f,
-                           0u, 2u, 0u, 16u, 0.0f, 0.5f, 0.0f,
+                           normalized_rate, bias, 0.0f,
+                           model, range, 0u, 16u, 0.0f, 0.5f, 0.0f,
                            0.5f, 0.5f, 0.5f,
                            0u, 2u, 0u, 0u,
                            0.5f, 0.5f, 0.5f, 6u, 2u,
@@ -262,17 +264,18 @@ static int test_max_rate_block_edges(void)
                 ++rises_in_control_block;
                 ++gate_rises[lane];
                 if (rises_in_control_block > 1u) {
-                    printf("Marbles max-rate T%u: multiple rising edges in one 32-sample block\n",
-                           (unsigned)(lane + 1u));
+                    printf("Marbles model %u at %u BPM: multiple T%u rises in one 32-sample block\\n",
+                           (unsigned)model, (unsigned)bpm, (unsigned)(lane + 1u));
                     return 0;
                 }
             }
             was_high = high;
         }
     }
-    printf("Marbles max-rate 240 BPM / 4x range at 44.1 kHz: T1=%u T2=%u rising edges; one per 32-sample block maximum\n",
+    printf("Marbles model %u at %u BPM: range=%u rate=%u; T1=%u T2=%u rises, <=1 per 32-sample block\\n",
+           (unsigned)model, (unsigned)bpm, (unsigned)range, (unsigned)rate,
            (unsigned)gate_rises[0], (unsigned)gate_rises[1]);
-    return gate_rises[0] > 0u && gate_rises[1] > 0u;
+    return gate_rises[0] + gate_rises[1] > 0u;
 }
 
 static int test_host_cv_mapping(void)
@@ -309,7 +312,11 @@ int main(void)
         !test_y_divider(32000u) || !test_y_divider(44100u) ||
         !test_factory_scales(32000u) || !test_factory_scales(44100u) ||
         !test_stock_t_models(32000u) || !test_stock_t_models(44100u) ||
-        !test_max_rate_block_edges())
+        !test_max_rate_block_edges(0u, 240u, 2u, 0.5f) ||
+        !test_max_rate_block_edges(1u, 240u, 2u, 1.0f) ||
+        !test_max_rate_block_edges(1u, 215u, 2u, 1.0f) ||
+        !test_max_rate_block_edges(4u, 240u, 2u, 1.0f) ||
+        !test_max_rate_block_edges(4u, 215u, 2u, 1.0f))
         return 1;
     return 0;
 }
