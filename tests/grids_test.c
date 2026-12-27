@@ -158,6 +158,16 @@ int main(void)
             t1 += trk[0].v[i].active && trk[0].v[i].note == 36u;
             t4 += trk[3].v[i].active && trk[3].v[i].note == 36u;
         }
+        if (!(!grids_track_active(&trk[0]) && grids_track_active(&trk[3]) && t1 == 0u && t4 == 1u)) {
+            printf("grids: DIAG route target=4 enabled=%u active_t1=%u active_t4=%u engine_t4=%u eng_req_t4=%u kit_t4=%u bd_t1=%u bd_t4=%u\\n",
+                   grids_param[7], grids_track_active(&trk[0]), grids_track_active(&trk[3]),
+                   trk[3].engine, trk[3].eng_req, drum_kit_of(&trk[3]) != 0, t1, t4);
+            for (i = 0; i < NVOICE; i++)
+                if (trk[3].v[i].active)
+                    printf("grids: DIAG route voice=%u active=%u gate=%u stage=%u note=%d vel=%d lane=%d\\n",
+                           i, trk[3].v[i].active, trk[3].v[i].gate, trk[3].v[i].stage,
+                           trk[3].v[i].note, trk[3].v[i].vel, trk[3].v[i].s[0]);
+        }
         bad += check("Grids routes BD to the assigned Track 4 only",
                      !grids_track_active(&trk[0]) && grids_track_active(&trk[3]) && t1 == 0u && t4 == 1u);
     }
@@ -187,6 +197,16 @@ int main(void)
     {
         uint32_t i, active = 0u;
         for (i = 0; i < NVOICE; i++) active += trk[3].v[i].active != 0u;
+        if (grids_track_active(&trk[3]) || active) {
+            printf("grids: DIAG OFF enabled=%u active_track=%u active_voices=%u engine=%u eng_req=%u kit=%u seq_n=%u\\n",
+                   grids_param[7], grids_track_active(&trk[3]), active, trk[3].engine,
+                   trk[3].eng_req, drum_kit_of(&trk[3]) != 0, trk[3].seq_n);
+            for (i = 0; i < NVOICE; i++)
+                if (trk[3].v[i].active)
+                    printf("grids: DIAG OFF voice=%u active=%u gate=%u stage=%u note=%d vel=%d lane=%d\\n",
+                           i, trk[3].v[i].active, trk[3].v[i].gate, trk[3].v[i].stage,
+                           trk[3].v[i].note, trk[3].v[i].vel, trk[3].v[i].s[0]);
+        }
         bad += check("Grids OFF: no generated percussion trigger", !grids_track_active(&trk[3]) && !active);
     }
     grids_param[7] = 1;
@@ -241,6 +261,18 @@ int main(void)
                 if (trk[3].v[i].note == 38u) snare++;
                 if (trk[3].v[i].note == 42u) { hat++; hat_vel = trk[3].v[i].vel; }
             }
+        if (!(kick == 1u && snare == 0u && hat == 1u && hat_vel == 127u)) {
+            printf("grids: DIAG step0 enabled=%u target=4 mode=%u state=0x%02x density=%u/%u/%u x=%u y=%u randomness=%u voices=%u/%u/%u hat_vel=%u\\n",
+                   grids_param[7], grids_settings.mode, grids_state.state,
+                   grids_settings.density[0], grids_settings.density[1], grids_settings.density[2],
+                   grids_settings.options.drums.x, grids_settings.options.drums.y,
+                   grids_settings.options.drums.randomness, kick, snare, hat, hat_vel);
+            for (i = 0; i < NVOICE; i++)
+                if (trk[3].v[i].active)
+                    printf("grids: DIAG step0 voice=%u active=%u gate=%u stage=%u note=%d vel=%d lane=%d\\n",
+                           i, trk[3].v[i].active, trk[3].v[i].gate, trk[3].v[i].stage,
+                           trk[3].v[i].note, trk[3].v[i].vel, trk[3].v[i].s[0]);
+        }
         bad += check("Grids step zero triggers BD and accented HH through the assigned engine",
                      kick == 1u && snare == 0u && hat == 1u && hat_vel == 127u);
     }
