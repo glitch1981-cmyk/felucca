@@ -59,20 +59,22 @@ int main(void)
     ok &= check("Marbles normal high-tempo cap selects original 3:1 divider",
                 upstream_t_rate_divider_index(
                     mi_generator_marbles_rate_limit(127u, 2u, 240u, 0u)) == 7u);
-    ok &= check("Marbles CLUSTERS forces the host range to 0.25x",
-                mi_generator_marbles_range_limit(2u, 1u) == 0u);
-    ok &= check("Marbles CLUSTERS keeps full rate through 215 BPM",
-                mi_generator_marbles_rate_limit(127u, 2u, 215u, 1u) == 127u);
-    ok &= check("Marbles CLUSTERS caps to 3:1 at 216 BPM",
-                mi_generator_marbles_rate_limit(127u, 2u, 216u, 1u) == 100u);
-    ok &= check("Marbles DIVIDER caps 4x range to 1x",
-                mi_generator_marbles_range_limit(2u, 4u) == 1u);
-    ok &= check("Marbles DIVIDER selects 2:1 through 215 BPM",
-                mi_generator_marbles_rate_limit(127u, 2u, 215u, 4u) == 85u &&
-                upstream_t_rate_divider_index(85u) == 6u);
-    ok &= check("Marbles DIVIDER selects 1.5:1 from 216 BPM",
-                mi_generator_marbles_rate_limit(127u, 2u, 216u, 4u) == 75u &&
-                upstream_t_rate_divider_index(75u) == 5u);
+    ok &= check("Marbles CLUSTERS preserves 4x range through 215 BPM with lowest 0.25x divider",
+                mi_generator_marbles_range_limit(2u, 215u, 1u) == 2u &&
+                mi_generator_marbles_rate_limit(127u, 2u, 215u, 1u) == 25u &&
+                upstream_t_rate_divider_index(25u) == 0u);
+    ok &= check("Marbles CLUSTERS drops only to 1x range at 216 BPM",
+                mi_generator_marbles_range_limit(2u, 216u, 1u) == 1u &&
+                mi_generator_marbles_rate_limit(127u, 2u, 216u, 1u) == 57u &&
+                upstream_t_rate_divider_index(57u) == 3u);
+    ok &= check("Marbles DIVIDER preserves 4x range and selects 0.5x divider through 215 BPM",
+                mi_generator_marbles_range_limit(2u, 215u, 4u) == 2u &&
+                mi_generator_marbles_rate_limit(127u, 2u, 215u, 4u) == 46u &&
+                upstream_t_rate_divider_index(46u) == 2u);
+    ok &= check("Marbles DIVIDER preserves 4x range and selects 1/3 divider from 216 BPM",
+                mi_generator_marbles_range_limit(2u, 216u, 4u) == 2u &&
+                mi_generator_marbles_rate_limit(127u, 2u, 216u, 4u) == 36u &&
+                upstream_t_rate_divider_index(36u) == 1u);
     ok &= check("Marbles DIVIDER 0.25x range keeps full rate",
                 mi_generator_marbles_rate_limit(127u, 0u, 240u, 4u) == 127u);
     ok &= check("Marbles unrestricted 4x maximum selects original 4:1 divider",
@@ -81,14 +83,14 @@ int main(void)
                 mi_generator_marbles_rate_limit(100u, 2u, 240u, 0u) == 100u);
     ok &= check("Marbles normal model cap fits 32-sample FM-1 boundary",
                 upstream_t_max_output_hz(100u, 2u, 240u, 0u) <= 44100.0f / 32.0f);
-    ok &= check("Marbles CLUSTERS cap fits 32-sample FM-1 boundary",
-                upstream_t_max_output_hz(100u, 0u, 240u, 1u) <= 44100.0f / 32.0f);
-    ok &= check("Marbles CLUSTERS full rate remains representable through 215 BPM",
-                upstream_t_max_output_hz(127u, 0u, 215u, 1u) <= 44100.0f / 32.0f);
-    ok &= check("Marbles DIVIDER cap fits 32-sample FM-1 boundary",
-                upstream_t_max_output_hz(75u, 1u, 240u, 4u) <= 44100.0f / 32.0f);
-    ok &= check("Marbles DIVIDER full 2x setting remains representable through 215 BPM",
-                upstream_t_max_output_hz(85u, 1u, 215u, 4u) <= 44100.0f / 32.0f);
+    ok &= check("Marbles CLUSTERS 1x-range cap fits 32-sample FM-1 boundary",
+                upstream_t_max_output_hz(57u, 1u, 240u, 1u) <= 44100.0f / 32.0f);
+    ok &= check("Marbles CLUSTERS 4x-range minimum divider fits through 215 BPM",
+                upstream_t_max_output_hz(25u, 2u, 215u, 1u) <= 44100.0f / 32.0f);
+    ok &= check("Marbles DIVIDER 4x-range cap fits at 240 BPM",
+                upstream_t_max_output_hz(36u, 2u, 240u, 4u) <= 44100.0f / 32.0f);
+    ok &= check("Marbles DIVIDER 4x-range 0.5x divider fits through 215 BPM",
+                upstream_t_max_output_hz(46u, 2u, 215u, 4u) <= 44100.0f / 32.0f);
     for (uint8_t step = 0u; step < 32u; ++step)
         sum += mi_generator_step_length_for_swing(24000u, 100u, step);
     ok &= check("32-step pattern has no accumulated swing drift", sum == 96000u);
