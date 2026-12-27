@@ -1505,11 +1505,6 @@ static uint8_t mi_marbles_length_from_index(int16_t value)
     return lengths[clamp(value, 0, 74)];
 }
 
-static float mi_marbles_param(int16_t value)
-{
-    return (float)clamp(value, 0, 127) * (1.0f / 127.0f);
-}
-
 /* Marbles X2/Y are normalized to bipolar Q15 using their selected output range.
  * Felucca starts/stops notes at 32-sample control boundaries. If an original
  * Marbles pulse both rises and falls inside one block, keep its event instead
@@ -1663,29 +1658,29 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
         uint8_t t_rate = mi_generator_marbles_rate_limit(
             (uint8_t)clamp(mi_gen[1][0], 0, 127),
             t_requested_range, t_bpm, t_model);
-        float deja_vu = mi_marbles_deja_vu(mi_marbles_param(trk[1].p[P_M_DV]));
+        uint8_t deja_vu = (uint8_t)clamp(trk[1].p[P_M_DV], 0, 127);
         uint8_t t_length = mi_marbles_length_from_index(trk[1].p[P_M_TLEN]);
-        mi_marbles_process(mi_marbles_clock, block_samples, mi_marbles_reset_pending,
-            mi_marbles_param(t_rate),
-            mi_marbles_param(mi_gen[1][1]),
-            mi_marbles_param(mi_gen[1][2]),
+        mi_marbles_process_u7(mi_marbles_clock, block_samples, mi_marbles_reset_pending,
+            t_rate,
+            (uint8_t)clamp(mi_gen[1][1], 0, 127),
+            (uint8_t)clamp(mi_gen[1][2], 0, 127),
             t_model,
             t_range,
             (uint8_t)(deja_modes / 3u),
             t_length,
             deja_vu,
-            mi_marbles_param(trk[1].p[P_M_TPW]),
-            mi_marbles_param(trk[1].p[P_M_TPWS]),
-            mi_marbles_param(mi_gen[2][2]),
-            mi_marbles_param(mi_gen[2][1]),
-            mi_marbles_param(mi_gen[2][0]),
+            (uint8_t)clamp(trk[1].p[P_M_TPW], 0, 127),
+            (uint8_t)clamp(trk[1].p[P_M_TPWS], 0, 127),
+            (uint8_t)clamp(mi_gen[2][2], 0, 127),
+            (uint8_t)clamp(mi_gen[2][1], 0, 127),
+            (uint8_t)clamp(mi_gen[2][0], 0, 127),
             (uint8_t)clamp(trk[2].p[P_M_XMODE], 0, 2),
             (uint8_t)clamp(trk[2].p[P_M_XRANGE], 0, 2),
             (uint8_t)(deja_modes % 3u),
             (uint8_t)clamp(trk[2].p[P_M_XSCALE], 0, 5),
-            mi_marbles_param(trk[2].p[P_M_YSPREAD]),
-            mi_marbles_param(trk[2].p[P_M_YBIAS]),
-            mi_marbles_param(trk[2].p[P_M_YSTEPS]),
+            (uint8_t)clamp(trk[2].p[P_M_YSPREAD], 0, 127),
+            (uint8_t)clamp(trk[2].p[P_M_YBIAS], 0, 127),
+            (uint8_t)clamp(trk[2].p[P_M_YSTEPS], 0, 127),
             (uint8_t)clamp(trk[2].p[P_ED_FX], 0, 11),
             y_range,
             mi_marbles_gate, mi_marbles_cv);
