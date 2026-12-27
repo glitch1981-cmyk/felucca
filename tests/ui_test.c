@@ -1118,6 +1118,7 @@ static int test_marbles_length_mapping(void)
         ok &= mi_marbles_length_from_index((int16_t)i) == expected[i];
     ok &= mi_marbles_length_from_index(-1) == 1u;
     ok &= mi_marbles_length_from_index(75) == 16u;
+    ok &= NELEM(N_M_TLEN) == 75u && TP[P_M_TLEN].max == 74 && str_eq(N_M_TLEN[37], "5");
     ok &= TP[P_M_TLEN].def == 37 && mi_marbles_length_from_index(TP[P_M_TLEN].def) == 5u;
     bad += check("Marbles length follows all 75 original weighted loop positions", ok);
     return bad;
