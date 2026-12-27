@@ -36,8 +36,16 @@ jobs:
 
       - name: Fetch the pinned JieLi AC79 SDK
         run: |
-          git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 \
-            https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"
+          for attempt in 1 2 3; do
+            rm -rf "$HOME/fw-AC79_AIoT_SDK"
+            if git -c http.version=HTTP/1.1 clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 \
+              https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"; then
+              exit 0
+            fi
+            echo "AC79 SDK clone attempt $attempt failed; retrying..."
+            sleep 5
+          done
+          exit 1
 
       - name: Build FM-1 firmware and FWSC package
         run: JIELI_TOOLCHAIN="$HOME/.jieli/toolchain" AC79_SDK="$HOME/fw-AC79_AIoT_SDK" ./build.sh
