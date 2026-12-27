@@ -26,8 +26,8 @@ Felucca remains the host instrument:
 ## Event and CV routing
 
 - Grids' BD, SD, and HH outputs become three note-trigger streams on Track 1; accent information is preserved as velocity.
-- Marbles' two T gate streams and corresponding X voltage streams drive Tracks 2 and 3 as independent pitch/event lanes.
-- Marbles' remaining X/Y voltage outputs are retained as modulation sources for Felucca's existing per-track modulation routing, rather than silently discarded.
+- Marbles T1 + X1 drive Track 2 as one independent pitch/event lane; Marbles T2 + X3 drive Track 3 as the second lane. This follows the original Marbles clock-ramp relationships.
+- Marbles' X2 master-clock voltage and Y divided-clock voltage remain available as modulation sources for Felucca's per-track modulation routing, rather than being silently discarded.
 - Generated notes enter the existing Felucca note/voice path so the selected engine and preset produce the sound. No parallel synth engine is introduced.
 
 ## Timing
