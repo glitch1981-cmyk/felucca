@@ -1248,6 +1248,11 @@ static int test_marbles_page_ownership(void)
     trk[1].p[P_M_TMODEL] = 1;
     desc = page_desc(&PAGES[pages[1]], 1u, &value);
     ok &= desc == &marbles_t_range_limited_desc;
+    trk[1].p[P_M_TMODEL] = 6;
+    desc = page_desc(&PAGES[pages[1]], 0u, &value);
+    ok &= NELEM(N_M_TMODEL) == 7u && str_eq(N_M_TMODEL[6], "MARKOV") &&
+          value == &trk[1].p[P_M_TMODEL] && desc != 0 &&
+          page_visible(pages[1]);
     trk[1].p[P_M_TMODEL] = 4;
     song.g[G_BPM] = 215;
     desc = page_desc(&PAGES[pages[0]], 0u, &value);
