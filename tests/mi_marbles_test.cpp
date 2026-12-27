@@ -5,6 +5,7 @@
 #include <string.h>
 #include "mi_marbles.h"
 #include "mi_generator_timing.h"
+#include "marbles/random/random_stream.h"
 
 static const uint32_t kBlock = 128u;
 static const uint32_t kBlocks = 1024u;
@@ -291,6 +292,32 @@ static int test_max_rate_block_edges(uint8_t model, uint16_t bpm,
     return gate_rises[0] + gate_rises[1] > 0u;
 }
 
+static int test_random_stream_float_conversion(void)
+{
+    marbles::RandomGenerator word_generator, float_generator;
+    marbles::RandomStream word_stream, float_stream;
+    uint32_t i;
+    word_generator.Init(0x6A09E667u);
+    float_generator.Init(0x6A09E667u);
+    word_stream.Init(&word_generator);
+    float_stream.Init(&float_generator);
+    for (i = 0u; i < 4096u; ++i) {
+        uint32_t word = word_stream.GetWord();
+        float expected = static_cast<float>(word) / 4294967296.0f;
+        float actual = float_stream.GetFloat();
+        uint32_t expected_bits, actual_bits;
+        memcpy(&expected_bits, &expected, sizeof expected_bits);
+        memcpy(&actual_bits, &actual, sizeof actual_bits);
+        if (expected_bits != actual_bits) {
+            printf("Marbles random float mismatch at %u: %08x != %08x\n",
+                   (unsigned)i, (unsigned)expected_bits, (unsigned)actual_bits);
+            return 0;
+        }
+    }
+    printf("Marbles random float conversion matches upstream: ok\n");
+    return 1;
+}
+
 static int test_host_cv_mapping(void)
 {
     int ok = 1;
@@ -319,7 +346,7 @@ static int test_host_cv_mapping(void)
 
 int main(void)
 {
-    if (!test_host_cv_mapping() || !test_sample_rate(32000u) || !test_sample_rate(44100u) ||
+    if (!test_random_stream_float_conversion() || !test_host_cv_mapping() || !test_sample_rate(32000u) || !test_sample_rate(44100u) ||
         !test_xy_variants(32000u) || !test_xy_variants(44100u) ||
         !test_xy_group_ranges(32000u) || !test_xy_group_ranges(44100u) ||
         !test_y_divider(32000u) || !test_y_divider(44100u) ||
