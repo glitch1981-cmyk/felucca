@@ -1298,7 +1298,7 @@ static int param_kept(uint32_t i)
 {
     return i == P_LEVEL || i == P_PAN || i == P_MUTE || (i >= P_AMODE && i <= P_SGATE) ||
            (i >= P_SLCR && i <= P_SLDEPTH) || i == P_CHRD || i == P_VOIC || i == P_SQNT ||
-           i == P_ED_FX || (i >= P_GRIDS_BD && i <= P_M_YSTEPS);
+           i == P_ED_FX || (i >= P_M_TMODEL && i <= P_M_YSTEPS);
 }
 
 /* a retired preset kept as an alias, so stored preset numbers stay valid: SAMPLE 1, once TRANH, is PIANO
