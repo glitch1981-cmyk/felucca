@@ -1366,27 +1366,35 @@ static void mi_grids_release(void)
     mi_grids_gate_mask = 0u;
 }
 
+static void mi_marbles_release(void)
+{
+    uint32_t i;
+    for (i = 0; i < 2u; ++i) {
+        if (mi_marbles_gate_active[i])
+            trk_note_off(&trk[i + 1u], mi_marbles_note[i]);
+        mi_marbles_gate_active[i] = 0u;
+    }
+}
+
 static void mi_grids_update_enable(void)
 {
     track_t *t = &trk[0];
     uint8_t enabled = (uint8_t)(song.g[G_SYNC] != 0);
-    if (!mi_grids_initialized) {
+    if (enabled && !mi_grids_initialized) {
         mi_grids_init(&mi_grids, (uint16_t)rng());
         mi_grids_initialized = 1u;
     }
     if (enabled != mi_grids_enabled) {
         mi_grids_release();
+        mi_grids_enabled = enabled;
         if (enabled) {
-            /* Stop only runtime STEP/ARP notes. Stored STEP data is untouched. */
             seq_release(t);
             if (t->arp_note)
                 arp_silence(t);
             t->nheld = t->arp_phys = 0u;
             arp_forget(t);
             mi_grids_reset(&mi_grids);
-            mi_grids_clock_reset();
         }
-        mi_grids_enabled = enabled;
     }
     if (!enabled)
         return;
@@ -1404,57 +1412,182 @@ static void mi_grids_update_enable(void)
     }
 }
 
-static void mi_grids_process(uint32_t clock_advance)
+static void mi_marbles_update_enable(void)
 {
-    uint32_t samples, beat, step_len, interval;
+    uint8_t enabled = (uint8_t)(song.g[G_NAME] != 0);
+    uint32_t i;
+    if (enabled && !mi_marbles_initialized) {
+        mi_marbles_init((uint32_t)rng(), 44100u);
+        mi_marbles_initialized = 1u;
+    }
+    if (enabled == mi_marbles_enabled)
+        return;
+    mi_marbles_release();
+    mi_marbles_enabled = enabled;
+    if (enabled) {
+        for (i = 1u; i <= 2u; ++i) {
+            track_t *t = &trk[i];
+            seq_release(t);
+            if (t->arp_note)
+                arp_silence(t);
+            t->nheld = t->arp_phys = 0u;
+            arp_forget(t);
+        }
+        mi_marbles_reset_pending = 1u;
+    }
+}
+
+static uint32_t mi_generator_step_length(uint32_t beat)
+{
+    uint32_t base = beat / 8u;
+    uint32_t swing = (uint32_t)clamp(song.g[G_SWING], 0, 100);
+    uint32_t amount = (uint32_t)((uint64_t)base * swing / 250u);
+    return (mi_generators_step_index & 1u) ? base - amount : base + amount;
+}
+
+static uint8_t mi_marbles_cv_note(float cv)
+{
+    float semitones = cv * 12.0f;
+    int32_t note = 60 + (int32_t)(semitones >= 0.0f ? semitones + 0.5f : semitones - 0.5f);
+    return (uint8_t)clamp(note, 0, 127);
+}
+
+static float mi_marbles_param(int16_t value)
+{
+    return (float)clamp(value, 0, 127) * (1.0f / 127.0f);
+}
+
+static void mi_marbles_emit_lane(uint32_t lane, uint32_t cv_lane)
+{
+    uint32_t i;
+    uint8_t was_high = mi_marbles_gate_active[lane];
+    uint8_t gate_end = was_high, rose = 0u, note = mi_marbles_note[lane];
+    for (i = 0; i < CTL; ++i) {
+        uint8_t high = mi_marbles_gate[i * 2u + lane] != 0u;
+        if (high && !gate_end) {
+            rose = 1u;
+            note = mi_marbles_cv_note(mi_marbles_cv[i * 4u + cv_lane]);
+        }
+        gate_end = high;
+    }
+    if (rose) {
+        if (was_high)
+            trk_note_off(&trk[lane + 1u], mi_marbles_note[lane]);
+        mi_marbles_note[lane] = note;
+        trk_note_on(&trk[lane + 1u], note, 100u);
+        mi_marbles_gate_active[lane] = 1u;
+    } else if (!gate_end && was_high) {
+        trk_note_off(&trk[lane + 1u], mi_marbles_note[lane]);
+        mi_marbles_gate_active[lane] = 0u;
+    } else if (gate_end) {
+        mi_marbles_gate_active[lane] = 1u;
+    }
+}
+
+static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance)
+{
+    uint32_t samples, beat, step_len, interval, consumed = 0u, remaining;
     uint64_t total;
-    if (!mi_grids_enabled || !song.playing) {
-        if (!song.playing)
-            mi_grids_release();
+    uint8_t active = (uint8_t)(mi_grids_enabled || mi_marbles_enabled);
+    if (!song.playing) {
+        mi_grids_release();
+        mi_marbles_release();
         return;
     }
-    /* External clock time is converted with the same fractional accumulator
-     * used by Felucca's other clocked parts; no second clock is introduced. */
-    samples = song.g[G_CLOCK] ? midi_grid_advance(&mi_grids_clock_grid, clock_advance, 6u) : clock_advance;
-    beat = beat_samples();
-    if (!beat)
+    if (!active) {
+        if (mi_generators_was_active)
+            mi_grids_clock_reset();
+        mi_generators_was_active = 0u;
         return;
-    step_len = swing_step_len(&trk[0], beat / 8u, mi_grids_step());
-    interval = step_len / 3u + (mi_grids_pulse_in_step < step_len % 3u ? 1u : 0u);
+    }
+    if (!mi_generators_was_active) {
+        mi_grids_clock_reset();
+        mi_generators_was_active = 1u;
+    }
+    if (!block_samples || block_samples > CTL)
+        return;
+    memset(mi_marbles_clock, 0, block_samples);
+    if (mi_marbles_clock_fall_pending) {
+        mi_marbles_clock[0] = 4u;                  /* falling edge from a pulse at the previous block's end */
+        mi_marbles_clock_fall_pending = 0u;
+    }
+    /* Convert the shared transport's external-clock units into sample time;
+     * the internal clock already advances in samples. */
+    samples = song.g[G_CLOCK] ? midi_grid_advance(&mi_grids_clock_grid, clock_advance, 6u) : block_samples;
+    beat = beat_samples();
+    if (!beat || !samples)
+        return;
+    step_len = mi_generator_step_length(beat);
+    interval = step_len / 3u + (mi_generators_pulse_in_step < step_len % 3u ? 1u : 0u);
     if (!interval)
         interval = 1u;
     if (mi_grids_last_interval && mi_grids_last_interval != interval)
         mi_grids_clock_remainder = (uint32_t)((uint64_t)mi_grids_clock_remainder * interval / mi_grids_last_interval);
     mi_grids_last_interval = interval;
-    total = (uint64_t)mi_grids_clock_remainder + samples;
+    remaining = samples;
+    total = (uint64_t)mi_grids_clock_remainder + remaining;
     while (total >= interval) {
-        uint32_t i;
+        uint32_t to_pulse = interval - mi_grids_clock_remainder;
+        uint32_t sample_pos, sample_index;
         uint8_t state, hits, accents;
+        consumed += to_pulse;
+        remaining -= to_pulse;
         total -= interval;
-        mi_grids_tick_clock(&mi_grids, 1u);
-        state = mi_grids_state(&mi_grids);
-        hits = (uint8_t)(state & 0x07u);
-        accents = (uint8_t)((state >> 3) & 0x07u);
-        for (i = 0; i < MI_GRIDS_PARTS; ++i) {
-            uint8_t bit = (uint8_t)(1u << i);
-            if (hits & bit) {
-                if (!(mi_grids_gate_mask & bit))
-                    trk_note_on(&trk[0], MI_GRIDS_NOTE[i], (accents & bit) ? 127u : 96u);
-            } else if (mi_grids_gate_mask & bit) {
-                trk_note_off(&trk[0], MI_GRIDS_NOTE[i]);
-            }
+        mi_grids_clock_remainder = 0u;
+        sample_pos = (uint32_t)(((uint64_t)consumed * block_samples + samples - 1u) / samples);
+        sample_index = sample_pos ? sample_pos - 1u : 0u;
+        if (sample_index >= block_samples)
+            sample_index = block_samples - 1u;
+        if (mi_marbles_enabled) {
+            mi_marbles_clock[sample_index] = 3u;   /* stmlib: RISING | HIGH */
+            if (sample_index + 1u < block_samples)
+                mi_marbles_clock[sample_index + 1u] = 4u; /* FALLING */
+            else
+                mi_marbles_clock_fall_pending = 1u;
         }
-        mi_grids_gate_mask = hits;
-        mi_grids_pulse_in_step = (uint8_t)(mi_grids_pulse_in_step + 1u);
-        if (mi_grids_pulse_in_step >= 3u)
-            mi_grids_pulse_in_step = 0u;
-        step_len = swing_step_len(&trk[0], beat / 8u, mi_grids_step());
-        interval = step_len / 3u + (mi_grids_pulse_in_step < step_len % 3u ? 1u : 0u);
+        if (mi_grids_enabled) {
+            mi_grids_tick_clock(&mi_grids, 1u);
+            state = mi_grids_state(&mi_grids);
+            hits = (uint8_t)(state & 0x07u);
+            accents = (uint8_t)((state >> 3) & 0x07u);
+            for (uint32_t i = 0; i < MI_GRIDS_PARTS; ++i) {
+                uint8_t bit = (uint8_t)(1u << i);
+                if (hits & bit) {
+                    if (!(mi_grids_gate_mask & bit))
+                        trk_note_on(&trk[0], MI_GRIDS_NOTE[i], (accents & bit) ? 127u : 96u);
+                } else if (mi_grids_gate_mask & bit) {
+                    trk_note_off(&trk[0], MI_GRIDS_NOTE[i]);
+                }
+            }
+            mi_grids_gate_mask = hits;
+        }
+        mi_generators_pulse_in_step++;
+        if (mi_generators_pulse_in_step >= 3u) {
+            mi_generators_pulse_in_step = 0u;
+            mi_generators_step_index = (uint8_t)((mi_generators_step_index + 1u) & 31u);
+        }
+        step_len = mi_generator_step_length(beat);
+        interval = step_len / 3u + (mi_generators_pulse_in_step < step_len % 3u ? 1u : 0u);
         if (!interval)
             interval = 1u;
         mi_grids_last_interval = interval;
+        total = (uint64_t)mi_grids_clock_remainder + remaining;
     }
     mi_grids_clock_remainder = (uint32_t)total;
+
+    if (mi_marbles_enabled) {
+        mi_marbles_process(mi_marbles_clock, block_samples, mi_marbles_reset_pending,
+            mi_marbles_param(trk[1].p[P_GRIDS_BD]),
+            mi_marbles_param(trk[1].p[P_GRIDS_SD]),
+            mi_marbles_param(trk[1].p[P_GRIDS_HH]),
+            mi_marbles_param(trk[2].p[P_GRIDS_HH]),
+            mi_marbles_param(trk[2].p[P_GRIDS_SD]),
+            mi_marbles_param(trk[2].p[P_GRIDS_BD]),
+            mi_marbles_gate, mi_marbles_cv);
+        mi_marbles_reset_pending = 0u;
+        mi_marbles_emit_lane(0u, 0u);              /* T1 + X1 -> Track 2 */
+        mi_marbles_emit_lane(1u, 2u);              /* T2 + X3 -> Track 3 */
+    }
 }
 
 
