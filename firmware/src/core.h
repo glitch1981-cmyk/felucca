@@ -330,9 +330,9 @@ typedef struct track {
     uint8_t lfo_wrap;            /* the LFO's phase wrapped this block: its S&H is drawn after the parts (voice.c) */
     uint32_t esync_k[3];         /* ATK's step, DEC's and REL's coefficient (Q16) this block (voice.c esync_coef) */
     uint8_t spread_on;           /* SPREAD this block (fx.c mix_part, voice.c track_render) */
-    uint8_t rsv_sz[17];          /* P_COUNT's 26 B shift plus Marbles' 4 B CV state: +2 B preserves 16-byte stride */
+    uint8_t rsv_sz[29];          /* generator CV state adds 4 B; +12 B restores the 16-byte track stride */
 #else
-    uint8_t rsv_sz[14];          /* P_COUNT's 26 B shift plus Marbles' 4 B CV state: +2 B preserves 16-byte stride */
+    uint8_t rsv_sz[26];          /* generator CV state adds 4 B; +12 B restores the 16-byte track stride */
 #endif
     int16_t armp, aholdp;        /* P_AMODE / P_AHOLD as last seen by the ISR */
     /* engine switch (voice.c engine_block): the old engine's voices fade out, then it switches */
@@ -351,27 +351,7 @@ typedef struct track {
 /* the audio ISR indexes trk[] with a multiply by a small immediate and a shift while the size is a multiple of 16; 1.5's
  * new track parameters (the INSERT, the filter TYPE, ENV SYNC) and state would make it no multiple (the constant
  * loaded first: +3 % on the ISR's static cost, target_budget.py): one pad, rsv_sz, keeps it */
-#define FELUCCA_TRACK_SIZE_DIAGNOSTIC 1
-#if FELUCCA_TRACK_SIZE_DIAGNOSTIC
-_Static_assert(sizeof(track_t) % 16u == 0u, "track_t mod16 = 0");
-_Static_assert(sizeof(track_t) % 16u == 1u, "track_t mod16 = 1");
-_Static_assert(sizeof(track_t) % 16u == 2u, "track_t mod16 = 2");
-_Static_assert(sizeof(track_t) % 16u == 3u, "track_t mod16 = 3");
-_Static_assert(sizeof(track_t) % 16u == 4u, "track_t mod16 = 4");
-_Static_assert(sizeof(track_t) % 16u == 5u, "track_t mod16 = 5");
-_Static_assert(sizeof(track_t) % 16u == 6u, "track_t mod16 = 6");
-_Static_assert(sizeof(track_t) % 16u == 7u, "track_t mod16 = 7");
-_Static_assert(sizeof(track_t) % 16u == 8u, "track_t mod16 = 8");
-_Static_assert(sizeof(track_t) % 16u == 9u, "track_t mod16 = 9");
-_Static_assert(sizeof(track_t) % 16u == 10u, "track_t mod16 = 10");
-_Static_assert(sizeof(track_t) % 16u == 11u, "track_t mod16 = 11");
-_Static_assert(sizeof(track_t) % 16u == 12u, "track_t mod16 = 12");
-_Static_assert(sizeof(track_t) % 16u == 13u, "track_t mod16 = 13");
-_Static_assert(sizeof(track_t) % 16u == 14u, "track_t mod16 = 14");
-_Static_assert(sizeof(track_t) % 16u == 15u, "track_t mod16 = 15");
-#else
-_Static_assert(sizeof(track_t) % 16u == 0, "track_t: a multiple of 16 bytes (a cheap trk[] index on the target)");
-#endif
+_Static_assert(sizeof(track_t) % 16u == 0u, "track_t: a multiple of 16 bytes (a cheap trk[] index on the target)");
 
 typedef struct {
     int16_t g[G_COUNT];
