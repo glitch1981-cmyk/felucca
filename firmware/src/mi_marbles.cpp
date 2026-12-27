@@ -57,36 +57,64 @@ extern "C" float sqrtf(float x) {
 }
 
 
-static bool mi_marbles_float_less(float a, float b) {
-    union { float f; uint32_t u; } aa, bb;
-    uint32_t ax, bx, as, bs;
-    aa.f = a; bb.f = b;
-    ax = aa.u & 0x7FFFFFFFu;
-    bx = bb.u & 0x7FFFFFFFu;
-    if (ax > 0x7F800000u || bx > 0x7F800000u) return false;
-    if (ax == 0u && bx == 0u) return false;
-    as = aa.u >> 31; bs = bb.u >> 31;
-    if (as != bs) return as != 0u;
-    return as ? ax > bx : ax < bx;
+/* The FM-1 target has no soft-float comparison/multiply runtime. Convert
+ * normalized CV controls to Q16.16 through IEEE-754 bits, do the small
+ * parameter transforms as integer arithmetic, then construct the float bits. */
+static int32_t mi_marbles_float_to_q16(float value) {
+    union { float f; uint32_t u; } bits;
+    uint32_t exponent, mantissa, shift;
+    int32_t result;
+    bits.f = value;
+    exponent = (bits.u >> 23) & 0xFFu;
+    if (exponent == 0u) return 0;
+    if (exponent == 0xFFu || exponent >= 127u)
+        result = 65536;
+    else {
+        mantissa = (bits.u & 0x7FFFFFu) | 0x800000u;
+        shift = 134u - exponent;
+        result = shift >= 32u ? 0 :
+                 (int32_t)((mantissa + (1u << (shift - 1u))) >> shift);
+    }
+    return (bits.u & 0x80000000u) ? -result : result;
+}
+
+static float mi_marbles_q16_to_float(int32_t value) {
+    union { float f; uint32_t u; } bits;
+    uint32_t magnitude, msb = 0u, significand;
+    if (!value) {
+        bits.u = 0u;
+        return bits.f;
+    }
+    magnitude = value < 0 ? (uint32_t)-value : (uint32_t)value;
+    while (magnitude >> (msb + 1u)) ++msb;
+    significand = magnitude << (23u - msb);
+    bits.u = (value < 0 ? 0x80000000u : 0u) |
+             ((msb + 111u) << 23) | (significand & 0x7FFFFFu);
+    return bits.f;
 }
 
 extern "C" float mi_marbles_rate_from_normalized(float amount) {
-    if (mi_marbles_float_less(amount, 0.0f)) amount = 0.0f;
-    if (mi_marbles_float_less(1.0f, amount)) amount = 1.0f;
+    int32_t q16 = mi_marbles_float_to_q16(amount);
+    if (q16 < 0) q16 = 0;
+    if (q16 > 65536) q16 = 65536;
     /* Original Marbles T RATE pot spans -60..+60 semitones, with 0 at noon. */
-    return amount * 120.0f - 60.0f;
+    return mi_marbles_q16_to_float(q16 * 120 - 60 * 65536);
 }
 
 extern "C" float mi_marbles_deja_vu(float amount) {
-    if (mi_marbles_float_less(amount, 0.47f))
-        amount *= 1.06382978723f;
-    else if (mi_marbles_float_less(0.53f, amount))
-        amount = 0.5f + (amount - 0.53f) * 1.06382978723f;
+    int32_t q16 = mi_marbles_float_to_q16(amount);
+    int32_t result;
+    if (q16 < 0) q16 = 0;
+    if (q16 > 65536) q16 = 65536;
+    if (q16 < 30802)
+        result = (q16 * 17430 + 8192) >> 14;
+    else if (q16 > 34734)
+        result = 32768 + ((q16 - 34734) * 17430 + 8192) / 16384;
     else
-        amount = 0.5f;
-    if (mi_marbles_float_less(amount, 0.0f)) amount = 0.0f;
-    if (mi_marbles_float_less(1.0f, amount)) amount = 1.0f;
-    return amount;
+        result = 32768;
+    if (result < 0) result = 0;
+    if (result > 65536) result = 65536;
+    return mi_marbles_q16_to_float(result);
 }
 
 extern "C" int16_t mi_marbles_cv_to_bipolar(float voltage, uint8_t range) {
