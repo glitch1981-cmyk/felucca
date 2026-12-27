@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Host regression tests for the Felucca/Grids clock adapter. */
+ * Host regression tests for the Felucca/Grids/Marbles timing adapter. */
 #include <stdint.h>
 #include <stdio.h>
 #include "mi_generator_timing.h"
 
 static int check(const char *name, int ok)
 {
-    printf("Grids timing: %s %s\n", name, ok ? "ok" : "FAIL");
+    printf("MI generator timing: %s %s\n", name, ok ? "ok" : "FAIL");
     return ok;
 }
 
