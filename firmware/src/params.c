@@ -599,7 +599,7 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
         *valp = &trk[2].p[id];
         return &marbles_x_desc[slot];
     }
-    if (pg->fam == FAM_ARP && pg->id[0] >= P_M_XMODE && pg->id[0] <= P_M_YSCALE) {
+    if (pg->fam == FAM_ARP && pg->id[0] >= P_M_XMODE && pg->id[0] <= P_M_YSTEPS) {
         *valp = &trk[2].p[id];
         return track_desc(&trk[2], id);
     }
