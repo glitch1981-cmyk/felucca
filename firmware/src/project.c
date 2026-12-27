@@ -803,6 +803,22 @@ static int proj_motion_ids(motion_store_t *m, uint32_t np)
     }
     return 1;
 }
+
+/* New FUN10 files keep the legacy 114-parameter stream for older firmware.
+ * Engine automation IDs are translated back to that stream; generator controls
+ * are deliberately not motion sources. */
+static int proj_motion_ids_pack(motion_store_t *m)
+{
+    uint32_t i;
+    for (i = 0; i < m->count && i < MOTION_MAX; i++) {
+        uint32_t id = MOTION_ID(&m->event[i]);
+        if (id >= P_M_TMODEL && id < P_E0) return 0;
+        if (id >= P_E0) id -= P_E0 - PROJ_BASE_E0;
+        if (id >= PROJ_BASE_NP) return 0;
+        m->event[i].param = (uint8_t)((m->event[i].param & MOTION_LOCK) | id);
+    }
+    return 1;
+}
 /* the motion block of a FUN7 / FUN8 / FUN9 (PROJ_MOTION_V9 bytes at b: count, on, 2 reserved, 64 x (place, id, i16
  * value LE)) -> m: its records as they are (values -64..127, as motion_valid wanted then), the rest 0. 0: not one */
 static int proj_motion_v9(motion_store_t *m, const uint8_t *b)
