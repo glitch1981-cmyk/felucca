@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "mi_marbles.h"
+#include "mi_generator_timing.h"
 
 static const uint32_t kBlock = 128u;
 static const uint32_t kBlocks = 128u;
@@ -217,6 +218,63 @@ static int test_factory_scales(uint32_t sample_rate)
     return ok;
 }
 
+static int test_max_rate_block_edges(void)
+{
+    uint32_t block, tick, sample, lane, i;
+    uint32_t gate_rises[2] = {0u, 0u};
+    uint8_t limited_rate = mi_generator_marbles_rate_limit(127u, 2u, 240u);
+    const uint32_t clock_denominator = 240u * 24u;
+    const float normalized_rate = (float)limited_rate / 127.0f;
+
+    memset(clock_flags, 0, sizeof clock_flags);
+    memset(gates_a, 0, sizeof gates_a);
+    memset(cv_a, 0, sizeof cv_a);
+    for (tick = 0u; ; ++tick) {
+        sample = (tick * 44100u * 60u + clock_denominator / 2u) / clock_denominator;
+        if (sample >= kSamples)
+            break;
+        clock_flags[sample] = 3u;
+        if (sample + 1u < kSamples)
+            clock_flags[sample + 1u] = 4u;
+    }
+
+    mi_marbles_init(0x24044100u, 44100u);
+    for (block = 0u; block < kBlocks; ++block) {
+        mi_marbles_process(&clock_flags[block * kBlock], kBlock,
+                           (uint8_t)(block == 0u),
+                           normalized_rate, 0.5f, 0.0f,
+                           0u, 2u, 0u, 16u, 0.0f, 0.5f, 0.0f,
+                           0.5f, 0.5f, 0.5f,
+                           0u, 2u, 0u, 0u,
+                           0.5f, 0.5f, 0.5f, 6u, 2u,
+                           &gates_a[block * kBlock * 2u],
+                           &cv_a[block * kBlock * 4u]);
+    }
+
+    for (lane = 0u; lane < 2u; ++lane) {
+        uint8_t was_high = 0u;
+        uint8_t rises_in_control_block = 0u;
+        for (i = 0u; i < kSamples; ++i) {
+            uint8_t high = gates_a[i * 2u + lane] != 0u;
+            if ((i & 31u) == 0u)
+                rises_in_control_block = 0u;
+            if (high && !was_high) {
+                ++rises_in_control_block;
+                ++gate_rises[lane];
+                if (rises_in_control_block > 1u) {
+                    printf("Marbles max-rate T%u: multiple rising edges in one 32-sample block\\n",
+                           (unsigned)(lane + 1u));
+                    return 0;
+                }
+            }
+            was_high = high;
+        }
+    }
+    printf("Marbles max-rate 240 BPM / 4x range at 44.1 kHz: T1=%u T2=%u rising edges; one per 32-sample block maximum\\n",
+           (unsigned)gate_rises[0], (unsigned)gate_rises[1]);
+    return gate_rises[0] > 0u && gate_rises[1] > 0u;
+}
+
 static int test_host_cv_mapping(void)
 {
     int ok = 1;
@@ -250,7 +308,8 @@ int main(void)
         !test_xy_group_ranges(32000u) || !test_xy_group_ranges(44100u) ||
         !test_y_divider(32000u) || !test_y_divider(44100u) ||
         !test_factory_scales(32000u) || !test_factory_scales(44100u) ||
-        !test_stock_t_models(32000u) || !test_stock_t_models(44100u))
+        !test_stock_t_models(32000u) || !test_stock_t_models(44100u) ||
+        !test_max_rate_block_edges())
         return 1;
     return 0;
 }
