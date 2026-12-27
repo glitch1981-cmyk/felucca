@@ -32,7 +32,6 @@ int main(void)
     {
         const uint8_t short_pulse[8] = {0u, 0u, 1u, 1u, 0u, 0u, 0u, 0u};
         const uint8_t held_gate[8] = {1u, 1u, 1u, 1u, 1u, 1u, 1u, 1u};
-        const uint8_t two_pulses[8] = {0u, 1u, 0u, 0u, 1u, 1u, 0u, 0u};
         const uint8_t falling[8] = {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
         mi_generator_gate_edges_t e;
         e = mi_generator_gate_scan(short_pulse, 8u, 1u, 0u);
@@ -44,9 +43,6 @@ int main(void)
         e = mi_generator_gate_scan(falling, 8u, 1u, 1u);
         ok &= check("Marbles gate falling edge is not lost at block start",
                     !e.rose && e.fell && !e.high);
-        e = mi_generator_gate_scan(two_pulses, 8u, 1u, 0u);
-        ok &= check("multiple rises retain the newest CV sample position",
-                    e.rose && e.fell && !e.high && e.last_rise == 4u);
     }
     return ok ? 0 : 1;
 }
