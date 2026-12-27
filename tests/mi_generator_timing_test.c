@@ -10,7 +10,7 @@ static int check(const char *name, int ok)
     return ok;
 }
 
-/* Mirror the upstream TGenerator's HysteresisQuantizer mapping from RATE
+/* Mirror the upstream TGenerator's HysteresisQuantizer2 mapping from RATE
  * to its nine external-clock divider ratios. */
 static uint8_t upstream_t_rate_divider_index(uint8_t rate)
 {
