@@ -25,7 +25,7 @@
 #ifndef STMLIB_STMLIB_H_
 #define STMLIB_STMLIB_H_
 
-#include <inttypes.h>
+#include <stdint.h>
 #include <stddef.h>
 
 #ifndef NULL
