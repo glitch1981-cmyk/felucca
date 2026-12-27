@@ -23,7 +23,6 @@ static const char *const N_M_TRANGE[] = {"1/4X", "1X", "4X"};
 static const char *const N_M_XYMODE[] = {"SAME", "BUMP", "TILT"};
 static const char *const N_M_XYRANGE[] = {"2V", "5V", "+/-5V"};
 static const char *const N_M_XYSCALE[] = {"C MAJ", "C MIN", "PENTA", "PELOG", "BHAIRAV", "SHRI"};
-static const char *const N_M_DEJAVU[] = {"OFF", "ON", "LOCK"};
 static const char *const N_M_T_X_DEJA[] = {"T0X0", "T0X1", "T0X2", "T1X0", "T1X1", "T1X2", "T2X0", "T2X1", "T2X2"};
 static const char *const N_M_TLEN[] = {"1", "2", "2", "2", "2", "2", "2", "2", "2", "2", "2", "2", "3", "3", "3", "3", "3", "3", "3", "3", "3", "3", "3", "4", "4", "4", "4", "4", "4", "4", "4", "4", "4", "4", "4", "5", "5", "5", "5", "6", "6", "6", "6", "6", "6", "6", "6", "6", "6", "6", "6", "7", "7", "8", "8", "8", "8", "8", "8", "8", "8", "8", "10", "10", "10", "12", "12", "12", "12", "12", "12", "12", "14", "14", "16"};
 static const char *const N_M_YDIV[] = {"1/64", "1/48", "1/32", "1/24", "1/16", "1/12", "1/8", "1/6", "1/4", "1/3", "1/2", "1/1"};
@@ -482,7 +481,7 @@ typedef struct {
 
 static const page_t PAGES[] = {
     {"ENV", FAM_ENV, SC_TRACK, GR_ADSR, {P_ATK, P_DEC, P_SUS, P_REL}},
-    {"ENV DEST", FAM_ENV, SC_TRACK, GR_NONE, {P_ED_FLT, P_ED_PIT, P_ED_SHP, P_ESYNC}},   /* (P_ED_FX: nothing reads it);
+    {"ENV DEST", FAM_ENV, SC_TRACK, GR_NONE, {P_ED_FLT, P_ED_PIT, P_ED_SHP, P_ESYNC}},
                                                                              * 1.5: ESYNC, ENV's times as note values */
     {"LFO", FAM_LFO, SC_TRACK, GR_LFO, {P_LRATE, P_LWAVE, P_LPHASE, P_LFADE}},
     {"LFO 2", FAM_LFO, SC_TRACK, GR_LFO, {P_LSYNC, P_LTRIG, P_LPOL, 0xFF}},   /* 1.2: SYNC TRIG POL */
