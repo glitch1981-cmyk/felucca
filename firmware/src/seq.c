@@ -1497,6 +1497,7 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
 {
     uint32_t samples, beat, step_len, interval, consumed = 0u, remaining;
     uint64_t total;
+    uint8_t grids_block_hits = 0u;
     uint8_t active = (uint8_t)(mi_grids_enabled || mi_marbles_enabled);
     if (!song.playing) {
         mi_grids_release();
@@ -1515,6 +1516,9 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
     }
     if (!block_samples || block_samples > CTL)
         return;
+    /* The FM-1 note API is block-boundary based. Release the previous Grids
+     * trigger here: the shortest gate this event path can represent is one block. */
+    mi_grids_release();
     memset(mi_marbles_clock, 0, block_samples);
     if (mi_marbles_clock_fall_pending) {
         mi_marbles_clock[0] = 4u;                  /* falling edge from a pulse at the previous block's end */
@@ -1561,14 +1565,11 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
             accents = (uint8_t)((state >> 3) & 0x07u);
             for (uint32_t i = 0; i < MI_GRIDS_PARTS; ++i) {
                 uint8_t bit = (uint8_t)(1u << i);
-                if (hits & bit) {
-                    if (!(mi_grids_gate_mask & bit))
-                        trk_note_on(&trk[0], MI_GRIDS_NOTE[i], (accents & bit) ? 127u : 96u);
-                } else if (mi_grids_gate_mask & bit) {
-                    trk_note_off(&trk[0], MI_GRIDS_NOTE[i]);
+                if ((hits & bit) && !(grids_block_hits & bit)) {
+                    trk_note_on(&trk[0], MI_GRIDS_NOTE[i], (accents & bit) ? 127u : 96u);
+                    grids_block_hits |= bit;
                 }
             }
-            mi_grids_gate_mask = hits;
         }
         mi_generators_pulse_in_step++;
         if (mi_generators_pulse_in_step >= 3u) {
@@ -1583,6 +1584,7 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
         total = (uint64_t)mi_grids_clock_remainder + remaining;
     }
     mi_grids_clock_remainder = (uint32_t)total;
+    mi_grids_gate_mask = grids_block_hits;
 
     if (mi_marbles_enabled) {
         mi_marbles_process(mi_marbles_clock, block_samples, mi_marbles_reset_pending,
