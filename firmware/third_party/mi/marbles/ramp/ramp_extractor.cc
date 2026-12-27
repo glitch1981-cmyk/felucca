@@ -74,15 +74,18 @@ void RampExtractor::Reset() {
   reset_interval_ = static_cast<int>(sample_rate_ * 3.0f);
   reset_at_next_pulse_ = false;
   
+  /* The upstream defaults are expressed in 32 kHz samples. Keep their
+   * physical durations when the FM-1 runs at 44.1 kHz. */
+  const float sample_rate_scale = sample_rate_ / 32000.0f;
   Pulse p;
   p.bucket = 1;
-  p.on_duration = 2000;
-  p.total_duration = 4000;
+  p.on_duration = static_cast<uint32_t>(2000.0f * sample_rate_scale + 0.5f);
+  p.total_duration = static_cast<uint32_t>(4000.0f * sample_rate_scale + 0.5f);
   p.pulse_width = 0.5f;
   fill(&history_[0], &history_[kHistorySize], p);
 
   current_pulse_ = 0;
-  next_bucket_ = 48.0f;
+  next_bucket_ = 48.0f * sample_rate_scale;
   
   average_pulse_width_ = 0.0f;
   fill(&predicted_period_[0], &predicted_period_[PREDICTOR_LAST], 4000.0f);
@@ -180,6 +183,8 @@ void RampExtractor::Process(
   if (*reset) {
     reset_at_next_pulse_ = true;
   }
+  const float sample_rate_compensation = 32000.0f / sample_rate_;
+  const float minimum_pulse_width_samples = sample_rate_ / 1000.0f;
   while (size--) {
     GateFlags flags = *gate_flags++;
     // We are done with the previous pulse.
@@ -228,14 +233,14 @@ void RampExtractor::Process(
           float down_tolerance = (0.98f - 2.0f * frequency) * frequency_;
           no_glide |= target_frequency_ > up_tolerance ||
               target_frequency_ < down_tolerance;
-          lp_coefficient_ = no_glide ? 1.0f : min(period * 0.00001f, 0.1f);
+          lp_coefficient_ = no_glide ? 1.0f : min(period * 0.00001f * sample_rate_compensation, 0.1f);
         } else {
           // Compute the pulse width of the previous pulse, and check if the
           // PW has been consistent over the past pulses.
           p.pulse_width = static_cast<float>(p.on_duration) / period;
           average_pulse_width_ = ComputeAveragePulseWidth(kPulseWidthTolerance);
         
-          if (p.on_duration < 32) {
+          if (static_cast<float>(p.on_duration) < minimum_pulse_width_samples) {
             average_pulse_width_ = 0.0f;
           }
 
@@ -252,7 +257,7 @@ void RampExtractor::Process(
             next_max_train_phase_ = static_cast<float>(ratio.q);
             if (always_ramp_to_maximum && train_phase_ < max_train_phase_) {
               reset_frequency_ = \
-                  (0.01f + max_train_phase_ - train_phase_) * 0.0625f;
+                  (0.01f + max_train_phase_ - train_phase_) * 0.0625f * sample_rate_compensation;
             } else {
               reset_frequency_ = 0.0f;
               train_phase_ = 0.0f;
