@@ -15,7 +15,7 @@ static uint8_t gates_a[kSamples * 2u], gates_b[kSamples * 2u];
 static float cv_a[kSamples * 4u], cv_b[kSamples * 4u];
 static uint8_t selected_scale;
 
-static int run(uint32_t seed, uint32_t sample_rate, uint8_t variant, uint8_t *gates, float *cv)
+static int run(uint32_t seed, uint32_t sample_rate, uint8_t variant, uint8_t *gates, float *cv, float x_steps = 0.5f)
 {
     uint32_t block, i;
     uint32_t pulse_samples = (sample_rate + 24u) / 48u; /* 120 BPM, 24 PPQN */
@@ -32,7 +32,7 @@ static int run(uint32_t seed, uint32_t sample_rate, uint8_t variant, uint8_t *ga
                            (uint8_t)(block == 0u),
                            0.5f, 0.5f, 0.0f,
                            (uint8_t)((variant >> 4) & 7u), 1u, 0u, 16u, 0.5f, 0.5f, 0.0f,
-                           0.5f, 0.5f, 0.5f,
+                           0.5f, 0.5f, x_steps,
                            (variant & 1u) ? 1u : 0u, (variant & 1u) ? 0u : 2u, (variant & 1u) ? 1u : 0u,
                            selected_scale,
                            (variant & 2u) ? 0.25f : 0.5f, (variant & 2u) ? 0.75f : 0.5f, (variant & 2u) ? 0.8f : 0.0f,
@@ -197,14 +197,14 @@ static int test_factory_scales(uint32_t sample_rate)
     memset(gates_a, 0, sizeof gates_a);
     memset(cv_a, 0, sizeof cv_a);
     selected_scale = 0u;
-    if (run(0x5CA1E123u, sample_rate, 0u, gates_a, cv_a))
+    if (run(0x5CA1E123u, sample_rate, 0u, gates_a, cv_a, 1.0f))
         return 0;
     for (scale = 1u; scale < 6u; ++scale) {
         int changed = 0;
         memset(gates_b, 0, sizeof gates_b);
         memset(cv_b, 0, sizeof cv_b);
         selected_scale = (uint8_t)scale;
-        if (run(0x5CA1E123u, sample_rate, 0u, gates_b, cv_b))
+        if (run(0x5CA1E123u, sample_rate, 0u, gates_b, cv_b, 1.0f))
             return 0;
         for (i = 0; i < kSamples; ++i)
             changed |= cv_a[i * 4u] != cv_b[i * 4u] ||
