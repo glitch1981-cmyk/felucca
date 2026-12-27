@@ -204,12 +204,8 @@ extern "C" void mi_marbles_process_raw(const uint8_t *clock_flags, uint32_t n, u
                           &reset_all, clock, ramps, voltage_out, n);
 }
 
-/* The FM-1 IRQ uses integer 7-bit controls. Convert them here, in the C++
- * Marbles translation unit, so the C IRQ does not pull in soft-float helpers. */
-static float mi_marbles_u7_to_unit(uint8_t value) {
-    return static_cast<float>(value) * (1.0f / 127.0f);
-}
-
+/* The FM-1 IRQ already stores every Marbles control as a 7-bit value.
+ * Normalize only inside this C++ wrapper; keep the audio ISR integer-only. */
 extern "C" void mi_marbles_process_u7(const uint8_t *clock_flags, uint32_t n, uint8_t reset,
                                       uint8_t t_rate, uint8_t t_bias, uint8_t t_jitter,
                                       uint8_t t_model, uint8_t t_range, uint8_t t_deja_mode,
@@ -221,22 +217,11 @@ extern "C" void mi_marbles_process_u7(const uint8_t *clock_flags, uint32_t n, ui
                                       uint8_t y_spread, uint8_t y_bias, uint8_t y_steps,
                                       uint8_t y_divider, uint8_t y_range,
                                       uint8_t *gate_out, float *voltage_out) {
-    mi_marbles_process(clock_flags, n, reset,
-                       mi_marbles_u7_to_unit(t_rate),
-                       mi_marbles_u7_to_unit(t_bias),
-                       mi_marbles_u7_to_unit(t_jitter),
-                       t_model, t_range, t_deja_mode, t_length,
-                       mi_marbles_deja_vu(mi_marbles_u7_to_unit(deja_vu)),
-                       mi_marbles_u7_to_unit(t_pulse_width_mean),
-                       mi_marbles_u7_to_unit(t_pulse_width_std),
-                       mi_marbles_u7_to_unit(x_spread),
-                       mi_marbles_u7_to_unit(x_bias),
-                       mi_marbles_u7_to_unit(x_steps),
-                       x_mode, x_range, x_deja_mode, x_scale,
-                       mi_marbles_u7_to_unit(y_spread),
-                       mi_marbles_u7_to_unit(y_bias),
-                       mi_marbles_u7_to_unit(y_steps),
-                       y_divider, y_range, gate_out, voltage_out);
+    mi_marbles_process_raw(clock_flags, n, reset,
+        t_rate, t_bias, t_jitter, t_model, t_range, t_deja_mode, t_length, deja_vu,
+        t_pulse_width_mean, t_pulse_width_std, x_spread, x_bias, x_steps,
+        x_mode, x_range, x_deja_mode, x_scale,
+        y_spread, y_bias, y_steps, y_divider, y_range, gate_out, voltage_out);
 }
 
 
