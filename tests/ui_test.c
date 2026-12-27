@@ -1112,6 +1112,7 @@ static int test_marbles_length_mapping(void)
         ok &= mi_marbles_length_from_index((int16_t)i) == expected[i];
     ok &= mi_marbles_length_from_index(-1) == 1u;
     ok &= mi_marbles_length_from_index(12) == 16u;
+    ok &= TP[P_M_TLEN].def == 5 && mi_marbles_length_from_index(TP[P_M_TLEN].def) == 6u;
     bad += check("Marbles Deja Vu length choices match the original 12 values", ok);
     return bad;
 }
