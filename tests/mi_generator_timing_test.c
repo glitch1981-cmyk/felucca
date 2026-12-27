@@ -26,6 +26,18 @@ int main(void)
                 mi_generator_step_length_for_swing(24000u, 50u, 2u) == 2400u);
     ok &= check("swing clamps to native 100 maximum",
                 mi_generator_step_length_for_swing(24000u, 255u, 0u) == 4200u);
+    ok &= check("Marbles 4x rate remains original through 215 BPM",
+                mi_generator_marbles_rate_limit(127u, 2u, 215u) == 127u);
+    ok &= check("Marbles 4x rate is bounded at the 216 BPM event-resolution threshold",
+                mi_generator_marbles_rate_limit(127u, 2u, 216u) == 100u);
+    ok &= check("Marbles 4x rate stays bounded at the FM-1 240 BPM ceiling",
+                mi_generator_marbles_rate_limit(127u, 2u, 240u) == 100u);
+    ok &= check("Marbles 1x range keeps the full rate at 240 BPM",
+                mi_generator_marbles_rate_limit(127u, 1u, 240u) == 127u);
+    ok &= check("Marbles 0.25x range keeps the full rate at 240 BPM",
+                mi_generator_marbles_rate_limit(127u, 0u, 240u) == 127u);
+    ok &= check("Marbles rate below the cap is unchanged",
+                mi_generator_marbles_rate_limit(100u, 2u, 240u) == 100u);
     for (uint8_t step = 0u; step < 32u; ++step)
         sum += mi_generator_step_length_for_swing(24000u, 100u, step);
     ok &= check("32-step pattern has no accumulated swing drift", sum == 96000u);
