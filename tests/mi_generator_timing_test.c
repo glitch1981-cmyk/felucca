@@ -12,14 +12,20 @@ static int check(const char *name, int ok)
 
 /* Mirror the upstream TGenerator's HysteresisQuantizer2 mapping from RATE
  * to its nine external-clock divider ratios. */
-static uint8_t upstream_t_rate_divider_index(uint8_t rate)
+static uint8_t upstream_t_rate_divider_index_from_state(uint8_t rate, uint8_t previous)
 {
     float semitones = ((float)rate / 127.0f) * 120.0f - 60.0f;
-    float quantizer_input = 1.05f * semitones / 96.0f + 0.5f;
-    int q = (int)(quantizer_input * 9.0f - 0.05f);
+    float value = (1.05f * semitones / 96.0f + 0.5f) * 9.0f - 0.5f;
+    float hysteresis_sign = value > (float)previous ? -1.0f : 1.0f;
+    int q = (int)(value + hysteresis_sign * 0.05f + 0.5f);
     if (q < 0) q = 0;
     if (q > 8) q = 8;
     return (uint8_t)q;
+}
+
+static uint8_t upstream_t_rate_divider_index(uint8_t rate)
+{
+    return upstream_t_rate_divider_index_from_state(rate, 0u);
 }
 
 static float upstream_t_max_output_hz(uint8_t rate, uint8_t range,
@@ -34,6 +40,35 @@ static float upstream_t_max_output_hz(uint8_t rate, uint8_t range,
     return ((float)bpm * 24.0f / 60.0f) *
            divider[upstream_t_rate_divider_index(rate)] *
            range_factor[range] * model_factor[model];
+}
+
+static int test_all_marbles_rate_caps(void)
+{
+    uint16_t bpm;
+    uint8_t model, requested_range;
+    for (model = 0u; model < 7u; ++model) {
+        for (requested_range = 0u; requested_range < 3u; ++requested_range) {
+            for (bpm = 40u; bpm <= 240u; ++bpm) {
+                uint8_t range = mi_generator_marbles_range_limit(
+                    requested_range, bpm, model);
+                uint8_t max_index = mi_generator_marbles_max_divider_index(
+                    range, bpm, model);
+                uint8_t cap = mi_generator_marbles_rate_limit(
+                    127u, requested_range, bpm, model);
+                if (max_index > 8u ||
+                    upstream_t_rate_divider_index_from_state(cap, 0u) != max_index ||
+                    upstream_t_rate_divider_index_from_state(cap, 8u) != max_index ||
+                    upstream_t_max_output_hz(cap, range, bpm, model) > 44100.0f / 32.0f) {
+                    printf("Marbles rate cap FAIL: model=%u range=%u BPM=%u effective=%u cap=%u index=%u\\n",
+                           (unsigned)model, (unsigned)requested_range, (unsigned)bpm,
+                           (unsigned)range, (unsigned)cap, (unsigned)max_index);
+                    return 0;
+                }
+            }
+        }
+    }
+    printf("Marbles rate caps: all 7 models x 3 ranges x 201 BPM values fit the original hysteresis quantizer and 32-sample boundary\\n");
+    return 1;
 }
 
 int main(void)
@@ -94,6 +129,7 @@ int main(void)
                 upstream_t_max_output_hz(36u, 2u, 240u, 4u) <= 44100.0f / 32.0f);
     ok &= check("Marbles DIVIDER 4x-range 0.5x divider fits through 215 BPM",
                 upstream_t_max_output_hz(46u, 2u, 215u, 4u) <= 44100.0f / 32.0f);
+    ok &= test_all_marbles_rate_caps();
     for (uint8_t step = 0u; step < 32u; ++step)
         sum += mi_generator_step_length_for_swing(24000u, 100u, step);
     ok &= check("32-step pattern has no accumulated swing drift", sum == 96000u);
