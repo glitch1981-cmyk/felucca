@@ -67,8 +67,8 @@ static int32_t mi_marbles_float_to_q16(float value) {
     bits.f = value;
     exponent = (bits.u >> 23) & 0xFFu;
     if (exponent == 0u) return 0;
-    if (exponent == 0xFFu || exponent >= 127u)
-        result = 65536;
+    if (exponent == 0xFFu || exponent >= 131u)
+        result = 16 * 65536;
     else {
         mantissa = (bits.u & 0x7FFFFFu) | 0x800000u;
         shift = 134u - exponent;
@@ -118,17 +118,21 @@ extern "C" float mi_marbles_deja_vu(float amount) {
 }
 
 extern "C" int16_t mi_marbles_cv_to_bipolar(float voltage, uint8_t range) {
-    float bipolar;
+    int32_t q16 = mi_marbles_float_to_q16(voltage);
+    int32_t bipolar_q16;
+    int32_t scaled, result;
     if (range == 0u)          /* +2 V: 0..2 V -> -1..+1 */
-        bipolar = voltage - 1.0f;
+        bipolar_q16 = q16 - 65536;
     else if (range == 1u)     /* +5 V: 0..5 V -> -1..+1 */
-        bipolar = voltage * 0.4f - 1.0f;
+        bipolar_q16 = (q16 * 2 + 2) / 5 - 65536;
     else                      /* +/-5 V: -5..+5 V -> -1..+1 */
-        bipolar = voltage * 0.2f;
-    if (bipolar < -1.0f) bipolar = -1.0f;
-    if (bipolar > 1.0f) bipolar = 1.0f;
-    bipolar *= 32767.0f;
-    return static_cast<int16_t>(bipolar >= 0.0f ? bipolar + 0.5f : bipolar - 0.5f);
+        bipolar_q16 = q16 >= 0 ? (q16 + 2) / 5 : -(((-q16) + 2) / 5);
+    if (bipolar_q16 < -65536) bipolar_q16 = -65536;
+    if (bipolar_q16 > 65536) bipolar_q16 = 65536;
+    scaled = bipolar_q16 * 32767;
+    result = scaled >= 0 ? (scaled + 32768) >> 16 :
+                           -(((-scaled) + 32768) >> 16);
+    return (int16_t)result;
 }
 
 extern "C" void mi_marbles_init(uint32_t seed, uint32_t sample_rate) {
