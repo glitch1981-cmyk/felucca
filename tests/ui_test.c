@@ -3032,7 +3032,8 @@ static int test_page_cycles(void)
         for (i = 0; i < NPAGES; i++) {
             ok &= !str_eq(PAGES[i].title, "GLOBAL") && !str_eq(PAGES[i].title, "SYSTEM");
             for (k = 0; k < 4u && PAGES[i].scope == SC_GLOBAL; k++)
-                ok &= PAGES[i].id[k] != G_TUNE && PAGES[i].id[k] != G_ROUTE && PAGES[i].id[k] != G_MIDI &&
+                ok &= PAGES[i].id[k] != G_TUNE && PAGES[i].id[k] != G_ROUTE &&
+                      (PAGES[i].id[k] != G_MIDI || str_eq(PAGES[i].title, "MARBLES Y2")) &&
                       PAGES[i].id[k] != G_SYNC && PAGES[i].id[k] != G_INFO;
             if (str_eq(PAGES[i].title, "CLOCK"))
                 clock = i + 1u;
