@@ -1466,7 +1466,7 @@ static float mi_marbles_param(int16_t value)
     return (float)clamp(value, 0, 127) * (1.0f / 127.0f);
 }
 
-/* Marbles X2/Y are bipolar -5..+5 V outputs; the modulation matrix uses bipolar Q15. */
+/* Marbles X2/Y are normalized to bipolar Q15 using their selected output range. */
 static void mi_marbles_emit_lane(uint32_t lane, uint32_t cv_lane, uint32_t block_samples)
 {
     uint32_t i;
