@@ -337,6 +337,7 @@ static void proj_generators_migrate(project_t *q)
         q->g[G_DRLVL] = 64;
         q->g[G_DRREV] = 64;
         q->g[G_INFO] = 0;
+        q->g[G_NAME] = 0;
         q->g[G_MIDI] = 127;
         q->sum = proj_sum(q);
     }
@@ -1424,7 +1425,7 @@ static uint32_t autosave_sig(void)
         h = as_mix(h, fm6_patch[i], sizeof fm6_patch[i]);
     }
     for (i = 0; i < G_COUNT; i++)
-        if (i != G_SLOT && i != G_NAME && i != G_LOAD && i != G_SAVE)
+        if (i != G_SLOT && i != G_LOAD && i != G_SAVE)
             h = as_mix(h, &song.g[i], sizeof song.g[i]);
     h = as_mix(h, song.mch, sizeof song.mch);           /* (1.5.5: MIDI IN TRACK's channels, the project's) */
     h = as_mix(h, &motion, sizeof motion);
