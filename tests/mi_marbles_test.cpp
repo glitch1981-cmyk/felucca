@@ -197,14 +197,14 @@ static int test_factory_scales(uint32_t sample_rate)
     memset(gates_a, 0, sizeof gates_a);
     memset(cv_a, 0, sizeof cv_a);
     selected_scale = 0u;
-    if (run(0x5CA1E123u, sample_rate, 0u, gates_a, cv_a, 1.0f))
+    if (run(0x5CA1E123u, sample_rate, 0u, gates_a, cv_a, 0.75f))
         return 0;
     for (scale = 1u; scale < 6u; ++scale) {
         int changed = 0;
         memset(gates_b, 0, sizeof gates_b);
         memset(cv_b, 0, sizeof cv_b);
         selected_scale = (uint8_t)scale;
-        if (run(0x5CA1E123u, sample_rate, 0u, gates_b, cv_b, 1.0f))
+        if (run(0x5CA1E123u, sample_rate, 0u, gates_b, cv_b, 0.75f))
             return 0;
         for (i = 0; i < kSamples; ++i)
             changed |= cv_a[i * 4u] != cv_b[i * 4u] ||
