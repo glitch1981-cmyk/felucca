@@ -1074,7 +1074,7 @@ static void project_capture(project_t *p)
     p->chain = chain_config;
     for (i = 0; i < NTRK; i++) {
         for (uint32_t j = 0; j < P_COUNT; j++) p->t[i].p[j] = motion_base_value(&trk[i], j);
-        memcpy(p->t[i].mi_gen, trk[i].mi_gen, sizeof p->t[i].mi_gen);
+        memcpy(p->t[i].mi_gen, mi_gen[i], sizeof p->t[i].mi_gen);
         p->t[i].engine = trk[i].eng_req;
         p->t[i].preset = trk[i].preset;
 #ifdef FELUCCA_UPRESET
@@ -1306,7 +1306,7 @@ static int project_restore_runtime(const project_t *input)
             const param_desc_t *d = param_desc_of(e, i);
             t->p[i] = (int16_t)param_fit(d, s->p[i]);
         }
-        memcpy(t->mi_gen, s->mi_gen, sizeof t->mi_gen);
+        memcpy(mi_gen[k], s->mi_gen, sizeof mi_gen[k]);
         t->preset = (uint8_t)(ENGINES[e]->npresets ? (s->preset >= PROJ_DEF_KEEP ? 0u : s->preset) % ENGINES[e]->npresets : 0u);
         memcpy(t->step, s->step, sizeof t->step);
         proj_steps(t->step);
@@ -1571,7 +1571,7 @@ static uint32_t autosave_sig(void)
             int16_t v = motion_base_value(t, j);
             h = as_mix(h, &v, sizeof v);
         }
-        h = as_mix(h, t->mi_gen, sizeof t->mi_gen);
+        h = as_mix(h, mi_gen[k], sizeof mi_gen[k]);
         h = as_mix(h, &t->eng_req, 1);
         h = as_mix(h, &t->preset, 1);
         h = as_mix(h, t->step, sizeof t->step);
