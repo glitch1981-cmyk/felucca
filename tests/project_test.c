@@ -6,7 +6,7 @@
  * firmware stored them, convert to format 6 ("FUN6"): every old value at its parameter, the parameters
  * added since at their defaults (SLICER OFF,
  * every matrix slot OFF), steps, globals, selection, the engine bytes (0..7 kept: the engines added since
- * were appended); damaged ones are refused. Track 4 of a project written before 1.0 (formats 2 and 3,
+ * were appended); Grids/Marbles settings migrate once and round-trip in FUN10; damaged ones are refused. Track 4 of a project written before 1.0 (formats 2 and 3,
  * `parts` 0) was the GM drum part: it becomes a DRUM part 4 (PROJ_DEF_KEEP: project_load gives it DRUM's kit;
  * SAMPLE PERC until 1.0.2), its steps (its lanes' notes as hits) and parameters kept, the drum level / reverb send (G_DRLVL /
  * G_DRREV) as its LEVEL / REV; global id 24 (the drum part's MIDI channel then, REVERB TYPE now) loads as ROOM
