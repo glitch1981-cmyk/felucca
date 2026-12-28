@@ -277,15 +277,15 @@ int main(void)
     /* The immediately previous firmware had 114 parameters: 106 common + E0..E7. Marbles adds 13 common controls. */
     r.np = 114u;
     for (i = 0; i < 114u; i++)
-        up_set_value(&r, i, (int16_t)(200 + i));
+        up_set_value(&r, i, (int16_t)(11 + i));
     up_params(&r, v, def);
     ok = 1;
     for (i = 0; i < 106u; i++)
-        ok &= v[i] == (int16_t)(200 + i);
+        ok &= v[i] == (int16_t)(11 + i);
     for (i = 106u; i < P_E0; i++)
         ok &= v[i] == def[i];
     for (i = 0; i < 8u; i++)
-        ok &= v[P_E0 + i] == (int16_t)(200 + 106 + i);
+        ok &= v[P_E0 + i] == (int16_t)(11 + 106 + i);
     bad += check("114-parameter pre-Marbles preset maps engine to E0 and defaults new controls", ok);
     /* a record saved before the SLICER (P_COUNT 53, P_E0 45): the four SLICER parameters (just
      * before P_E0) take their defaults, everything else keeps its id */
