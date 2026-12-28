@@ -43,6 +43,7 @@ static void fm1_delay_ms(uint32_t ms) { (void)ms; }
 #include "../firmware/src/song_chain.c"
 #include "../firmware/src/seq.c"
 
+#ifndef FELUCCA_HOSTSIM_REAL_MARBLES
 /* The standalone host renderer is a C-only DSP harness. Marbles' real C++
  * algorithms are exercised by mi_marbles_test.cpp; keep this renderer's
  * optional generator hooks inert so its ordinary synth/STEP goldens stay
@@ -87,6 +88,7 @@ void mi_marbles_process(const uint8_t *clock_flags, uint32_t n, uint8_t reset,
     if (gate_out) memset(gate_out, 0, n * 2u);
     if (voltage_out) memset(voltage_out, 0, n * 4u * sizeof(float));
 }
+#endif /* FELUCCA_HOSTSIM_REAL_MARBLES */
 #define inst (trk[0])                   /* the single-part renders below: part 1 */
 
 static void wav_hdr(FILE *f, uint32_t frames)
