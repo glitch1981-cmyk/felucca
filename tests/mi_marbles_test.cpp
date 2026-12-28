@@ -6,6 +6,7 @@
 #include "mi_marbles.h"
 #include "mi_generator_timing.h"
 #include "marbles/random/random_stream.h"
+#include "marbles/resources.h"
 
 static const uint32_t kBlock = 128u;
 static const uint32_t kBlocks = 1024u;
@@ -292,6 +293,28 @@ static int test_max_rate_block_edges(uint8_t model, uint16_t bpm,
     return gate_rises[0] + gate_rises[1] > 0u;
 }
 
+
+static uint32_t hash_float_table(const float *table)
+{
+    uint32_t h = 2166136261u, i;
+    union { float f; uint32_t u; } bits;
+    for (i = 0u; i < 257u; ++i) {
+        bits.f = table[i];
+        h = (h ^ bits.u) * 16777619u;
+    }
+    return h;
+}
+
+static int test_upstream_lookup_tables(void)
+{
+    const int ok =
+        hash_float_table(marbles::lut_raised_cosine) == 0x1839dec9u &&
+        hash_float_table(marbles::lut_sine) == 0x48e31c1fu &&
+        hash_float_table(marbles::lut_logit) == 0x2555a00bu;
+    printf("Marbles upstream 257-entry cosine/sine/logit tables: %s\\n", ok ? "ok" : "FAIL");
+    return ok;
+}
+
 static int test_random_stream_float_conversion(void)
 {
     marbles::RandomGenerator word_generator, float_generator;
@@ -346,7 +369,7 @@ static int test_host_cv_mapping(void)
 
 int main(void)
 {
-    if (!test_random_stream_float_conversion() || !test_host_cv_mapping() || !test_sample_rate(32000u) || !test_sample_rate(44100u) ||
+    if (!test_upstream_lookup_tables() || !test_random_stream_float_conversion() || !test_host_cv_mapping() || !test_sample_rate(32000u) || !test_sample_rate(44100u) ||
         !test_xy_variants(32000u) || !test_xy_variants(44100u) ||
         !test_xy_group_ranges(32000u) || !test_xy_group_ranges(44100u) ||
         !test_y_divider(32000u) || !test_y_divider(44100u) ||
