@@ -138,7 +138,21 @@ static void pack_fun7_89(project_store_t *out, const project_t *q, const motion_
         }
     }
     memcpy(b + pos, &legacy_chain, sizeof legacy_chain); pos += sizeof legacy_chain;
-    memcpy(b + pos, m, sizeof *m);
+    {
+        uint32_t j;
+        memset(b + pos, 0, 260u);                 /* frozen FUN7/FUN9 motion: 4-byte header + 64 x 4-byte events */
+        b[pos] = m->count;
+        b[pos + 1u] = m->on;
+        for (j = 0; j < m->count && j < 64u; j++) {
+            const motion_event_t *src = &m->event[j];
+            uint8_t *dst = b + pos + 4u + 4u * j;
+            int16_t value = (int16_t)src->value;
+            dst[0] = src->place;
+            dst[1] = src->param;
+            dst[2] = (uint8_t)value;
+            dst[3] = (uint8_t)((uint16_t)value >> 8);
+        }
+    }
     sum = proj_hash(b, PROJ_STORE_SIZE - 4u); memcpy(b + PROJ_STORE_SIZE - 4u, &sum, 4);
 }
 static int fun7_89(void)
