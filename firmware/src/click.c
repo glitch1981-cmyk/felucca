@@ -9,10 +9,9 @@
  * DAC (headphones / line out, the speaker), scaled by MASTER as the rest of what the DAC gets.
  * The MENU's three settings are bits of a byte no engine uses (ui.c ui_rec_prefs), copied here every UI frame
  * (ui_input.c); 0 in every older setting = OFF / MID / OFF, today's behaviour. */
-enum { CLICK_OFF, CLICK_REC, CLICK_ON };
+enum { CLICK_OFF, CLICK_ON };
 static volatile uint8_t click_mode;         /* CLICK_*: when the beats click while the transport runs */
 static volatile uint8_t click_lvl = 1;      /* 0 LOW 1 MID 2 HIGH */
-static volatile uint8_t cin_bars;           /* COUNT-IN: 0 off, 1 or 2 bars */
 static volatile uint8_t click_req;          /* seq.c: 1 a beat, 2 the bar's first; the next block starts it */
 /* the magic circle (s, c: a sine and its quadrature) at k = 2 sin(pi f / FS), Q15; env Q15, decaying 1/256 a sample */
 #define CLICK_K_DOWN 8195                    /* 1760 Hz */

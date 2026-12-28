@@ -119,11 +119,11 @@ static void rp_apply(void)                             /* the settings into clic
 {
     click_mode = (uint8_t)rp_get(RP_CLICK);
     click_lvl = (uint8_t)rp_get(RP_LEVEL);
-    cin_bars = (uint8_t)rp_get(RP_COUNTIN);
 }
 static void rp_put(uint32_t f, uint32_t v)
 {
-    uint32_t st = f == RP_LEVEL ? (v == 1u ? 0u : v == 0u ? 1u : 2u) : v % 3u;
+    uint32_t st = f == RP_LEVEL ? (v == 1u ? 0u : v == 0u ? 1u : 2u) :
+                  f == RP_CLICK ? (v ? 2u : 0u) : v % 3u;
     ui_rec_prefs = (uint8_t)((ui_rec_prefs & ~(3u << (2u * f))) | st << (2u * f));
     rp_apply();
 }
