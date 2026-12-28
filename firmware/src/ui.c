@@ -1807,6 +1807,16 @@ static void track_select(uint32_t i)
     follow.hold = 0;                             /* (1.6, #242: the roll follows the new track's playhead) */
     sync_reload = 1;
     ui.force = 1;
+    /* Track changes can make a generator page unavailable (GRIDS only on T1,
+     * MARBLES only on T2/T3). Never leave the editor showing a hidden page. */
+    if (!ui.home && !page_visible(ui.page)) {
+        uint32_t first = page_first(FAM_ENV);
+        if (first < NPAGES) {
+            ui.page = (uint8_t)first;
+            ui.fam_last[FAM_ENV] = ui.page;
+            page_entered();
+        }
+    }
 }
 
 #include "ui_slice.c"                             /* EDIT > SLICES: SLICE's slices by hand (an action page too) */
