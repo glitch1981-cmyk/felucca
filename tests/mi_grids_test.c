@@ -6,6 +6,8 @@
 #include "../firmware/src/mi_grids.h"
 
 static int failures;
+
+static void check(const char *name, int ok);
 /* The 25 learned rhythm maps are copied from the pinned upstream resources.cc.
  * Hash every byte so a partial/truncated table cannot hide behind one pattern. */
 extern const uint8_t node_0[], node_1[], node_2[], node_3[], node_4[];
