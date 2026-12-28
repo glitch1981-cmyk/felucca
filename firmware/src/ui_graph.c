@@ -1150,7 +1150,8 @@ static void page_title(char *ti)
     uint32_t i, n = 0, k = 0;
     const char *pt = pg->scope == SC_ENGINE ? e->page_title[pg->id[0] != P_E0] : 0;   /* EDIT: the engine's */
     for (i = 0; i < NPAGES; i++)
-        if (PAGES[i].fam == pg->fam && page_visible(i)) {
+        if (PAGES[i].fam == pg->fam && page_visible(i) &&
+            !(pg->fam == FAM_SEQ && (PAGES[i].id[0] == G_SYNC || PAGES[i].id[0] == P_GRIDS_BD))) {
             n++;
             if (i == ui.page)
                 k = n;
