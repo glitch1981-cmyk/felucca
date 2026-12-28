@@ -8107,7 +8107,7 @@ static int test_div_order(void)
             int16_t *vp;
             const param_desc_t *d;
             ui_power_on();
-            if (PAGES[id].graph == GR_SLICES) trk[0].eng_req = ENG_SLICE;
+            if (PAGES[id].graph == GR_SLICES) trk[0].eng_req = ENGI_SLICE;
             ui.home = 0; ui.page = (uint8_t)id; page_entered();
             if (!page_visible(id) || !(d = page_desc(cur_page(), c, &vp)) || !vp || !enum_order(d))
                 continue;
