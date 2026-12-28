@@ -710,7 +710,7 @@ async function editorLibrarian() {
   await rq(E.req.set(0, 29, 24));               /* the track's own: LEN 24, ARP MODE 2 */
   await rq(E.req.set(0, 17, 2));
   await rq(E.req.set(0, 81, 1));                /* CHRD DIA3: the track's too */
-  await rq(E.req.set(0, 8, 3)); await rq(E.req.set(0, 106, 6)); await rq(E.req.set(0, 117, 22)); await rq(E.req.set(0, 118, 31));
+  await rq(E.req.set(0, 8, 3)); await rq(E.req.set(0, 106, 5)); await rq(E.req.set(0, 117, 22)); await rq(E.req.set(0, 118, 31));
   const seqBefore = [];
   for (let i = 0; i < 24; i++) seqBefore.push(E.parse[C.STEP_GET](await rq(E.req.stepGet(i))));
   const flashBefore = js(m.state.bank);
@@ -730,7 +730,7 @@ async function editorLibrarian() {
     flashEqual: js(m.state.bank) === flashBefore
   }));
   ok(d3.engine === bass.engine && eq(d3.p.filter((_, i) => !own.has(i)), bass.p.filter((_, i) => !own.has(i)))
-    && d3.p[29] === 24 && d3.p[81] === 1 && d3.p[17] === 2 && d3.p[8] === 3 && d3.p[106] === 6 && d3.p[117] === 22 && d3.p[118] === 31 && js(st3) === js(seqBefore) && st3[20].notes[0] === 50 && js(m.state.bank) === flashBefore,
+    && d3.p[29] === 24 && d3.p[81] === 1 && d3.p[17] === 2 && d3.p[8] === 3 && d3.p[106] === 5 && d3.p[117] === 22 && d3.p[118] === 31 && js(st3) === js(seqBefore) && st3[20].notes[0] === 50 && js(m.state.bank) === flashBefore,
     "librarian: audition = G_ENGSEL + SETs of the sound; steps, LEN and ARP stay; no flash write");
   /* the next audition: the same rule */
   const bell = await E.bank.get(rq, info, 1);
