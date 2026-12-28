@@ -690,7 +690,7 @@ static int midi_track_fmt(void)
     project_capture(&a);
     {
         int pack_ok = proj_pack(&st, &a);
-        int layout_ok = PROJ_MIDI_OFF == PROJ_FM6_OFF - 3u && end <= PROJ_MIDI_OFF && PROJ_FM6_OFF - end == 260u;
+        int layout_ok = PROJ_MIDI_OFF == PROJ_FM6_OFF - 3u && PROJ_MIDI_OFF - end == 1u && PROJ_FM6_OFF - end == 4u;
         int gap_ok = 1, import_ok = 0, roundtrip_ok = 0;
         if (pack_ok) {
             for (i = end; i < PROJ_FM6_OFF; i++) gap_ok &= st.raw[i] == 0u;
@@ -704,7 +704,7 @@ static int midi_track_fmt(void)
                    (unsigned)a.mch[2], (unsigned)a.mch[3], (int)a.g[G_ROUTE]);
         ok = pack_ok && layout_ok && gap_ok && roundtrip_ok;
     }
-    bad += check("MIDI IN TRACK (1.5.5): CH1-4 defaults pack unchanged (the 260-byte reserved gap, including MIDI slot, is zero)", ok);
+    bad += check("MIDI IN TRACK (1.5.5): CH1-4 defaults pack unchanged (the pad byte and 3-byte MIDI slot before FM6 patches are zero)", ok);
 
     song.g[G_ROUTE] = ROUTE_TRACK;
     mch_set(0, 9); mch_set(1, 1); mch_set(2, MCH_OMNI); mch_set(3, MCH_OFF);
