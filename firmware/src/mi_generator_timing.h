@@ -32,6 +32,23 @@ static inline uint32_t mi_generator_step_length_for_swing(
     return (step_index & 2u) ? base - amount : base + amount;
 }
 
+/* Map an elapsed sample position onto the host control block exactly.
+ * reciprocal = floor(UINT32_MAX / samples), prepared once per block. With
+ * consumed <= samples and block_samples <= 128, the numerator fits uint32_t
+ * for the supported external-clock span (samples <= 33075). The reciprocal
+ * estimate is at most one low; the final multiply corrects that case.
+ * This replaces a 64-bit divide in the per-pulse Grids loop. */
+static inline uint32_t mi_generator_sample_position(
+    uint32_t consumed, uint32_t block_samples, uint32_t samples,
+    uint32_t reciprocal)
+{
+    uint32_t numerator = consumed * block_samples + samples - 1u;
+    uint32_t position = (uint32_t)(((uint64_t)numerator * reciprocal) >> 32);
+    if ((position + 1u) * samples <= numerator)
+        ++position;
+    return position;
+}
+
 /* Gate transitions produced sample-by-sample by original Marbles T outputs.
  * Felucca consumes note events at 32-sample control boundaries, so preserve
  * both edges even when a complete pulse fits inside one host block. */
