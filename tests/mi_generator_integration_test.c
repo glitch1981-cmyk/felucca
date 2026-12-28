@@ -43,7 +43,7 @@ static void setup_tracks(void)
     uint32_t i;
     host_tracks_init();
     for (i = 0; i < NTRK; ++i) {
-        host_preset(&trk[i], ENGI_ANALOG, 0u);
+        host_preset(&trk[i], ENG_ANALOG, 0u);
         trk[i].p[P_VOICE] = V_MONO;
         mi_gen[i][0] = mi_gen[i][1] = mi_gen[i][2] = 64;
     }
