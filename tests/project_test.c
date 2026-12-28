@@ -158,6 +158,14 @@ static int track_v3_ok(const proj_trk_t *n, const proj_trk_v3_t *o, uint32_t t)
         ok &= n->p[P_E0 + k] == oldv3(t, 49u + k);
     return ok;
 }
+static int16_t migrated_global(uint32_t i, int16_t old_midi, int16_t old)
+{
+    if (i == G_RTYPE) return 0;
+    if (i == G_MIDI) return GP[G_MIDI].def;
+    if (old_midi < 64 && (i == G_SYNC || i == G_DRLVL || i == G_DRREV || i == G_INFO || i == G_NAME))
+        return GP[i].def;
+    return old;
+}
 
 int main(void)
 {
@@ -304,8 +312,9 @@ int main(void)
     to_v4(&v4, &q);
     bad += check("FUN4 image is 2680 bytes (as stored)", sizeof v4 == 2680u);
     memcpy(&buf, &v4, sizeof v4);
-    ok = proj_import(&q2, &buf, (int)sizeof v4) && proj_ok(&q2) && q2.magic == PROJ_MAGIC && q2.sel == q.sel &&
-         !memcmp(q2.g, q.g, sizeof q.g);
+    ok = proj_import(&q2, &buf, (int)sizeof v4) && proj_ok(&q2) && q2.magic == PROJ_MAGIC && q2.sel == q.sel;
+    for (i = 0; i < G_COUNT; i++)
+        ok &= q2.g[i] == migrated_global(i, q.g[G_MIDI], q.g[i]);
     for (t = 0; t < NTRK; t++)
         ok &= !memcmp(q2.t[t].p, q.t[t].p, sizeof q.t[t].p) && q2.t[t].engine == q.t[t].engine &&
               steps_same(q2.t[t].step, v4.t[t].step);
