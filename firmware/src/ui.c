@@ -429,13 +429,16 @@ static uint32_t layer_btn(void);
  * track's (its patch's operators, ui_fm6op.c) */
 static int page_visible(uint32_t i)
 {
-    /* A generator-owned track replaces only the native STEP sequencer.
-     * ARP, sound, mixer and FX remain normal Felucca functions. */
+    /* A generator-owned track replaces both native STEP and ARP event generation.
+     * Keep the generator's own ARP-family control pages and sound/mixer/FX pages. */
     {
         uint8_t owned = (uint8_t)((song.sel == 0u && song.g[G_SYNC]) ||
                                   ((song.sel == 1u || song.sel == 2u) && song.g[G_NAME]));
         if (owned && PAGES[i].fam == FAM_SEQ &&
             (PAGES[i].scope == SC_STEP || PAGES[i].id[0] == 0xFFu))
+            return 0;
+        if (owned && PAGES[i].fam == FAM_ARP &&
+            (PAGES[i].graph == GR_ARP || PAGES[i].id[0] == P_ASWING))
             return 0;
     }
     /* Match generator controls by page family and scope as well as parameter id.
