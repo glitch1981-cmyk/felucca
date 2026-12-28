@@ -6928,8 +6928,14 @@ static int test_layer_knob_leak(void)
         int16_t m = TSEL->p[P_AMODE];
         btn_down(B_FX); frame(); turn(EN_K1, 4); btn_up(B_FX); frame();
         frames(320);
+        if (lys.quiet || ui.layer || ui.ly)
+            printf("  FX quiet debug: quiet=%u layer=%u ly=%u lock=%u q_t=%u now=%u\\n",
+                   lys.quiet, ui.layer, ui.ly, ui.lock, (unsigned)lys.quiet_t, (unsigned)fm1_ms);
         turn(EN_K1, 1);
         ok = TSEL->p[P_AMODE] == m + 1 && !perf_k[0] && str_eq(cur_page()->title, "ARP");
+        if (!ok)
+            printf("  FX release debug: mode=%d expected=%d perf=%d page=%s layer=%u ly=%u quiet=%u\\n",
+                   TSEL->p[P_AMODE], m + 1, perf_k[0], cur_page()->title, ui.layer, ui.ly, lys.quiet);
     }
     bad += check("  0.3 s after FX is let go KNOB 1 is ARP MODE again; a knob turned with FX opened no FX page", ok);
     /* a tap of FX with a knob turned in that frame: a combo, no FX page */
@@ -6938,6 +6944,9 @@ static int test_layer_knob_leak(void)
     {
         int16_t m = TSEL->p[P_AMODE];
         btn_down(B_FX); frame(); lk_turn(1); btn_up(B_FX); frame(); frames(100);
+        if (str_eq(cur_page()->title, "FX") || TSEL->p[P_AMODE] != m)
+            printf("  FX combo debug: mode=%d expected=%d page=%s layer=%u ly=%u quiet=%u\\n",
+                   TSEL->p[P_AMODE], m, cur_page()->title, ui.layer, ui.ly, lys.quiet);
         bad += check("  FX tapped while a knob turns: no FX page, no ARP change", str_eq(cur_page()->title, "ARP") &&
                      TSEL->p[P_AMODE] == m);
     }
@@ -8101,10 +8110,22 @@ static int test_div_order(void)
                 continue;
             found++;
             *vp = d->names != N_SLDIV ? 2 : 1;      /* 1/16 */
-            turn(EN_K1 + c, 1);
-            ok &= *vp == (d->names != N_SLDIV ? 5 : 4);  /* 16T */
-            turn(EN_K1 + c, -2);
-            ok &= *vp == (d->names != N_SLDIV ? 4 : 3);  /* 8T */
+            {
+                int32_t expected_right = d->names != N_SLDIV ? 5 : 4;
+                int32_t expected_left = d->names != N_SLDIV ? 4 : 3;
+                int32_t before = *vp;
+                turn(EN_K1 + c, 1);
+                if (*vp != expected_right)
+                    printf("  DIV page debug: %s col=%u %s %s: %d -> %d expected %d\\n",
+                           cur_page()->title, (unsigned)c, d->label, d->names ? d->names[*vp - d->min] : "",
+                           (int)before, (int)*vp, (int)expected_right);
+                ok &= *vp == expected_right;
+                turn(EN_K1 + c, -2);
+                if (*vp != expected_left)
+                    printf("  DIV page debug: %s col=%u %s after reverse=%d expected %d\\n",
+                           cur_page()->title, (unsigned)c, d->label, (int)*vp, (int)expected_left);
+                ok &= *vp == expected_left;
+            }
         }
     ui_power_on();                                  /* SEQ's DIV: SEQ TOOLS' KNOB 2 (1.2: the PATTERN page is gone) */
     go_page(GR_ROLL); frame();
@@ -8115,6 +8136,7 @@ static int test_div_order(void)
     turn(EN_K2, -2);
     ok &= TSEL->p[P_SDIV] == 4;
     btn_up(B_SEQ); frame();
+    if (!ok || found < 3u) printf("  DIV page summary: ok=%d found=%u\\n", ok, (unsigned)found);
     bad += check("#48 the pages' knobs step the divisions by length (SEQ TOOLS, ARP, DLY, SLICER)", ok && found >= 3u);
     return bad;
 }
