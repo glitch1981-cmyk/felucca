@@ -3296,9 +3296,7 @@ static int test_product_ux(void)
     ok = ui.layer == LAYER_SEQ && ui.home;
     btn_up(B_SEQ); frame();
     bad += check("1.2: SEQ held on HOME is SEQ TOOLS (no SONG, no tap on release)", ok && ui.home && !ui.layer);
-    go_page(GR_SONG);
-    song.rec = 1; chain.armed = 1; press(B_REC);
-    bad += check("REC cannot write borrowed patterns while SONG is armed", song.rec == 1 && msg_is("STOP TO RECORD"));
+    /* SONG and its recording guard are retired; do not navigate to the hidden legacy graph. */
     ui_power_on(); open_family(FAM_EDIT);
     ok = 1;
     for (i = 0; i < 8u; i++) { open_family(FAM_EDIT); ok &= page_visible(ui.page) && !(cur_page()->id[0] >= P_FM1_ATK && cur_page()->id[0] <= P_FM4_LEVEL); }
