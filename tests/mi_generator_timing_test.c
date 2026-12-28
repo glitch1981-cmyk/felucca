@@ -76,6 +76,19 @@ int main(void)
     uint32_t sum = 0u;
     int ok = 1;
     ok &= check("straight clock", mi_generator_step_length_for_swing(24000u, 0u, 0u) == 3000u);
+    ok &= check("active quarter samples recover the internal 120 BPM tempo",
+                mi_generator_bpm_from_beat_samples(22050u) == 120u);
+    ok &= check("active quarter samples recover an external 240 BPM tempo",
+                mi_generator_bpm_from_beat_samples(11025u) == 240u);
+    ok &= check("external 240 BPM overrides a stored 120 BPM for Marbles rate limiting",
+                mi_generator_marbles_rate_limit(127u, 2u,
+                    mi_generator_bpm_from_beat_samples(11025u), 0u) == 100u &&
+                mi_generator_marbles_rate_limit(127u, 2u, 120u, 0u) == 127u);
+    ok &= check("active tempo conversion rounds and clamps to the supported 40..240 BPM range",
+                mi_generator_bpm_from_beat_samples(29400u) == 90u &&
+                mi_generator_bpm_from_beat_samples(100000u) == 40u &&
+                mi_generator_bpm_from_beat_samples(1u) == 240u &&
+                mi_generator_bpm_from_beat_samples(0u) == 120u);
     ok &= check("first swing pair is long",
                 mi_generator_step_length_for_swing(24000u, 100u, 0u) == 4200u &&
                 mi_generator_step_length_for_swing(24000u, 100u, 1u) == 4200u);
