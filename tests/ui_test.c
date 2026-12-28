@@ -905,8 +905,10 @@ static int test_save(void)
     press(B_SAVE);
     bad += check("SAVE cycles from USER to sound PRESETS", cur_page()->graph == GR_BROWSE);
     press(B_SAVE);
-    bad += check("SAVE cycles back to USER when legacy PHRASES/PROJECT pages are absent",
-                 cur_page()->graph == GR_USER);
+    bad += check("SAVE reaches PROJECT after PRESETS; legacy PHRASES stays hidden",
+                 cur_page()->graph == GR_SLOTS);
+    press(B_SAVE);
+    bad += check("SAVE cycles from PROJECT back to USER", cur_page()->graph == GR_USER);
     go_home();
     press(B_SAVE);
     bad += check("SAVE from HOME opens USER directly", cur_page()->graph == GR_USER && ui.act == 4u);
@@ -1982,7 +1984,8 @@ static int test_menu_tabs(void)
         ok &= mr_y(n) - mr_gap() + MP_PAD <= MK_Y - 6;
     }
     ok &= MP_Y + MP_PAD + (int32_t)MTAB_ROWS * 19 - 1 + MP_PAD <= MK_Y - 6;   /* (room for MTAB_ROWS: 18 px rows 1 px apart) */
-    for (i = 0; i < MI_COUNT; i++) ok &= MI_TAB[i] < MTAB_COUNT;
+    for (i = 0; i < MI_COUNT; i++)
+        ok &= i == MI_COUNTIN || MI_TAB[i] < MTAB_COUNT;
     {   /* the tab bar: MT_GAP between every two tabs at every place of the slide, inside MT_X0..MT_X1 (S and LARGE) */
         int32_t a[MTAB_COUNT], x[MTAB_COUNT], w[MTAB_COUNT], p;
         for (n = 0; n < 2u; n++)
@@ -1995,10 +1998,9 @@ static int test_menu_tabs(void)
             }
     }
     ui_prefs = 0;
-    bad += check("MENU tabs: DISPLAY CONTROL AUDIO MIDI SYSTEM (8 8 6 8 8 rows: 1.6.1 2ND CORE, a FELUCCA_CPU2=0 build SYSTEM 7; 1.8: CLEAR ALL; 1.5.5: SELECT, T1..T4 CHANNEL, AUTO SELECT, SCREEN WAKE), 1..8 each in a run, fit the page; tab gaps "
-                 "constant (S, LARGE)",
+    bad += check("MENU tabs: DISPLAY CONTROL AUDIO MIDI SYSTEM (8 8 5 8 8 rows: retired COUNT-IN is not shown; SYSTEM 7 plus optional 2ND CORE), rows fit; tab gaps constant (S, LARGE)",
                  ok && MTAB_COUNT == 5u && str_eq(MTAB_NAME[0], "DISPLAY") && str_eq(MTAB_NAME[MTAB_MIDI], "MIDI") &&
-                 mtab_rows(MTAB_DISPLAY) == 8u && MI_TAB[MI_HOME] == MTAB_DISPLAY && mtab_rows(MTAB_CONTROL) == 8u && MI_TAB[MI_SELECT] == MTAB_CONTROL && mtab_rows(MTAB_AUDIO) == 6u &&
+                 mtab_rows(MTAB_DISPLAY) == 8u && MI_TAB[MI_HOME] == MTAB_DISPLAY && mtab_rows(MTAB_CONTROL) == 8u && MI_TAB[MI_SELECT] == MTAB_CONTROL && mtab_rows(MTAB_AUDIO) == 5u &&
                  mtab_rows(MTAB_MIDI) == 8u && MI_TAB[MI_MFOLLOW] == MTAB_MIDI && MI_TAB[MI_SCRWAKE] == MTAB_MIDI && MI_SCRWAKE + 1u == MI_LCLEAR && MI_TAB[MI_LCLEAR] == MTAB_MIDI && MI_TAB[MI_TCH4] == MTAB_MIDI && mtab_rows(MTAB_SYSTEM) == 7u + FELUCCA_CPU2 && MI_TAB[MI_CLRALL] == MTAB_SYSTEM && !menu_valued(MI_CLRALL) &&
 #if FELUCCA_CPU2
                  MI_TAB[MI_CPU2] == MTAB_SYSTEM &&
@@ -3533,7 +3535,7 @@ static int test_layer(void)
     /* combo: a key with FX: at once, silent, no MIDI, no recording, no step */
     ui_power_on();
     usb.config = 1; mo = mo_w;
-    go_page(GR_ROLL); my_steps(TSEL); song.rec = 1; song.playing = 1;
+    go_title("ENV"); my_steps(TSEL); song.rec = 1; song.playing = 1;
     {
         step_t before[NSTEP];
         uint32_t cur = ui.cursor;
@@ -3547,7 +3549,7 @@ static int test_layer(void)
         key_up(white(2)); frame();
         bad += check("  the key let go: its effect off, no note-off sent", !perf_held && !kb_layer && mo_w == mo);
         btn_up(B_FX); frame();
-        bad += check("  FX let go after a combo: no tap, the map gone", !ui.layer && cur_page()->graph == GR_ROLL);
+        bad += check("  FX let go after a combo: no tap, the map gone", !ui.layer && str_eq(cur_page()->title, "ENV"));
     }
     song.playing = 0; song.rec = 0;
     /* FX let go first: the effect stays with its key, the map too; a key pressed now is a note */
@@ -3647,6 +3649,7 @@ static int test_layer(void)
         ok = 1;
         for (i = 0; i < 6u; i++) {
             ui_power_on();
+            if (PB[i] == B_ARP) song.sel = 1u;          /* MARBLES is assigned to Track 2 */
             btn_down(PB[i]); frame();
             ok &= ui.home;
             btn_up(PB[i]); frame();
@@ -3654,17 +3657,19 @@ static int test_layer(void)
             if (PB[i] == B_SCL || PB[i] == B_GLO || PB[i] == B_EDIT)
                 continue;                             /* (a layer of their own: held long is a peek) */
             ui_power_on();
+            if (PB[i] == B_ARP) song.sel = 1u;
             hold(PB[i]);                              /* (no layer of their own: a long press is a tap too) */
             ok &= !ui.home && cur_page()->fam == PF[i];
         }
         bad += check("ENV LFO SCL ARP GLO EDIT act when let go, not on press (ENV LFO ARP held long: the same)", ok);
     }
     ui_power_on();
-    go_page(GR_ROLL); my_steps(TSEL); ui.cursor = 0;
+    go_title("ENV");
     btn_down(B_EDIT); frame();
-    ok = step_on(&TSEL->step[0]) && ui.cursor == 0;
+    ok = ui.page != page_first(FAM_EDIT) && ui.home == 0;
     btn_up(B_EDIT); frame();
-    bad += check("EDIT on STEP clears the step when let go (not on press)", ok && !step_on(&TSEL->step[0]) && ui.cursor == 1);
+    bad += check("EDIT acts on release: opens the sound editor, never clears a step",
+                 ok && cur_page()->fam == FAM_EDIT && !ui.layer && !ui.lock);
     ui_power_on(); hold(B_HOME);
     ok = ui.menu == 1; hold(B_HOME); ok &= !ui.menu;
     go_home(); hold(B_SEQ); ok &= ui.home && !ui.layer;
@@ -7423,10 +7428,10 @@ static int test_layer_lock(void)
     bad += check("#83 FX GLO SCL EDIT double tapped: the map stays open with no button held, over the page as it was", ok);
     bad += check("  a tap of the button closes it, no page opens", okk);
     {   /* #183: in every lock PLAY starts and stops (GLO's lock no RESTART: that needs GLO held) */
-        static const uint8_t PB[6] = {B_FX, B_GLO, B_SCL, B_EDIT, B_SEQ, B_REC};
-        static const uint8_t PL[6] = {LAYER_FX, LAYER_GLO, LAYER_SCL, LAYER_EDIT, LAYER_SEQ, LAYER_REC};
+        static const uint8_t PB[4] = {B_FX, B_GLO, B_SCL, B_EDIT};
+        static const uint8_t PL[4] = {LAYER_FX, LAYER_GLO, LAYER_SCL, LAYER_EDIT};
         ok = 1;
-        for (i = 0; i < 6u; i++) {
+        for (i = 0; i < 4u; i++) {
             uint32_t k;
             ui_power_on();
             go_title("ENV"); frame();
@@ -7453,7 +7458,7 @@ static int test_layer_lock(void)
                 printf("    #183: %s locked, PLAY does not start / stop\n", LAYERS[PL[i]].head);
             ok &= okk;
         }
-        bad += check("#183 FX GLO SCL EDIT SEQ REC locked: PLAY starts and stops (no RESTART without GLO held)", ok);
+        bad += check("#183 FX GLO SCL EDIT locked: PLAY starts and stops (no retired REC / SEQ layers)", ok);
     }
     /* the keys and KNOB 1..4 act as held */
     ui_power_on();
@@ -7540,21 +7545,21 @@ static int test_layer_lock(void)
 
         go_page(GR_TRK); frame();
         press(B_SEQ); frames(400);
-        seq_cycle_ok &= str_eq(cur_page()->title, "STEP") && !ui.lock && !ui.layer;
+        seq_cycle_ok &= str_eq(cur_page()->title, "GRIDS") && !ui.lock && !ui.layer;
         press(B_SEQ); frames(400);
-        seq_cycle_ok &= str_eq(cur_page()->title, "DETAIL") && !ui.lock && !ui.layer;
+        seq_cycle_ok &= str_eq(cur_page()->title, "GRID DENS") && !ui.lock && !ui.layer;
         press(B_SEQ); frames(400);
-        seq_cycle_ok &= str_eq(cur_page()->title, "AUTOMATION") && !ui.lock && !ui.layer;
-        bad += check("SEQ slow taps cycle STEP -> DETAIL -> AUTOMATION", seq_cycle_ok);
+        seq_cycle_ok &= str_eq(cur_page()->title, "GRIDS") && !ui.lock && !ui.layer;
+        bad += check("SEQ taps cycle GRIDS -> GRID DENS -> GRIDS; never opens pattern tools", seq_cycle_ok);
 
         ui_power_on();
         go_page(GR_TRK); frame();
         press(B_SEQ);
         btn_down(B_SEQ); frames(700);
-        seq_hold_ok &= ui.layer == LAYER_SEQ && !ui.lock;
+        seq_hold_ok &= !ui.layer && !ui.lock;
         btn_up(B_SEQ); frame();
-        seq_hold_ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "STEP");
-        bad += check("SEQ tap followed by a long hold opens a temporary layer, not a lock", seq_hold_ok);
+        seq_hold_ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "GRIDS");
+        bad += check("SEQ tap followed by a long hold is swallowed; no pattern-tools layer", seq_hold_ok);
 
         ui_power_on();
         go_page(GR_TRK); frame();
@@ -7562,7 +7567,7 @@ static int test_layer_lock(void)
         btn_down(B_GLO); frames(700);
         glo_ok &= ui.layer == LAYER_GLO && !ui.lock;
         btn_up(B_GLO); frame();
-        glo_ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "SONG");
+        glo_ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "LIVE");
         bad += check("GLO tap followed by a long hold opens a temporary layer, not a lock", glo_ok);
 
         ui_power_on();
@@ -7578,7 +7583,7 @@ static int test_layer_lock(void)
     press(B_GLO); frames(16);
     press(B_LFO); frames(16);
     press(B_GLO); frames(400);
-    ok = !ui.lock && str_eq(cur_page()->title, "SONG");   /* (another button between the taps: two taps) */
+    ok = !ui.lock && str_eq(cur_page()->title, "LIVE");   /* another button breaks the double-tap gesture */
     ui_power_on();
     go_title("ENV"); frame();
     press(B_FX); press(B_FX); frames(100);
@@ -7595,8 +7600,8 @@ static int test_layer_lock(void)
         go_page(GR_ROLL); frame();
         ui.cursor = 0;
         press(B_EDIT); press(B_EDIT); frames(100);
-        bad += check("  EDIT on STEP (it clears the step): two quick taps clear two steps, no lock",
-                     !ui.lock && !ui.layer && ui.cursor == 2u && t->step[0].time == ST_REST);
+        bad += check("  EDIT on a live page remains an editor-page tap, not a step-clear action",
+                     !ui.lock && !ui.layer && cur_page()->fam == FAM_EDIT);
     }
     return bad;
 }
@@ -8717,7 +8722,7 @@ static int test_menu_prefs(void)
         for (j = 0; j < k; j++) ok &= memcmp(shot[j], shot[k], sizeof shot[k]) != 0;
         turn(EN_ALGO, 1);
     }
-    ok &= seen == (1ull << MI_COUNT) - 1u && ui.menu_sel == 0u;
+    ok &= seen == (((1ull << MI_COUNT) - 1u) & ~(1ull << MI_COUNTIN)) && ui.menu_sel == 0u;
     bad += check("MENU: ALGORITHM and PRESETS reach every row, each tab a page of its own", ok);
     /* ANIM */
     ui.menu_sel = MI_ANIM;
@@ -10349,6 +10354,8 @@ static int test_live_navigation(void)
     open_family(FAM_SAVE);
     ok &= str_eq(cur_page()->title, "PRESETS");
     open_family(FAM_SAVE);
+    ok &= str_eq(cur_page()->title, "PROJECT") && page_visible(ui.page);
+    open_family(FAM_SAVE);
     ok &= str_eq(cur_page()->title, "USER");
 
     open_family(FAM_TRK);
@@ -10367,7 +10374,7 @@ static int test_live_navigation(void)
     for (i = 0u; i < NPAGES; ++i) {
         uint8_t graph = PAGES[i].graph;
         if (graph == GR_ROLL || graph == GR_EVENTS || graph == GR_ARP ||
-            graph == GR_PATS || graph == GR_SLOTS || graph == GR_TOOLS ||
+            graph == GR_PATS || graph == GR_TOOLS ||
             graph == GR_SONG || (PAGES[i].fam == FAM_ARP && PAGES[i].id[0] == P_ASWING))
             ok &= !page_visible(i);
     }
