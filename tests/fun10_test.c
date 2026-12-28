@@ -698,9 +698,10 @@ static int midi_track_fmt(void)
             roundtrip_ok = import_ok && !memcmp(&a, &b, sizeof a) && !b.mch[0] && !b.mch[3] && !b.g[G_ROUTE];
         }
         if (!pack_ok || !layout_ok || !gap_ok || !roundtrip_ok)
-            printf("  MIDI gap debug: pack=%d layout=%d gap=%d import=%d roundtrip=%d end=%u midi=%u fm6=%u mch=%u,%u,%u,%u route=%d\\n",
+            printf("  MIDI gap debug: pack=%d layout=%d gap=%d import=%d roundtrip=%d end=%u midi=%u fm6=%u mch=%u,%u,%u,%u route=%d\n",
                    pack_ok, layout_ok, gap_ok, import_ok, roundtrip_ok, (unsigned)end, (unsigned)PROJ_MIDI_OFF,
-                   (unsigned)PROJ_FM6_OFF, a.mch[0], a.mch[1], a.mch[2], a.mch[3], a.g[G_ROUTE]);
+                   (unsigned)PROJ_FM6_OFF, (unsigned)a.mch[0], (unsigned)a.mch[1],
+                   (unsigned)a.mch[2], (unsigned)a.mch[3], (int)a.g[G_ROUTE]);
         ok = pack_ok && layout_ok && gap_ok && roundtrip_ok;
     }
     bad += check("MIDI IN TRACK (1.5.5): CH1-4 defaults pack unchanged (the 260-byte reserved gap, including MIDI slot, is zero)", ok);
