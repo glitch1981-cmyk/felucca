@@ -65,6 +65,7 @@ static const struct { const char *title, *hint; } HELP_PAGE[] = {
     {"MARBLES Y", "[K1-4]SPRD BIAS STEP DIV[SEQ]PAGE"},
     {"MARBLES Y2", "[K1]VOLTAGE RANGE[PRESETS]SOUND"},
     {"MIXER", "[K4]MUTE[ALGO]TRACK[HOME]CLOCK"},
+    {"LIVE", "[K1]BPM[K2]SWING[K3]CLOCK"},
     {"CLOCK", "[SELECT]TEMPO[GLO]HOLD: TAP"},
 };
 #define H_HOME "[PRESETS]SOUND[HOME]HOLD: MENU"
