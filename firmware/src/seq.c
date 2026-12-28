@@ -414,11 +414,7 @@ static volatile uint32_t beat_pos, beat_n;      /* samples into the beat, the be
  * independently of track DIV and SWING. clk_pos tracks 1/16 subdivisions for the header indicator. */
 #define CLK_START 0xFFFFFFFFu
 static uint32_t clk_pos = CLK_START, clk_step;  /* samples into the 1/16 step, the step of the bar (0..15) */
-static volatile uint8_t cin_left, cin_total;    /* the count-in's beats still to come (0: none), of how many */
-static volatile uint32_t cin_pos;               /* samples into its beat playing */
-static uint8_t cin_flush;                       /* the count-in ended in this block: record what was kept */
-static uint8_t cin_note[NTRK][4], cin_vel[NTRK][4], cin_n[NTRK], cin_up[NTRK];   /* kept notes; cin_up bit k: let go */
-static int seq_counting(void) { return 0; }   /* count-in retired; compatibility shim until REC UI removal */
+/* No count-in or recording state in live transport. */
 static uint32_t click_beat_len(void) { return 4u * div_samples(2); }   /* DIV 2: 1/16 */
 static int click_wanted(void)                  /* metronome click is independent of recording */
 {
@@ -1105,7 +1101,7 @@ static __attribute__((noinline)) void seq_audition(void)
     track_t *t;
     uint16_t at;
     aud_req = 0;
-    if (song.playing || cin_left || i >= NTRK || idx >= NSTEP)
+    if (song.playing || i >= NTRK || idx >= NSTEP)
         return;
     t = &trk[i];
     at = t->seq_idx;

@@ -225,7 +225,7 @@ static void layer_lock(uint32_t l, uint32_t now)
         motion_unguard(f);
         if (lys.nv.go && transport_req == 1u)
             transport_req = 0;
-        else if (lys.nv.go && (song.playing || seq_counting()))
+        else if (lys.nv.go && song.playing)
             transport_req = 2;
         ui.force = 1;
     }
@@ -342,7 +342,7 @@ static void layer_tap(uint32_t l)
     lys.nv.rec = song.rec;
     lys.nv.step_rec = step_record_mask;
     if (l == LAYER_REC) {                               /* REC: arms / disarms (no page); said nothing: no double tap */
-        uint32_t idle = !song.playing && !seq_counting() && transport_req != 1u;
+        uint32_t idle = !song.playing && transport_req != 1u;
         acted = !rec_tap();
         lys.nv.go = (uint8_t)(idle && transport_req == 1u);
     } else {
