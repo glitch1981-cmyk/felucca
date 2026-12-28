@@ -4640,10 +4640,11 @@ static int test_bughunt_ui(void)
         bad += check("legacy TOOLS and recording action pages stay hidden", hidden);
         ui_power_on();
         go_title("ENV"); frame();
+        uint32_t message_before = ui.msg_t;
         press(B_REC);
         bad += check("REC remains inert on a live sound page",
                      !song.rec && !transport_req && !song.playing &&
-                     str_eq(cur_page()->title, "ENV") && msg_is("RECORDING REMOVED"));
+                     str_eq(cur_page()->title, "ENV") && ui.msg_t == message_before);
     }
     /* 8: the OCT- LED lit in the SET layers (OCT- = UNDO), OCT+ dark; FX (HOLD): the octave as usual */
     ok = 1;
