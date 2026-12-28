@@ -181,6 +181,28 @@ void mi_grids_increment_pulse_counter(mi_grids_t *g)
         g->state = 0u;
 }
 
+/* Advance the sample-timed gate in one operation. This is equivalent to
+ * repeated mi_grids_increment_pulse_counter() calls, including uint8 wrap
+ * while gate mode is enabled. The audio block uses this to avoid a per-sample
+ * loop just to age the 1 ms trigger pulse. */
+void mi_grids_advance_pulse_counter(mi_grids_t *g, uint32_t samples)
+{
+    uint8_t before;
+    uint32_t until_clear;
+    if (!g || !samples)
+        return;
+    before = g->pulse_duration_counter;
+    g->pulse_duration_counter = (uint8_t)(before + samples);
+    if (g->settings.gate_mode || !g->state)
+        return;
+    if (before < MI_GRIDS_PULSE_DURATION)
+        until_clear = MI_GRIDS_PULSE_DURATION - before;
+    else
+        until_clear = before == UINT8_MAX ? (uint32_t)MI_GRIDS_PULSE_DURATION + 1u : 1u;
+    if (samples >= until_clear)
+        g->state = 0u;
+}
+
 void mi_grids_clock_falling_edge(mi_grids_t *g)
 {
     if (g && g->settings.gate_mode)
