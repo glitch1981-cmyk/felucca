@@ -47,7 +47,7 @@ static void check(const char *what, int ok)
 
 #define MAXB 30000u                                    /* blocks recorded (~21.8 s) */
 static int32_t dac[MAXB * CTL], usbo[MAXB * CTL];       /* left channel, Q15 (the DAC's as before OUT_SHIFT) */
-static uint8_t blk_play[MAXB], blk_cnt[MAXB];
+static uint8_t blk_play[MAXB];
 static uint16_t blk_idx[MAXB];
 static int8_t blk_beat[MAXB];                          /* seq.c click_beat_now after the block (the header's metronome) */
 static uint32_t nb;                                    /* blocks rendered */
@@ -87,7 +87,6 @@ static void run(uint32_t n)                            /* n blocks through audio
             usbo[nb * CTL + i] = tap_blk[2u * i];
         }
         blk_play[nb] = song.playing;
-        blk_cnt[nb] = seq_counting();
         blk_idx[nb] = trk[0].seq_idx;
         blk_beat[nb] = (int8_t)click_beat_now();
         nb++;

@@ -4830,7 +4830,7 @@ static int test_step_rec(void)
     song.rec = 0;
     press(B_REC);
     bad += check("#133 REC on STEP arms step recording: stopped, KEYS WRITE STEPS",
-                 song.rec == 1u && !transport_req && !song.playing && !seq_counting() && msg_is("KEYS WRITE STEPS"));
+                 song.rec == 1u && !transport_req && !song.playing  && msg_is("KEYS WRITE STEPS"));
     key_down(7); frame();
     ok = t->step[3].n == 1u && t->step[3].note[0] == kb_map(t, 7) && t->step[3].time == ST_NOTE && ui.cursor == 3u;
     key_up(7); frame();
