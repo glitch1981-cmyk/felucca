@@ -421,6 +421,147 @@ static void tools_key(uint32_t p)
     ui.force = 1;
 }
 
+/* FX: the effects' names (the message; NONE: PF_N) and the map's cells' */
+static const char *const PF_NAME[PF_NFX + 1] = {"REPEAT 1/8", "REPEAT 1/16", "REPEAT 1/32", "REVERSE", "LPF", "HPF",
+    "TAPE STOP", "FREEZE", "OCT UP", "OCT DN", "FLANGER", "PHASER", "REV THROW", "ECHO THROW", "NONE"};
+static const char *const PF_CELL[PF_NFX] = {"1/8", "1/16", "1/32", "REV", "LPF", "HPF", "STOP", "FRZ", "OCT+", "OCT-",
+    "FLNG", "PHSR", "VERB", "ECHO"};
+static const char W_NOTE[16] = {'F', 'G', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'A', 'B', 'C', 'D', 'E', 'F', 'G'};
+/* each pass: the map from the settings to the ISR (a change: seq.c makes a key held take its new effect) */
+static void fx_map_sync(void)
+{
+    uint32_t p, e;
+    for (p = 0; p < PF_KEYS; p++)
+        if (perf_map[p] != (e = perf_map_of(fx_keys, p))) {
+            perf_map[p] = (uint8_t)e;
+            perf_remap = 1;
+        }
+}
+/* the white key PRESETS assigns: the last pressed in the FX layer, while still held (+ 1; 0 none) */
+static uint32_t fx_key_held(void)
+{
+    return lys.fxk && ui.ly == LAYER_FX && ((kb_layer >> (lys.fxk - 1u)) & 1u) ? lys.fxk : 0u;
+}
+/* "B4 FLANGER": white key k's note (F3 .. G5) and effect e */
+static void fx_say(uint32_t k, uint32_t e, const char *tail)
+{
+    uint32_t p = key_place(k);
+    char n[4] = {W_NOTE[p % 16u], (char)('3' + (p >= 4u) + (p >= 11u)), ' ', 0};
+    ui_say(n, PF_NAME[e < PF_NFX ? e : PF_NFX]);
+    str_cpy(ui.msg + str_len(ui.msg), tail, sizeof ui.msg - str_len(ui.msg));
+}
+/* PRESETS turned (s) in the FX layer: the key held steps through NONE and the effects, round; none held: how */
+static void fx_assign(int32_t s)
+{
+    uint32_t k = fx_key_held(), p, i, n = PF_NFX + 1u;
+    if (!k) {
+        ui_message("HOLD A KEY: ASSIGN");
+        return;
+    }
+    p = key_place(--k);
+    i = perf_map_of(fx_keys, p);                        /* (the list: NONE, then the effects in order) */
+    i = i < PF_NFX ? i + 1u : 0u;
+    i = (i + (s > 0 ? 1u : n - 1u)) % n;
+    perf_map_put(fx_keys, p, i ? i - 1u : PF_N);
+    lys.rp_dirty = 1;
+    fx_map_sync();
+    fx_say(k, i ? i - 1u : PF_N, "");
+    ui.force = 1;
+}
+/* EDIT with a key held in the FX layer: its default effect back */
+static void fx_default(void)
+{
+    uint32_t k = fx_key_held(), p;
+    if (!k)
+        return;
+    p = key_place(--k);
+    perf_map_put(fx_keys, p, PF_DEF[p]);
+    lys.rp_dirty = 1;
+    fx_map_sync();
+    fx_say(k, PF_DEF[p], " (DEF)");
+    ui.force = 1;
+}
+
+/* 1.4.1 ENGINE QUICK ACTIONS: the EDIT layer's black keys (1..11: F#3 .. F#5) do what the selected track's engine
+ * offers there: EQA, per engine up to 11, black key n the n-th; past them (and on an engine with none) a key is dark
+ * and does nothing. An action: its cell's name, HOLD (on while its key is held: act down, then up; a corner triangle,
+ * breathes) or SET (act on each press), its handler and its LED (on: lit). They are performance state: no sound load,
+ * no undo copy, not recorded; OCT- puts back what they changed since the layer opened (eqa_put_back). A new engine's
+ * actions: a table and its row in EQA, and what OCT- puts back in eqa_put_back.
+ *   DRUM  1..8 MUTE of the lanes KICK .. BELL (eng_drum.c drum_mute; the cells the kit's names), latched: lit =
+ *         sounding, dark = muted (as GLO's track mutes); the cell of a muted lane as a muted track's (KEY) */
+enum { EQ_SHOW_SEL, EQ_SHOW_MUTE };                /* the cell: on = the selection's fill; on = idle, off = KEY */
+typedef struct {
+    uint8_t kind, show, arg;                       /* LK_HOLD / LK_SET, EQ_SHOW_*, the handler's argument */
+    const char *(*name)(const track_t *t, uint32_t arg);   /* the cell's (2 .. 3 characters) */
+    void (*act)(track_t *t, uint32_t arg, uint32_t down);  /* SET: pressed (down 1); HOLD: pressed, let go (0) */
+    uint32_t (*on)(const track_t *t, uint32_t arg);        /* the LED lit, the cell's state */
+} eqa_t;
+typedef struct { uint8_t eng, n; const eqa_t *a; } eqa_set_t;
+
+static void eqa_drum_mute(track_t *t, uint32_t l, uint32_t down)
+{
+    uint32_t k = trk_index(t) % NPART;
+    if (!down)
+        return;
+    drum_mute[k] ^= (uint8_t)(1u << l);
+    ui_say(drum_lane_name(t, l), (drum_mute[k] >> l) & 1u ? " MUTED" : " ON");
+}
+static uint32_t eqa_drum_on(const track_t *t, uint32_t l) { return !((drum_mute[trk_index(t) % NPART] >> l) & 1u); }
+#define EQA_LANE(l) {LK_SET, EQ_SHOW_MUTE, l, drum_lane_abbr, eqa_drum_mute, eqa_drum_on}
+static const eqa_t EQA_DRUM[NLANE] = {EQA_LANE(0), EQA_LANE(1), EQA_LANE(2), EQA_LANE(3), EQA_LANE(4), EQA_LANE(5),
+    EQA_LANE(6), EQA_LANE(7)};
+static const eqa_set_t EQA[] = {
+    {ENGI_DRUM, NLANE, EQA_DRUM},
+};
+typedef char eqa_fits[NLANE <= 11 ? 1 : -1];       /* (11 black keys) */
+
+static uint32_t eqa_count(const track_t *t)        /* the actions of t's engine (black keys 1..n) */
+{
+    uint32_t i, e = t->eng_req % NENGINES;
+    for (i = 0; i < NELEM(EQA); i++)
+        if (EQA[i].eng == e)
+            return EQA[i].n;
+    return 0;
+}
+static const eqa_t *eqa_of(const track_t *t, uint32_t p)   /* black key p's (0 = F#3), 0 none */
+{
+    uint32_t i, e = t->eng_req % NENGINES;
+    for (i = 0; i < NELEM(EQA); i++)
+        if (EQA[i].eng == e)
+            return p < EQA[i].n ? &EQA[i].a[p] : 0;
+    return 0;
+}
+/* black key k (its place p) pressed in the EDIT layer */
+static void eqa_key(uint32_t k, uint32_t p)
+{
+    const eqa_t *a = eqa_of(TSEL, p);
+    if (!a)
+        return;
+    if (a->kind == LK_HOLD)
+        lys.eqh |= 1u << k;
+    a->act(TSEL, a->arg, 1);
+    ui.force = 1;
+}
+/* each pass: the HOLD actions whose keys were let go */
+static void eqa_release(void)
+{
+    uint32_t r = lys.eqh & ~kb_layer, k;
+    const eqa_t *a;
+    lys.eqh &= ~r;
+    for (k = 0; r && k < 27u; k++)
+        if (((r >> k) & 1u) && (a = eqa_of(TSEL, key_place(k))) != 0 && a->kind == LK_HOLD) {
+            a->act(TSEL, a->arg, 0);
+            ui.force = 1;
+        }
+}
+/* OCT- in the EDIT layer: the actions' state as the layer opened (1 = something changed) */
+static int eqa_put_back(void)
+{
+    int d = memcmp(drum_mute, lys.mute, sizeof drum_mute) != 0;
+    memcpy(drum_mute, lys.mute, sizeof drum_mute);
+    return d;
+}
 /* the map's signature of the actions: their LEDs and names */
 static uint32_t eqa_sig(void)
 {
