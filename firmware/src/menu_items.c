@@ -100,6 +100,27 @@ static uint32_t mtab_rows(uint32_t t)                  /* .. and how many it has
         n += MI_TAB[i] == t;
     return n;
 }
+/* A tab may contain reserved protocol IDs between visible rows (COUNT-IN is retired but its ID is stable).
+ * Resolve visible-row offsets through MI_TAB instead of assuming that IDs are contiguous. */
+static uint32_t mtab_row(uint32_t t, uint32_t offset)
+{
+    uint32_t i;
+    for (i = 0; i < MI_COUNT; i++)
+        if (MI_TAB[i] == t && !offset--)
+            return i;
+    return MI_COUNT;
+}
+static uint32_t mtab_index(uint32_t t, uint32_t row)
+{
+    uint32_t i, n = 0;
+    for (i = 0; i < MI_COUNT; i++)
+        if (MI_TAB[i] == t) {
+            if (i == row)
+                return n;
+            n++;
+        }
+    return 0;
+}
 /* STYLE (ui_style, gfx.c ST_*): FLAT the filled cards; LINE black areas divided by 1 px rules (#50, #57: the 0.9 look)
  * (1.0.2: PIXEL retired, a saved PIXEL reads as LINE) */
 static const char *const STYLE_N[2] = {"FLAT", "LINE"};
