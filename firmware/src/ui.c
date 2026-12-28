@@ -438,12 +438,16 @@ static int page_visible(uint32_t i)
             (PAGES[i].scope == SC_STEP || PAGES[i].id[0] == 0xFFu))
             return 0;
     }
-    if (PAGES[i].id[0] == G_SYNC ||
-        (PAGES[i].fam == FAM_SEQ && PAGES[i].id[0] >= P_GRIDS_BD && PAGES[i].id[0] <= P_GRIDS_HH))
+    /* Match generator controls by page family and scope as well as parameter id.
+     * STEP pages use small step-field ids (0..3), which can numerically collide
+     * with global generator ids such as G_SYNC. */
+    if ((PAGES[i].fam == FAM_SEQ && PAGES[i].scope == SC_GLOBAL && PAGES[i].id[0] == G_SYNC) ||
+        (PAGES[i].fam == FAM_SEQ && PAGES[i].scope == SC_TRACK &&
+         PAGES[i].id[0] >= P_GRIDS_BD && PAGES[i].id[0] <= P_GRIDS_HH))
         return song.sel == 0u;                    /* Grids controls belong to Track 1 only */
-    if (PAGES[i].id[0] == G_NAME)
+    if (PAGES[i].fam == FAM_ARP && PAGES[i].scope == SC_GLOBAL && PAGES[i].id[0] == G_NAME)
         return song.sel == 1u || song.sel == 2u;   /* Marbles enable belongs to Tracks 2/3 */
-    if (PAGES[i].id[0] == G_MIDI)
+    if (PAGES[i].fam == FAM_ARP && PAGES[i].scope == SC_GLOBAL && PAGES[i].id[0] == G_MIDI)
         return song.sel == 2u;                    /* Marbles Y voltage range belongs to Track 3 */
     if (PAGES[i].fam == FAM_ARP &&
         (PAGES[i].id[0] == P_GRIDS_BD || (PAGES[i].id[0] >= P_M_TMODEL && PAGES[i].id[0] <= P_M_TPWS) ||
