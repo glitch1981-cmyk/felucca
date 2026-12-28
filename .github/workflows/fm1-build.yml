@@ -44,6 +44,11 @@ jobs:
           cc -O2 -w -Ifirmware/src -o build/mi_generator_timing_test tests/mi_generator_timing_test.c
           ./build/mi_generator_timing_test
 
+      - name: Test compiler runtime integer-float conversions
+        run: |
+          cc -O2 -fno-builtin -Ifirmware/third_party/compiler_rt -o build/compiler_rt_float_test tests/compiler_rt_float_test.c firmware/third_party/compiler_rt/floatsisf.c firmware/third_party/compiler_rt/floatunsisf.c
+          ./build/compiler_rt_float_test
+
       - name: Compile and run original Marbles host integration test
         run: |
           mkdir -p build
