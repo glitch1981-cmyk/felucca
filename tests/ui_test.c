@@ -3292,14 +3292,17 @@ static int test_product_ux(void)
     go_title("CLOCK"); press(B_GLO); frames(320);
     ok &= str_eq(cur_page()->title, "LIVE");
     song.sel = 0u; press(B_SEQ); frames(320);
-    ok &= str_eq(cur_page()->title, "GRIDS");
-    song.sel = 1u; press(B_SEQ); frames(320);
-    ok &= str_eq(cur_page()->title, "GRIDS") && msg_is("NO SECTION");
+    bad += check("SEQ opens GRIDS on Track 1", str_eq(cur_page()->title, "GRIDS"));
+    track_select(1u); frames(64);
+    bad += check("switching to Track 2 leaves the hidden GRIDS page", str_eq(cur_page()->title, "ENV"));
+    press(B_SEQ); frames(320);
+    bad += check("SEQ has no page on Track 2", str_eq(cur_page()->title, "ENV") && msg_is("NO SECTION"));
     press(B_ARP); frames(320);
-    ok &= str_eq(cur_page()->title, "MARBLES");
-    song.sel = 3u; press(B_SEQ); frames(320);
-    ok &= str_eq(cur_page()->title, "MARBLES") && msg_is("NO SECTION");
-    bad += check("GLO, SEQ and ARP expose LIVE, GRIDS and MARBLES only on assigned tracks", ok);
+    bad += check("ARP opens MARBLES on Track 2", str_eq(cur_page()->title, "MARBLES"));
+    track_select(3u); frames(64);
+    bad += check("switching to manual Track 4 leaves the hidden MARBLES page", str_eq(cur_page()->title, "ENV"));
+    press(B_SEQ); frames(320);
+    bad += check("SEQ has no page on manual Track 4", str_eq(cur_page()->title, "ENV") && msg_is("NO SECTION"));
 
     ui_power_on(); open_family(FAM_EDIT);
     ok = 1;
