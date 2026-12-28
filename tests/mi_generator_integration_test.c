@@ -199,6 +199,62 @@ static int test_marbles_tracks_and_native_track4(void)
            trk[3].seq_idx != 0u && ok;
 }
 
+static int test_live_transport_preserves_sound_state(void)
+{
+    int16_t sound_params[NTRK][P_COUNT];
+    step_t sound_steps[NTRK][NSTEP];
+    uint8_t engine_req[NTRK], engine[NTRK], preset[NTRK];
+    uint32_t i;
+    int ok;
+
+    reset_generator_runtime();
+    setup_tracks();
+    memset(motion_active, 0, sizeof motion_active);
+    memset(motion_locked, 0, sizeof motion_locked);
+    motion_base_valid = 0u;
+    for (i = 0; i < NTRK; ++i) {
+        memcpy(sound_params[i], trk[i].p, sizeof sound_params[i]);
+        memcpy(sound_steps[i], trk[i].step, sizeof sound_steps[i]);
+        engine_req[i] = trk[i].eng_req;
+        engine[i] = trk[i].engine;
+        preset[i] = trk[i].preset;
+    }
+
+    song.playing = 0u;
+    song.tick = 123u;
+    beat_pos = 321u;
+    beat_n = 2u;
+    clk_pos = 456u;
+    live_transport_prepare();
+    live_transport_start();
+
+    ok = song.playing && song.tick == 0u && beat_pos == 0u &&
+         beat_n == 0u && clk_pos == CLK_START;
+    for (i = 0; i < NTRK; ++i)
+        ok &= !memcmp(sound_params[i], trk[i].p, sizeof sound_params[i]) &&
+              !memcmp(sound_steps[i], trk[i].step, sizeof sound_steps[i]) &&
+              engine_req[i] == trk[i].eng_req && engine[i] == trk[i].engine &&
+              preset[i] == trk[i].preset;
+    expect("live transport Start resets shared timing without changing sounds or step data", ok);
+
+    clk_pos = 777u;
+    song.tick = 88u;
+    song.playing = 0u;
+    live_transport_continue();
+    ok = song.playing && clk_pos == 777u && song.tick == 88u;
+    expect("live transport Continue resumes without rewinding phase", ok);
+
+    live_transport_stop();
+    ok = !song.playing;
+    for (i = 0; i < NTRK; ++i)
+        ok &= !memcmp(sound_params[i], trk[i].p, sizeof sound_params[i]) &&
+              !memcmp(sound_steps[i], trk[i].step, sizeof sound_steps[i]) &&
+              engine_req[i] == trk[i].eng_req && engine[i] == trk[i].engine &&
+              preset[i] == trk[i].preset;
+    expect("live transport Stop releases generator state without altering instruments", ok);
+    return ok;
+}
+
 int main(void)
 {
     int ok = 1;
@@ -207,6 +263,7 @@ int main(void)
     ok &= test_grids_track_routing(1u, 38u);
     ok &= test_grids_track_routing(2u, 42u);
     ok &= test_marbles_tracks_and_native_track4();
+    ok &= test_live_transport_preserves_sound_state();
     puts(ok ? "MI GENERATOR INTEGRATION PASSED" : "MI GENERATOR INTEGRATION FAILED");
     return ok ? 0 : 1;
 }

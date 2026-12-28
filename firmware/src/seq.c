@@ -939,14 +939,51 @@ static __attribute__((noinline)) void kt_block(void)
 }
 
 /* -------------------------------------------------------- sequencer --- */
-static void seq_start(void)
+/* Shared live transport lifecycle. Keep clock, generator and performance timing separate
+ * from the native pattern sequencer so the latter can be removed without changing
+ * Start / Continue / Stop behavior for GRIDS, MARBLES, MIDI clock, SLICER or live FX. */
+static void live_transport_prepare(void)
 {
-    uint32_t i;
     midi_grid_reset();
     mi_grids_release();
     mi_grids_clock_reset();
     mi_marbles_reset_pending = 1u;
-    if (mi_grids_initialized) mi_grids_reset(&mi_grids);
+    if (mi_grids_initialized)
+        mi_grids_reset(&mi_grids);
+}
+
+static void live_transport_start(void)
+{
+    song.tick = 0;
+    beat_pos = 0;
+    beat_n = 0;
+    clk_pos = CLK_START;
+    song.playing = 1;
+    slicer_start();
+    perf_start();
+}
+
+static void live_transport_continue(void)
+{
+    if (!song.playing)
+        motion_begin();
+    song.playing = 1;
+}
+
+static void live_transport_stop(void)
+{
+    song.playing = 0;
+    mi_grids_release();
+    mi_marbles_release();
+    mi_marbles_reset_pending = 1u;
+    mi_grids_clock_reset();
+}
+
+/* Native step initialization remains isolated here during the staged migration. */
+static void seq_start(void)
+{
+    uint32_t i;
+    live_transport_prepare();
     motion_begin();
     chain_start();
     for (i = 0; i < NTRK; i++) {                   /* every track from its step 0, together */
@@ -958,15 +995,10 @@ static void seq_start(void)
         t->rat_left = 0;
         t->nd_late = t->nd_early = ND_NONE;
         t->nd_fired = 0;
-        if (t->p[P_LTRIG] && t->p[P_LSYNC])        /* LFO 2 FREE + SYNC: in time with the bars from PLAY */
+        if (t->p[P_LTRIG] && t->p[P_LSYNC])
             t->lfo_ph = (uint32_t)t->p[P_LPHASE] << 25;
     }
-    song.tick = 0;
-    beat_pos = 0; beat_n = 0;                      /* the ARP LED's beat from the top too */
-    clk_pos = CLK_START;                           /* the metronome's first beat with step 0 */
-    song.playing = 1;
-    slicer_start();                                /* slicer.c: its step 0 with the sequencer's */
-    perf_start();                                  /* perform.c: its 1/16 grid too */
+    live_transport_start();
 }
 
 static void seq_release(track_t *t)
@@ -982,11 +1014,7 @@ static void seq_release(track_t *t)
 static void seq_stop(void)
 {
     uint32_t i;
-    song.playing = 0;
-    mi_grids_release();
-    mi_marbles_release();
-    mi_marbles_reset_pending = 1u;
-    mi_grids_clock_reset();
+    live_transport_stop();
     cin_left = 0;                                  /* (a count-in: cancelled, nothing recorded) */
     cin_flush = 0;
     memset(cin_n, 0, sizeof cin_n);
