@@ -3,7 +3,7 @@
  * C adaptation of Mutable Instruments Grids pattern_generator.cc,
  * pinned to pichenettes/eurorack f4cfa7697095a28d292bff758beb51deb49b5a86.
  * The algorithmic ordering, map interpolation, perturbation, thresholds,
- * accents, Euclidean lookup and 24-PPQN pulse behavior follow upstream. */
+ * accents and 24-PPQN pulse behavior follow upstream. */
 #include "mi_grids.h"
 
 #define MI_GRIDS_PULSES_PER_STEP 3u
@@ -12,7 +12,6 @@
 #define MI_GRIDS_BIT_CLOCK  0x10u
 #define MI_GRIDS_BIT_RESET  0x20u
 
-extern const uint32_t lut_res_euclidean[1024];
 extern const uint8_t node_0[96], node_1[96], node_2[96], node_3[96], node_4[96];
 extern const uint8_t node_5[96], node_6[96], node_7[96], node_8[96], node_9[96];
 extern const uint8_t node_10[96], node_11[96], node_12[96], node_13[96], node_14[96];
@@ -103,40 +102,6 @@ static void evaluate_drums(mi_grids_t *g)
     }
 }
 
-static void evaluate_euclidean(mi_grids_t *g)
-{
-    uint8_t instrument_mask = 1u;
-    uint8_t reset_bits = 0u;
-    uint8_t i;
-
-    if (g->step & 1u)
-        return;
-
-    for (i = 0; i < MI_GRIDS_PARTS; ++i) {
-        uint8_t length = (uint8_t)((g->settings.euclidean_length[i] >> 3) + 1u);
-        uint8_t density = (uint8_t)(g->settings.density[i] >> 3);
-        uint16_t address = (uint16_t)((length - 1u) * 32u + density);
-        uint32_t step_mask;
-        while (g->euclidean_step[i] >= length)
-            g->euclidean_step[i] -= length;
-        step_mask = (uint32_t)1u << g->euclidean_step[i];
-        if (lut_res_euclidean[address] & step_mask)
-            g->state |= instrument_mask;
-        if (g->euclidean_step[i] == 0u)
-            reset_bits |= instrument_mask;
-        instrument_mask <<= 1;
-    }
-
-    if (g->settings.output_clock) {
-        if (reset_bits)
-            g->state |= MI_GRIDS_BIT_COMMON;
-        if (reset_bits == 0x07u)
-            g->state |= MI_GRIDS_BIT_RESET;
-    } else {
-        g->state |= (uint8_t)(reset_bits << 3);
-    }
-}
-
 static void evaluate(mi_grids_t *g)
 {
     g->state = 0u;
@@ -148,10 +113,7 @@ static void evaluate(mi_grids_t *g)
         g->state |= MI_GRIDS_BIT_CLOCK;
     if (g->pulse != 0u)
         return;
-    if (g->settings.output_mode == MI_GRIDS_EUCLIDEAN)
-        evaluate_euclidean(g);
-    else
-        evaluate_drums(g);
+    evaluate_drums(g);
 }
 
 void mi_grids_init(mi_grids_t *g, uint16_t seed)
@@ -164,9 +126,7 @@ void mi_grids_init(mi_grids_t *g, uint16_t seed)
     g->settings.randomness = 0u;
     for (i = 0; i < MI_GRIDS_PARTS; ++i) {
         g->settings.density[i] = 128u;
-        g->settings.euclidean_length[i] = 128u;
     }
-    g->settings.output_mode = MI_GRIDS_DRUMS;
     g->settings.output_clock = 0u;
     g->settings.gate_mode = 1u;
     g->settings.swing = 0u;
@@ -178,20 +138,16 @@ void mi_grids_init(mi_grids_t *g, uint16_t seed)
     g->first_beat = 0u;
     g->beat = 0u;
     for (i = 0; i < MI_GRIDS_PARTS; ++i) {
-        g->euclidean_step[i] = 0u;
         g->part_perturbation[i] = 0u;
     }
 }
 
 void mi_grids_reset(mi_grids_t *g)
 {
-    uint8_t i;
     if (!g)
         return;
     g->step = 0u;
     g->pulse = 0u;
-    for (i = 0; i < MI_GRIDS_PARTS; ++i)
-        g->euclidean_step[i] = 0u;
 }
 
 void mi_grids_retrigger(mi_grids_t *g)
@@ -202,7 +158,6 @@ void mi_grids_retrigger(mi_grids_t *g)
 
 void mi_grids_tick_clock(mi_grids_t *g, uint8_t num_pulses)
 {
-    uint8_t i;
     if (!g)
         return;
     evaluate(g);
@@ -211,10 +166,6 @@ void mi_grids_tick_clock(mi_grids_t *g, uint8_t num_pulses)
     g->pulse = (uint8_t)(g->pulse + num_pulses);
     while (g->pulse >= MI_GRIDS_PULSES_PER_STEP) {
         g->pulse = (uint8_t)(g->pulse - MI_GRIDS_PULSES_PER_STEP);
-        if (!(g->step & 1u)) {
-            for (i = 0; i < MI_GRIDS_PARTS; ++i)
-                ++g->euclidean_step[i];
-        }
         ++g->step;
     }
     if (g->step >= MI_GRIDS_STEPS)
@@ -249,25 +200,11 @@ void mi_grids_set_drum_settings(mi_grids_t *g, uint8_t x, uint8_t y,
         g->settings.density[i] = density[i];
 }
 
-void mi_grids_set_euclidean_settings(mi_grids_t *g,
-                                     const uint8_t length[MI_GRIDS_PARTS],
-                                     const uint8_t density[MI_GRIDS_PARTS])
-{
-    uint8_t i;
-    if (!g || !length || !density)
-        return;
-    for (i = 0; i < MI_GRIDS_PARTS; ++i) {
-        g->settings.euclidean_length[i] = length[i];
-        g->settings.density[i] = density[i];
-    }
-}
-
-void mi_grids_set_options(mi_grids_t *g, uint8_t output_mode,
-                          uint8_t output_clock, uint8_t gate_mode, uint8_t swing)
+void mi_grids_set_options(mi_grids_t *g, uint8_t output_clock,
+                          uint8_t gate_mode, uint8_t swing)
 {
     if (!g)
         return;
-    g->settings.output_mode = output_mode == MI_GRIDS_EUCLIDEAN ? MI_GRIDS_EUCLIDEAN : MI_GRIDS_DRUMS;
     g->settings.output_clock = (uint8_t)(output_clock != 0u);
     g->settings.gate_mode = (uint8_t)(gate_mode != 0u);
     g->settings.swing = (uint8_t)(swing != 0u);
@@ -281,7 +218,7 @@ uint8_t mi_grids_on_beat(const mi_grids_t *g) { return g ? g->beat : 0u; }
 int8_t mi_grids_swing_amount(const mi_grids_t *g)
 {
     int8_t value;
-    if (!g || !g->settings.swing || g->settings.output_mode != MI_GRIDS_DRUMS)
+    if (!g || !g->settings.swing)
         return 0;
     value = (int8_t)mul_u8_shift8(g->settings.randomness, 43u);
     return (g->step & 2u) ? (int8_t)-value : value;
