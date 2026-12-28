@@ -1635,8 +1635,8 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
         if (mi_generators_pulse_in_step >= 3u) {
             mi_generators_pulse_in_step = 0u;
             mi_generators_step_index = (uint8_t)((mi_generators_step_index + 1u) & 31u);
+            step_len = mi_generator_step_length(beat);
         }
-        step_len = mi_generator_step_length(beat);
         interval = step_len / 3u + (mi_generators_pulse_in_step < step_len % 3u ? 1u : 0u);
         if (!interval)
             interval = 1u;
