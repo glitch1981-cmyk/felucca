@@ -111,3 +111,41 @@ Do not remove shared code merely because it is located in `seq.c` or `project.c`
 - Recheck live branch HEAD before each write; use the current file SHA for updates.
 - Make small, reviewable commits. Run relevant tests after each functional stage.
 - Update this journal whenever scope, code structure, verified tests, build status or blockers change.
+
+## Sound-engine inventory checked at HEAD dd0cf04
+
+The canonical engine table in `firmware/src/engines.c` currently contains these stable indices (append-only; never reorder):
+
+- 0 ANALOG
+- 1 reserved for retired DIGITAL in default builds (DIGITAL is compiled only with `FELUCCA_FM4=1`; legacy sounds convert to FM6)
+- 2 PHASE
+- 3 LOFI
+- 4 SAMPLE
+- 5 FORMANT / VOICE
+- 6 TRIO
+- 7 WHEEL
+- 8 GRAIN
+- 9 PHYS
+- 10 DRUM
+- 11 NOISE
+- 12 FM6
+- 13 SLICE when `FELUCCA_SLICE` is enabled
+- 14 ADPCM when `FELUCCA_ADPCM` is enabled
+
+All engine source files are included through `engines.c`; `voice.c` owns common voice allocation and engine switching. Engine IDs are persisted in presets/projects/editor protocol and are append-only. Never renumber or compact them during live-mode cleanup.
+
+Existing regression coverage in `tests/run_tests.sh` includes:
+- Golden sound renders for every enabled engine and preset, plus 4-track mix/FX paths.
+- Engine-memory switching and A→B→A transitions.
+- FM6 algorithms, operator envelopes, patches, pack/unpack, SysEx and user patch paths.
+- NOISE, PHYS, SAMPLE/ADPCM, DRUM and other individual engine regressions.
+- User preset bank round-trip and FM6 patch preservation.
+These suites are mandatory preservation gates before and after each sequencer/runtime change.
+
+## Live-mode implementation status
+
+- Scope/invariants committed in `dd0cf043279973b1863c95455148a689581ce8aa`.
+- Validation workflow run `52394908428` (PR checks, head `dd0cf04`) started; GRIDS, MARBLES and web-editor jobs reported success in the latest poll, compiler-rt was still running. Do not mark the full workflow complete until all jobs finish.
+- No runtime source files have yet been changed for live-mode removal. This is deliberate: current transport start/stop still calls Song Chain, motion automation and native sequencer setup; the same `events_block()` also ticks native sequencing, ARP, count-in and step audition. Removing only some calls would leave inconsistent or hanging-note behavior.
+- The next source change must separate the live transport lifecycle from sequencer-only state, then remove the native event producers as one tested runtime change. Keep keyboard/MIDI note ownership and engine-block switching in the event loop.
+
