@@ -128,6 +128,8 @@ async function editorMock() {
     const grid = E.parse[E.CMD.DESC](await rq(E.req.desc(1, 13)));
     const rand = E.parse[E.CMD.DESC](await rq(E.req.desc(1, 15)));
     const marb = E.parse[E.CMD.DESC](await rq(E.req.desc(1, 17)));
+    const gx = E.parse[E.CMD.DESC](await rq(E.req.desc(1, 25)));
+    const gy = E.parse[E.CMD.DESC](await rq(E.req.desc(1, 26)));
     ok(md.map((d) => d.label).join() === "MODEL,RANGE,T/X DV,LENGTH,PULSE,PW STD,X MODE,X RANGE,DV AMT,X SCALE,Y SPRD,Y BIAS,Y QUANT" &&
       md[0].names.join() === "COMP,CLUST,DRUM,INDEP,DIV,3STATE,MARKOV" &&
       md[1].names.join() === "1/4X,1X,4X" && md[2].names.length === 9 &&
@@ -136,8 +138,9 @@ async function editorMock() {
       yr.label === "Y RNG" && yr.names.join() === "2V,5V,+/-5V" &&
       grid.label === "GRID" && grid.names.join() === "OFF,ON" &&
       rand.label === "RAND" && rand.fmt === E.F.PCT &&
-      marb.label === "MARB" && marb.names.join() === "OFF,ON",
-      "editor: all Marbles descriptors and reused global controls match firmware");
+      marb.label === "MARB" && marb.names.join() === "OFF,ON" &&
+      gx.label === "X" && gy.label === "Y" && gx.min === 0 && gx.max === 127 && gx.def === 64 && gy.max === 127 && gy.def === 64,
+      "editor: Grids and Marbles descriptors and reused global controls match firmware");
     const values = await Promise.all([
       rq(E.req.set(0, 106, 6)), rq(E.req.set(0, 107, 2)), rq(E.req.set(0, 108, 8)),
       rq(E.req.set(1, 12, 1)), rq(E.req.set(1, 13, 1)), rq(E.req.set(1, 15, 127)), rq(E.req.set(1, 17, 1))
