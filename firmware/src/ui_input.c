@@ -598,8 +598,7 @@ static uint32_t song_leds(void)
 /* Pattern recording is not part of the live generator instrument. */
 static int rec_tap(void)
 {
-    ui_message("RECORDING REMOVED");
-    return 0;
+    return 0;                                       /* REC has no live transport or recording action */
 }
 
 /* live recording into the selected track now: the STEP page's key entry pauses meanwhile */
