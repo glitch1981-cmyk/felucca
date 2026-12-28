@@ -1431,7 +1431,7 @@ static void mi_grids_update_enable(void)
         /* Felucca's shared Swing shifts the generator clock below. Keep Grids' own
          * option off: upstream uses it to suppress random perturbation and to
          * derive a separate swing CV, not as a second swing amount. */
-        mi_grids_set_options(&mi_grids, MI_GRIDS_DRUMS, 0u, 0u, 0u);
+        mi_grids_set_options(&mi_grids, 0u, 0u, 0u);
     }
 }
 
