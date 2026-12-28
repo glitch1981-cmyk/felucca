@@ -69,12 +69,15 @@ jobs:
       - name: Run full host regression suite
         run: bash tests/run_tests.sh
 
-      - name: Upload linker map for diagnostics
-        if: failure() && hashFiles('build/felucca.map') != ''
+      - name: Upload target disassembly and linker map for diagnostics
+        if: failure() && hashFiles('build/felucca.dis') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: fm1-link-map-${{ github.sha }}
-          path: build/felucca.map
+          name: fm1-dsp-diagnostics-${{ github.sha }}
+          path: |
+            build/felucca.dis
+            build/felucca.map
+          if-no-files-found: error
           retention-days: 7
 
       - name: Upload flashable package
