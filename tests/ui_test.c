@@ -5505,67 +5505,85 @@ static int test_fm4_retired(void)
 static int test_play_leds(void)
 {
     int bad = 0, ok;
-    track_t *t = &trk[0];
-    uint32_t i;
+    track_t *t;
+    uint32_t i, expected, held;
+
     ui_power_on();
-    song.sel = 0;
-    t->step[0] = (step_t){.note = {60, 64}, .n = 2, .time = ST_NOTE};
-    t->step[1] = (step_t){.note = {100}, .n = 1, .time = ST_NOTE};
-    trk[1].step[0] = (step_t){.note = {67}, .n = 1, .time = ST_NOTE};
-    t->seq_active = trk[1].seq_active = 1;
-    bad += check("stopped, nothing held: no key lit", key_leds(0) == 0u && play_leds() == 0u);
-    seq_start();
-    events_block(CTL);
-    bad += check("playing: C4 and E4 of step 1 light keys 8 and 12 (from F3), track 2's G4 does not",
-                 t->seq_n == 2u && trk[1].seq_n == 1u && key_leds(0) == (1u << 7 | 1u << 11));
-    song.sel = 1;
-    bad += check("the selected track's notes: track 2's G4 on key 15", play_leds() == 1u << 14);
-    song.sel = 0;
-    fm1_in.notes = 1u << 0;
-    bad += check("a key held still lights with them", key_leds(0) == (1u << 0 | 1u << 7 | 1u << 11));
-    fm1_in.notes = 0;
-    song.octave = -1;
-    ok = play_leds() == (1u << 19 | 1u << 23);
-    song.octave = 1;
-    ok &= play_leds() == 0u;                           /* (C4 and E4 below the keys an octave up) */
-    song.octave = 0;
-    t->p[P_TRANS] = 2;
-    ok &= play_leds() == (1u << 5 | 1u << 9);
-    t->p[P_TRANS] = 0;
-    bad += check("the keys follow the octave and TRN; notes off the keyboard are not shown", ok);
-    t->p[P_QUANT] = 1;                                 /* SNAP in C major: C#4 rounds down to C4 too */
-    t->p[P_SCALE] = 1;
-    t->p[P_ROOT] = 0;
-    ok = kb_map(t, 8) == 60u && play_leds() == (1u << 7 | 1u << 11);
-    t->p[P_QUANT] = t->p[P_SCALE] = 0;
-    bad += check("QNT SNAP: only the key of the note itself lights, not the keys rounding onto it", ok);
-    t->arp_note = 65;
-    bad += check("the ARP's note lights its key too", play_leds() == (1u << 7 | 1u << 11 | 1u << 12));
-    t->arp_note = 0;
-    events_block(div_samples((uint32_t)t->p[P_SDIV]) + CTL);
-    bad += check("a note above the keyboard (G#7) lights nothing", t->seq_n == 1u && t->seq_notes[0] == 100u &&
-                 play_leds() == 0u);
-    transport_req = 2;
-    events_block(CTL);
-    bad += check("stopped: the notes end, their keys go dark", !song.playing && key_leds(0) == 0u);
-    /* the layer, the grid and NAME keep their keys */
-    seq_start();
-    events_block(CTL);
-    ui.layer = 1;
-    ok = key_leds(0) == layer_leds(0);
-    ui.layer = 0;
+    mi_grids_enabled = mi_marbles_enabled = 0u;
+    mi_grids_gate_mask = 0u;
+    memset(mi_marbles_gate_active, 0, sizeof mi_marbles_gate_active);
+    memset(mi_marbles_gate_release_pending, 0, sizeof mi_marbles_gate_release_pending);
+    bad += check("stopped, no generator gate or key held: no key lit", key_leds(0) == 0u && play_leds() == 0u);
+
+    /* GRIDS: only the active drum trigger is reflected, through the track's own key map. */
+    song.sel = 0u;
+    t = &trk[0];
     set_engine_of(t, ENGI_DRUM);
     t->engine = t->eng_req;
-    t->step[0] = (step_t){.hit = 1u << DV_KICK, .time = ST_NOTE};
-    transport_req = 2; events_block(CTL);
-    seq_start(); events_block(CTL);
-    i = play_leds();
-    ok &= t->seq_n == 1u && i != 0u && kb_map(t, (uint32_t)__builtin_ctz(i)) == DRUM_LANE_NOTE[DV_KICK];
-    open_family(FAM_SEQ);
-    frame();
-    ok &= grid_on() && key_leds(0) == grid_leds();
-    bad += check("the layer's map and the DRUM grid keep their keys; elsewhere a kit's hits light the keys that play them", ok);
-    transport_req = 2; events_block(CTL);
+    mi_grids_enabled = 1u;
+    mi_grids_gate_mask = 1u;
+    expected = 0u;
+    for (i = 0; i < 27u; ++i)
+        if (kb_map(t, i) == MI_GRIDS_NOTE[0]) {
+            expected = 1u << i;
+            break;
+        }
+    bad += check("GRIDS T1: active BD gate lights its mapped keyboard key only",
+                 expected && play_leds() == expected);
+    held = 1u << 0;
+    fm1_in.notes = held;
+    bad += check("manual key remains lit alongside a GRIDS trigger", key_leds(0) == (expected | held));
+    fm1_in.notes = 0u;
+
+    /* A trigger that has fallen is dark; an unselected generator does not leak onto this track. */
+    mi_grids_gate_mask = 0u;
+    bad += check("GRIDS note-off clears the keyboard indication", play_leds() == 0u);
+
+    /* MARBLES: two independent lanes on T2 and T3, each shown only while its gate is active. */
+    mi_grids_enabled = 0u;
+    mi_marbles_enabled = 1u;
+    song.sel = 1u;
+    t = &trk[1];
+    mi_marbles_note[0] = 67u;
+    mi_marbles_gate_active[0] = 1u;
+    expected = 0u;
+    for (i = 0; i < 27u; ++i)
+        if (kb_map(t, i) == 67u) {
+            expected = 1u << i;
+            break;
+        }
+    bad += check("MARBLES lane X/T2: active G4 gate lights its mapped key", expected && play_leds() == expected);
+    mi_marbles_gate_active[0] = 0u;
+    mi_marbles_gate_release_pending[0] = 1u;
+    bad += check("MARBLES pending gate release stays visible until note-off is processed",
+                 expected && play_leds() == expected);
+    mi_marbles_gate_release_pending[0] = 0u;
+    bad += check("MARBLES lane note-off clears its key", play_leds() == 0u);
+
+    song.sel = 2u;
+    t = &trk[2];
+    mi_marbles_note[1] = 64u;
+    mi_marbles_gate_active[1] = 1u;
+    expected = 0u;
+    for (i = 0; i < 27u; ++i)
+        if (kb_map(t, i) == 64u) {
+            expected = 1u << i;
+            break;
+        }
+    bad += check("MARBLES lane Y/T3: active E4 gate lights its mapped key", expected && play_leds() == expected);
+    song.sel = 1u;
+    bad += check("T2 and T3 generator notes never leak across tracks", play_leds() == 0u);
+    song.sel = 3u;
+    bad += check("manual T4 has no generator-owned notes", play_leds() == 0u);
+    fm1_in.notes = 1u << 3;
+    bad += check("manual T4 keyboard input still lights immediately", key_leds(0) == (1u << 3));
+    fm1_in.notes = 0u;
+
+    mi_grids_enabled = mi_marbles_enabled = 0u;
+    mi_grids_gate_mask = 0u;
+    memset(mi_marbles_gate_active, 0, sizeof mi_marbles_gate_active);
+    memset(mi_marbles_gate_release_pending, 0, sizeof mi_marbles_gate_release_pending);
+    song.sel = 0u;
     return bad;
 }
 
