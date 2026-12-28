@@ -1,86 +1,113 @@
-# FM-1 GRIDS + MARBLES — canonical project journal
+# FM-1 Live Generative Groovebox — canonical project journal
 
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 
 ## Canonical working line
 
 - Repository: `glitch1981-cmyk/felucca`
 - Active working branch: `restart/fm1-grids-marbles`
-- Current implementation/build checkpoint: `5e7a31d6cf1b3b30f366d05fce6f74a5d539b3e9` (latest CI workflow fixes follow this checkpoint).
-- The repository `main` branch is not the working branch and must not be changed without the user's explicit instruction.
-- This journal is the single current reference for scope, decisions, and verified status. Do not resume superseded branches or architectures.
+- Current branch HEAD before this scope update: `28863024f881ec800f5325499f6518a64b75fc96`
+- Pull request #3 remains open and unmerged. Do not merge it without explicit permission.
+- `main` must not be modified.
+- This journal supersedes older project directions and branch assumptions.
 
-## Product scope and architecture
+## Product scope
 
-The firmware is Felucca with exactly two independent Mutable Instruments generators:
+Build a live generative groovebox on the existing Felucca / M-VAVE FM-1_900 platform at 44.1 kHz.
 
-1. **GRIDS**
-   - Takes over audio/event generation for Felucca track 1 only.
-   - When enabled, disables Felucca's native sequencer for track 1.
-   - Uses the original Mutable Instruments map-based Grids algorithm.
-   - Retains the original rhythm maps, X/Y map interpolation, BD/SD/HH channels, per-channel density, randomness, accents, internal timing and swing behavior, subject to the FM-1 implementation constraints.
-   - The additional Euclidean mode is intentionally excluded; it is not part of the original Grids behavior being targeted.
+### Event generation and tracks
 
-2. **MARBLES**
-   - Takes over event/note generation for Felucca tracks 2 and 3.
-   - When enabled, disables Felucca's native sequencers for tracks 2 and 3.
-   - Retains the original Mutable Instruments Marbles algorithms and models as closely as the FM-1 platform permits.
+- Track 1: Mutable Instruments GRIDS generates drum triggers/events using its original map-based algorithm.
+- Tracks 2 and 3: Mutable Instruments MARBLES generates two independent melodic voices using its original algorithms and models.
+- Track 4: manual live-play instrument only; no automatic generator owns it.
+- GRIDS and MARBLES generate events/notes only. They must not take ownership of sound synthesis, instrument parameters, presets, levels, effects, mixer controls or master volume.
+- Use Felucca's shared transport, clock, BPM, Swing and Start/Stop. Do not create a second transport or apply Swing twice.
+- Preserve live keyboard input, MIDI note input/output and per-track note ownership.
 
-Both generators have their own configuration pages using only Felucca's existing UI capabilities.
+### Sound-engine preservation — hard invariant
 
-All other Felucca functionality remains available, including instrument sound engines, preset selection, sound-parameter editing, mixer, track levels, effects, master volume and other native features. The generators control generated events/notes/triggers; they must not lock or replace sound editing and mixing.
+Do not remove, replace, stub, simplify, reorder or disable any existing Felucca sound engine or its capabilities as part of sequencer cleanup.
 
-Target sample rate: 44.1 kHz.
+Preserve:
+- Every currently built sound engine and its DSP implementation, including all engine-specific synthesis modes, models, modulation, envelopes, filters and parameters.
+- The engine table/index compatibility and preset browsing order.
+- Factory presets, user sound presets, user banks and FM6 patch data.
+- Sample/ADPCM/SLICE assets and their storage paths where enabled by the build configuration.
+- Per-track engine selection, parameter editing, preset load/save, mixer, sends, FX, track levels and Master Volume.
+- The existing four-track voice allocation and audio routing.
 
-## Explicit exclusions and constraints
+The sequencer/event-source layer must remain downstream of the engines' note interface (`trk_note_on` / `trk_note_off`). A change to event generation is not permission to change sound generation.
 
-- No PEAKS, TIDES, RINGS, Plaits, Noise engine, XOX/909/808/303 architecture, separate pattern banks, or global step sequencer.
-- No additional Euclidean generator in GRIDS.
-- Do not reduce or simplify the original GRIDS or MARBLES algorithms to fit Flash.
-- Flash/XIP size optimization is postponed until a complete build exists and the user explicitly reviews the measured size and options.
-- Do not claim a firmware is device-tested until the user installs and tests it on physical FM-1 hardware.
-- Do not modify `main` without explicit permission.
+### Remove from the live product
 
-## Verified work
+The user has explicitly said old projects are not needed and approved dropping compatibility with old project/pattern formats. The target live UI/product should no longer expose or use:
+- Native pattern playback and pattern banks.
+- Step Sequencer editing/playback and pattern recording/overdub/step recording.
+- Native ARP as an automatic note source.
+- Song Chain / SONG sections.
+- Count-in and recording-only flows.
+- UI pages and actions whose sole purpose is STEP, PATTERNS, SONG, sequence recording or pattern storage.
 
-### GRIDS
-- Host tests compile and pass in GitHub Actions on commit `688e21444f100e167b2a7cc0af4e231855ee63b2`.
-- The test suite exercises map-based generation, the three drum channels, density behavior, transport/phase handling, live density changes, trigger pulse behavior, swing/timing and related generator timing checks.
-- The separate GRIDS host-test step was added to the FM-1 build workflow so it runs before firmware linking.
-- The Euclidean lookup table `lut_res_euclidean`, its mode handling, and associated state/configuration were removed. The original map resources and map-based path were retained.
-- Source review found no remaining references to the removed Euclidean mode or lookup table.
+Do not remove shared code merely because it is located in `seq.c` or `project.c`. Retain the shared transport/clock, keyboard, MIDI, note lifecycle, sound editing, FX, mixer, presets and all synthesis code.
 
-### MARBLES
-- Host integration test compiles and passes on commit `688e21444f100e167b2a7cc0af4e231855ee63b2`.
-- Verified host coverage includes deterministic behavior, 32 kHz and 44.1 kHz processing, X/Y range controls, Y divider, six original factory scales, stock T models, and high-tempo gate-rate constraints.
-- The timing cap calculation was corrected to include 24 PPQN pulses per quarter note. The timing tests now pass across the checked model/range/BPM matrix.
+### Storage distinction
 
-## Current build status
+- Legacy project slots/formats and embedded pattern/chain data do not need backward compatibility.
+- User sound presets and user banks are required and must remain loadable/savable.
+- FM6 user patches are part of the sound preset and must remain intact.
+- Do not delete `project.c`, `upreset.c`, `storage.c`, or storage objects wholesale until sound-preset and patch dependencies are separated and tested.
+- A new minimal live-state persistence format may be introduced if needed, but it must not overwrite or corrupt sound preset/user-bank storage.
 
-Latest checked GitHub Actions build run: `52264680946`  
-Latest checked validation run: `52264689305`  
-Both runs are on commit `688e21444f100e167b2a7cc0af4e231855ee63b2`.
+## Dependency findings from HEAD 2886302
 
-- GRIDS host tests: passed.
-- MARBLES host integration tests: passed.
-- Generator timing tests: passed.
-- FM-1 toolchain and pinned SDK setup: passed.
-- FM-1 firmware/FWSC build: **passed** on `5e7a31d6cf1b3b30f366d05fce6f74a5d539b3e9`.
-- Added the signed conversion helper `__floatsisf` and a host test covering signed edge cases plus 200,000 randomized signed/unsigned conversion pairs; the conversion test passed.
-- Build produced `build/felucca.fwsc` for identity `FM-1_900`, size **612,216 bytes**; application image **577,788 bytes**.
-- Memory report: RAM `.data + .bss` **64,068 / 73,728 bytes**; pool **337,580 / 368,640 bytes**; image/XIP and RAM checks passed. This build no longer reports the earlier 544-byte XIP overflow.
-- Artifact uploaded by build run `52265536652` as `fm1-fwsc-5e7a31d6cf1b3b30f366d05fce6f74a5d539b3e9` (artifact ID `18038735572`, retention through 2027-01-11).
-- Full host regression did not execute because the workflow invoked `tests/run_tests.sh` directly and the file lacks executable permission (`Permission denied`, exit 126). This is a CI invocation issue, not a firmware compile/link error.
-- Both build and validation workflows now invoke the regression script through `bash`; validation workflow is also configured to run on pushes to the active working branch. A fresh full run is required to verify the regression suite and produce a final passing CI result.
-- The package is a CI build artifact, not yet device-tested. Do not call it a verified device-ready release until physical FM-1 installation and testing.
+- `seq.c` is a mixed subsystem: it contains transport/clock, keyboard, MIDI note handling, native sequencer, ARP, recording, count-in and GRIDS/MARBLES scheduling. It cannot be deleted as a unit.
+- `events_block()` owns transport mode changes, MIDI queue processing, keyboard input, generator processing and native sequencer/ARP ticks.
+- `seq_start()` currently resets native sequencer state and also starts motion, Song Chain, slicer and performance timing. A dedicated live-transport start path must preserve only the shared/live functions needed by generators and other retained Felucca features.
+- `seq_stop()` currently releases generators and native sequencer notes, cancels count-in, stops Song Chain and motion. Split common note/generator release from sequencer-only cleanup before removing chain/recording.
+- `chain_start()` calls `chain_apply()`; `chain_apply()` can replace per-track LEN/DIV/SWING/QUANTIZE values. Song Chain must not mutate GRIDS/MARBLES timing or own their clock.
+- `chain_tick()` may use a track's native `seq_pos` as its clock. Generator-owned tracks do not advance through `seq_tick()`, so Chain removal also removes this invalid dependency.
+- `input_on()` currently branches into count-in, recording, ARP and direct note-on. Live mode must retain the direct note path on all four tracks and remove recording/ARP branches without breaking held-note/MIDI ownership.
+- `input_off()` must continue to release direct notes and preserve MIDI note ownership semantics.
+- `song.playing` is used as shared transport state by generators and other live features; do not delete it based on its old name.
+- `project_restore_runtime()` restores engine IDs, every engine parameter, user-preset identity, per-track generator settings and FM6 patches. It must not be discarded until an equivalent sound/config restore path is proven.
+- `upreset.c` stores the engine, sound parameters and FM6 patch alongside legacy pattern bytes. Sound loading (`up_load`) is separate from pattern loading (`up_pat_load`). Keep sound loading and bank storage; pattern payload may become unused only after layout and tests are safely revised.
+- `engines.c` contains the Felucca engine table and engine memory allocation. It is explicitly out of scope for sequencer deletion. Preserve engine indices/order and all compile-time engine variants.
+- `main.c` currently initializes native default patterns. Live mode should stop initializing or depending on those patterns after the event path has been removed; sound defaults and engine initialization remain.
+- UI and graph files contain shared editor/preset/mixer/FX UI alongside STEP/PATTERNS/SONG pages. Remove only obsolete navigation and rendering paths after call-site review.
 
-## Next actions
+## Required staged implementation
 
-1. Rerun the full workflow after the CI invocation fix and confirm `tests/run_tests.sh` completes through `bash`.
-2. Inspect the full regression results and ensure the FWSC artifact is attached to the successful run.
-3. Keep the measured Flash/RAM report recorded; do not optimize or remove generator features unless the user later approves.
-4. After CI passes, prepare the FWSC for physical FM-1 installation and user testing.
+1. **Baseline and preservation tests**
+   - Recheck current branch HEAD and CI.
+   - Inventory all engine IDs, enabled build variants, preset/user-bank storage and FM6 patch paths.
+   - Add/extend tests proving sound-engine tables, sound parameter load/save, user banks and FM6 patches remain unchanged through live-mode changes.
+2. **Separate live transport**
+   - Isolate shared Start/Stop, internal/external clock, BPM, Swing, MIDI clock, click/metronome and generator reset/release from pattern/chain start/stop.
+   - Verify GRIDS/MARBLES timing and external-clock-loss behavior.
+3. **Remove native event sources**
+   - Remove pattern playback/recording, count-in, ARP and Song Chain from runtime while preserving manual notes, MIDI, engine editing and generator note ownership.
+   - Ensure Track 4 always supports manual live-play.
+4. **Remove obsolete UI and storage**
+   - Remove STEP/PATTERNS/SONG/REC UI and old project-format compatibility only after the runtime no longer references them.
+   - Keep sound presets, user banks, FM6 patches, current sound settings, mixer and FX persistence.
+5. **Validation**
+   - Run targeted host tests, complete `tests/run_tests.sh`, generator tests, target DSP-budget checks, firmware build and FWSC packaging.
+   - Review RAM/Flash/DSP reports. Do not optimize original GRIDS/MARBLES algorithms or sound engines to make room.
+   - Do not claim physical-device validation until the user installs and tests the FWSC on FM-1.
 
-## Working rule
+## Current verified GitHub state (checked 2026-12-29)
 
-Before making further changes, read this journal and inspect the current branch HEAD and latest Actions results. Update this journal whenever scope, verified tests, build status, or the next blocking issue changes.
+- Branch HEAD before this journal update: `28863024f881ec800f5325499f6518a64b75fc96`.
+- PR #3: open, unmerged, base `main`, head `restart/fm1-grids-marbles`.
+- Latest Actions run observed for that HEAD: validation run #257, conclusion `success`.
+- This CI result is not proof of physical-device operation.
+- The prior build run #266 had a DSP-budget violation; do not treat it as a successful release build.
+- No firmware in this checkpoint is confirmed device-tested.
+
+## Working rules
+
+- Work only on `restart/fm1-grids-marbles`.
+- Never update `main` or merge PR #3 without explicit user approval.
+- Recheck live branch HEAD before each write; use the current file SHA for updates.
+- Make small, reviewable commits. Run relevant tests after each functional stage.
+- Update this journal whenever scope, code structure, verified tests, build status or blockers change.
