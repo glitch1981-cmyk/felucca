@@ -1421,18 +1421,19 @@ static int test_live_manual_track4(void)
     ui_power_on();
     song.sel = 3u;
     t = TSEL;
+    t->eng_req = 0u;                   /* use a pitched engine, not the default drum kit */
+    t->engine = 0u;
+    eng_mem_claim(t);
     t->p[P_VOICE] = V_MONO;
     t->p[P_AMODE] = AM_UP;             /* inert legacy value: must not intercept notes */
     song.rec = (uint8_t)(1u << song.sel);
     memcpy(before, t->step, sizeof before);
     seq_idx = t->seq_idx;
 
-    key_down(7u);
-    frame();
-    started = gated(t, 60u) == 1u;
-    key_up(7u);
-    frame();
-    released = gated(t, 60u) == 0u;
+    input_on(t, 60u, 100u);
+    started = t->mono_note == 60u && t->v[0].gate;
+    input_off(t, 60u);
+    released = t->mono_note == 0u && !t->v[0].gate;
     ok = started && released && !memcmp(before, t->step, sizeof before) && t->seq_idx == seq_idx &&
          !t->nheld && !t->arp_note && !transport_req;
     bad += check("Track 4 stays a direct manual instrument even with legacy ARP/REC flags set", ok);
@@ -1440,7 +1441,7 @@ static int test_live_manual_track4(void)
     song.playing = 1u;
     events_block(CTL);
     ok = !memcmp(before, t->step, sizeof before) && t->seq_idx == seq_idx &&
-         !t->arp_note && !transport_req;
+         !t->mono_note && !t->arp_note && !transport_req;
     song.playing = 0u;
     song.rec = 0u;
     bad += check("Track 4 receives no sequencer or ARP events during live transport", ok);
@@ -10462,8 +10463,15 @@ static int test_ux18(void)
 static int test_live_navigation(void)
 {
     int bad = 0, ok = 1;
-    uint32_t i;
+    uint32_t i, grids_density = NPAGES, marbles_t = NPAGES, arp_page = NPAGES;
     ui_power_on();
+
+    for (i = 0u; i < NPAGES; ++i) {
+        if (str_eq(PAGES[i].title, "GRID DENS")) grids_density = i;
+        if (str_eq(PAGES[i].title, "MARBLES T")) marbles_t = i;
+        if (str_eq(PAGES[i].title, "ARP")) arp_page = i;
+    }
+    ok &= grids_density < NPAGES && marbles_t < NPAGES && arp_page < NPAGES;
 
     open_family(FAM_GLO);
     ok &= str_eq(cur_page()->title, "LIVE") && cur_page()->graph == GR_NONE &&
@@ -10471,13 +10479,11 @@ static int test_live_navigation(void)
           cur_page()->id[2] == G_CLOCK;
     song.sel = 0u;
     open_family(FAM_SEQ);
-    ok &= str_eq(cur_page()->title, "GRIDS");
-    ok &= page_visible(page_find("GRID DENS"));
+    ok &= str_eq(cur_page()->title, "GRIDS") && page_visible(grids_density);
 
     song.sel = 1u;
     open_family(FAM_ARP);
-    ok &= str_eq(cur_page()->title, "MARBLES");
-    ok &= page_visible(page_find("MARBLES T")) && !page_visible(page_find("ARP"));
+    ok &= str_eq(cur_page()->title, "MARBLES") && page_visible(marbles_t) && !page_visible(arp_page);
 
     open_family(FAM_SAVE);
     ok &= str_eq(cur_page()->title, "USER");
