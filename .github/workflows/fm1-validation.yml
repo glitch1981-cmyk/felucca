@@ -1,6 +1,9 @@
 name: FM-1 firmware validation
 
 on:
+  push:
+    branches:
+      - restart/fm1-grids-marbles
   pull_request:
     branches:
       - main
