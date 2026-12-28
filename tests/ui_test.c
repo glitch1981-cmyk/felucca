@@ -1356,44 +1356,44 @@ static int test_generator_page_visibility(void)
 
     mi_grids_enabled = 0u;
     mi_marbles_enabled = 0u;
-    own_ok &= !mi_generator_owns_step_sequence(&trk[0]) && !mi_generator_owns_step_sequence(&trk[1]) &&
-              !mi_generator_owns_step_sequence(&trk[2]) && !mi_generator_owns_step_sequence(&trk[3]);
+    own_ok &= !mi_generator_owns_track(&trk[0]) && !mi_generator_owns_track(&trk[1]) &&
+              !mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
     mi_grids_enabled = 1u;
-    own_ok &= mi_generator_owns_step_sequence(&trk[0]) && !mi_generator_owns_step_sequence(&trk[1]) &&
-              !mi_generator_owns_step_sequence(&trk[2]) && !mi_generator_owns_step_sequence(&trk[3]);
+    own_ok &= mi_generator_owns_track(&trk[0]) && !mi_generator_owns_track(&trk[1]) &&
+              !mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
     mi_marbles_enabled = 1u;
-    own_ok &= mi_generator_owns_step_sequence(&trk[0]) && mi_generator_owns_step_sequence(&trk[1]) &&
-              mi_generator_owns_step_sequence(&trk[2]) && !mi_generator_owns_step_sequence(&trk[3]);
+    own_ok &= mi_generator_owns_track(&trk[0]) && mi_generator_owns_track(&trk[1]) &&
+              mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
     mi_grids_enabled = 0u;
-    own_ok &= !mi_generator_owns_step_sequence(&trk[0]) && mi_generator_owns_step_sequence(&trk[1]) &&
-              mi_generator_owns_step_sequence(&trk[2]) && !mi_generator_owns_step_sequence(&trk[3]);
+    own_ok &= !mi_generator_owns_track(&trk[0]) && mi_generator_owns_track(&trk[1]) &&
+              mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
 
     song.g[G_SYNC] = 0;
     song.g[G_NAME] = 0;
     song.sel = 0u;
     vis_ok &= page_visible(page[0]) && page_visible(page[1]) &&
               !page_visible(page[2]) && page_visible(page[3]) &&
-              page_visible(page[4]) && page_visible(page[5]);
+              !!page_visible(page[4]) && page_visible(page[5]);
 
     song.sel = 1u;
     vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) &&
               page_visible(page[2]) && page_visible(page[3]) &&
-              page_visible(page[4]) && page_visible(page[5]);
+              !!page_visible(page[4]) && page_visible(page[5]);
 
     song.sel = 2u;
     vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) &&
               page_visible(page[2]) && page_visible(page[3]) &&
-              page_visible(page[4]) && page_visible(page[5]);
+              !!page_visible(page[4]) && page_visible(page[5]);
 
     song.g[G_SYNC] = 1;
     song.sel = 0u;
-    vis_ok &= !page_visible(page[3]) && page_visible(page[4]) && page_visible(page[5]);
+    vis_ok &= !page_visible(page[3]) && !!page_visible(page[4]) && page_visible(page[5]);
     song.g[G_SYNC] = 0;
     song.g[G_NAME] = 1;
     song.sel = 1u;
-    vis_ok &= !page_visible(page[3]) && page_visible(page[4]) && page_visible(page[5]);
+    vis_ok &= !page_visible(page[3]) && !!page_visible(page[4]) && page_visible(page[5]);
     song.sel = 2u;
-    vis_ok &= !page_visible(page[3]) && page_visible(page[4]) && page_visible(page[5]);
+    vis_ok &= !page_visible(page[3]) && !!page_visible(page[4]) && page_visible(page[5]);
 
     ok = own_ok && vis_ok;
     if (!ok) printf("  generator page debug: ownership=%d visibility=%d grids=%u marbles=%u\n",
@@ -1405,28 +1405,36 @@ static int test_generator_page_visibility(void)
     return bad;
 }
 
-static int test_generators_keep_arp(void)
+static int test_generators_disable_arp(void)
 {
     int bad = 0;
     int grids_ok, marbles_ok;
 
     ui_power_on();
     song.playing = 1u;
-    song.g[G_SYNC] = 1;
     trk[0].p[P_AMODE] = AM_UP;
     arp_add(&trk[0], 60u);
+    arp_step(&trk[0], 32u, 32u);
+    grids_ok = trk[0].arp_note != 0u;
+    song.g[G_SYNC] = 1;
+    mi_grids_update_enable();
+    grids_ok &= mi_grids_enabled && trk[0].arp_note == 0u;
     events_block(32u);
-    grids_ok = mi_grids_enabled && trk[0].arp_note != 0u;
+    grids_ok &= trk[0].arp_note == 0u;
 
     ui_power_on();
     song.playing = 1u;
-    song.g[G_NAME] = 1;
     trk[1].p[P_AMODE] = AM_UP;
     arp_add(&trk[1], 60u);
+    arp_step(&trk[1], 32u, 32u);
+    marbles_ok = trk[1].arp_note != 0u;
+    song.g[G_NAME] = 1;
+    mi_marbles_update_enable();
+    marbles_ok &= mi_marbles_enabled && trk[1].arp_note == 0u;
     events_block(32u);
-    marbles_ok = mi_marbles_enabled && trk[1].arp_note != 0u;
+    marbles_ok &= trk[1].arp_note == 0u;
 
-    bad += check("GRIDS and MARBLES replace STEP only; ARP continues on owned tracks",
+    bad += check("GRIDS and MARBLES replace native ARP events and release an active ARP note",
                  grids_ok && marbles_ok);
     ui_power_on();
     return bad;
@@ -10424,7 +10432,7 @@ int main(void)
     bad += test_generator_swing();
     bad += test_marbles_page_ownership();
     bad += test_generator_page_visibility();
-    bad += test_generators_keep_arp();
+    bad += test_generators_disable_arp();
     bad += test_grid();
     bad += test_screen();
     bad += test_favorites();
