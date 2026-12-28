@@ -6,6 +6,7 @@
 #include "../firmware/src/mi_grids.h"
 
 static int failures;
+static void check(const char *name, int ok);
 
 static void check(const char *name, int ok);
 /* The 25 learned rhythm maps are copied from the pinned upstream resources.cc.
