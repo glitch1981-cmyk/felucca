@@ -340,6 +340,9 @@ if [ -f build/gen/felucca_tables.h ]; then
         firmware/third_party/mi/stmlib/dsp/units.cc \
         firmware/third_party/mi/stmlib/utils/random.cc -lm
     run "Mutable Instruments Marbles: six front-panel T models plus internal MARKOV, six factory scales, rate, T/X Deja Vu and length, X/Y ranges and Y divider" "$OUT/mi_marbles_test"
+    $CC -O1 -Wall -Wno-unused-function $HALI -Ibuild/gen -Ifirmware/src -c tests/mi_generator_integration_test.c -o "$OUT/mi_generator_integration_test.o"
+    $CXX_BIN -o "$OUT/mi_generator_integration_test" "$OUT/mi_generator_integration_test.o" "${MARBLES_OBJS[@]}" -lm
+    run "Mutable Instruments generator integration: real Marbles output, Grids lanes, track ownership, native Track 4 STEP and note release" "$OUT/mi_generator_integration_test"
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/scale_test" tests/scale_test.c -lm
     run "scales: white-key mapping and note lifecycle" "$OUT/scale_test"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/chord_test" tests/chord_test.c -lm
