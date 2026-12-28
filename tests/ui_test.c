@@ -10454,6 +10454,49 @@ static int test_ux18(void)
     return bad;
 }
 
+static int test_live_navigation(void)
+{
+    int bad = 0, ok = 1;
+    uint32_t i;
+    ui_power_on();
+
+    open_family(FAM_GLO);
+    ok &= str_eq(cur_page()->title, "LIVE") && cur_page()->graph == GR_NONE &&
+          cur_page()->id[0] == G_BPM && cur_page()->id[1] == G_SWING &&
+          cur_page()->id[2] == G_CLOCK;
+    song.sel = 0u;
+    open_family(FAM_SEQ);
+    ok &= str_eq(cur_page()->title, "GRIDS");
+    ok &= page_visible(page_find("GRID DENS"));
+
+    song.sel = 1u;
+    open_family(FAM_ARP);
+    ok &= str_eq(cur_page()->title, "MARBLES");
+    ok &= page_visible(page_find("MARBLES T")) && !page_visible(page_find("ARP"));
+
+    open_family(FAM_SAVE);
+    ok &= str_eq(cur_page()->title, "USER");
+    open_family(FAM_SAVE);
+    ok &= str_eq(cur_page()->title, "PRESETS");
+    open_family(FAM_SAVE);
+    ok &= str_eq(cur_page()->title, "USER");
+
+    open_family(FAM_TRK);
+    ok &= str_eq(cur_page()->title, "MIXER");
+    open_family(FAM_TRK);
+    ok &= str_eq(cur_page()->title, "CLOCK");
+
+    for (i = 0u; i < NPAGES; ++i) {
+        uint8_t graph = PAGES[i].graph;
+        if (graph == GR_ROLL || graph == GR_EVENTS || graph == GR_ARP ||
+            graph == GR_PATS || graph == GR_SLOTS || graph == GR_TOOLS ||
+            graph == GR_SONG || (PAGES[i].fam == FAM_ARP && PAGES[i].id[0] == P_ASWING))
+            ok &= !page_visible(i);
+    }
+    bad += check("live navigation exposes GRIDS, MARBLES, LIVE, sound presets, mixer and clock; legacy sequence pages are hidden", ok);
+    return bad;
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -10479,7 +10522,7 @@ int main(void)
     bad += test_information();
     bad += test_head_slot();
     bad += test_product_ux();
-    bad += test_page_cycles();
+    bad += test_live_navigation();
     bad += test_mono_screens();
     bad += test_soak_cards();
     bad += test_panel();
