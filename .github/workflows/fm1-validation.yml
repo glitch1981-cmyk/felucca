@@ -53,7 +53,7 @@ jobs:
         run: JIELI_TOOLCHAIN="$HOME/.jieli/toolchain" AC79_SDK="$HOME/fw-AC79_AIoT_SDK" ./build.sh
 
       - name: Run host regression suite
-        run: tests/run_tests.sh
+        run: bash tests/run_tests.sh
 
       - name: Upload build outputs
         if: success()
