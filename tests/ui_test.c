@@ -3241,11 +3241,14 @@ static int test_product_ux(void)
     uint32_t i, p;
 
     ui_power_on();
-    press(B_REC);
-    bad += check("REC is inert in live mode and does not start transport",
-                 !song.rec && !transport_req && !song.playing && msg_is("RECORDING REMOVED"));
+    {
+        uint32_t message_before = ui.msg_t;
+        press(B_REC);
+        bad += check("retired REC button is inert and does not start transport",
+                     !song.rec && !transport_req && !song.playing && ui.msg_t == message_before);
+    }
     ui_power_on(); hold(B_HOME); press(B_REC);
-    bad += check("REC in the menu does not arm or start transport",
+    bad += check("retired REC button remains inert in the menu",
                  ui.menu == 1 && !song.rec && !transport_req);
 
     ui_power_on(); press(B_HOME);
