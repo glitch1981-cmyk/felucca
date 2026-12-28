@@ -7,6 +7,20 @@
 
 #include <stdint.h>
 
+/* The external MIDI clock can run at a tempo different from the stored BPM.
+ * Derive the Marbles rate-limit tempo from the active quarter-note sample span,
+ * so its 32-sample event budget follows the clock actually driving the engine. */
+static inline uint16_t mi_generator_bpm_from_beat_samples(uint32_t quarter_samples)
+{
+    uint64_t bpm;
+    if (!quarter_samples)
+        return 120u;
+    bpm = ((uint64_t)44100u * 60u + quarter_samples / 2u) / quarter_samples;
+    if (bpm < 40u) bpm = 40u;
+    if (bpm > 240u) bpm = 240u;
+    return (uint16_t)bpm;
+}
+
 static inline uint32_t mi_generator_step_length_for_swing(
     uint32_t quarter_samples, uint32_t swing, uint8_t step_index)
 {
