@@ -1537,7 +1537,7 @@ static int test_marbles_note_routing(void)
     mi_marbles_emit_lane(1u, 2u, CTL);
     ok = mi_marbles_note[0] == 72u && mi_marbles_note[1] == 48u &&
          trk[1].mono_note == 72u && trk[2].mono_note == 48u;
-    bad += check("Marbles T1/X1 routes to Track 2 and T3/X3 routes to Track 3", ok);
+    bad += check("Marbles T1/X1 routes to Track 2 and T2/X3 routes to Track 3", ok);
     ui_power_on();
     return bad;
 }
