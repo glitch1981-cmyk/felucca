@@ -36,6 +36,14 @@ jobs:
       - name: Install build dependencies
         run: python -m pip install --upgrade pip Pillow fonttools
 
+      - name: Compile and run original Grids host tests
+        run: |
+          mkdir -p build
+          cc -O2 -w -Ifirmware/src -o build/mi_grids_test tests/mi_grids_test.c firmware/src/mi_grids.c firmware/src/mi_grids_resources.c
+          ./build/mi_grids_test
+          cc -O2 -w -Ifirmware/src -o build/mi_generator_timing_test tests/mi_generator_timing_test.c
+          ./build/mi_generator_timing_test
+
       - name: Compile and run original Marbles host integration test
         run: |
           mkdir -p build
