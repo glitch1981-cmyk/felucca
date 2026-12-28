@@ -6920,9 +6920,9 @@ static int test_layer_knob_leak(void)
                  !fails && arp_fx == 4u);
     /* the quiet time is short: KNOB 1 edits the page again 0.3 s after FX */
     ui_power_on();
-    go_page(GR_ARP);
+    go_title("ENV");
     {
-        int16_t m = TSEL->p[P_AMODE];
+        int16_t m = TSEL->p[P_ATK];
         btn_down(B_FX); frame(); turn(EN_K1, 4); btn_up(B_FX); frame();
         frames(320);
         if (lys.quiet || ui.layer || ui.ly)
@@ -6930,23 +6930,23 @@ static int test_layer_knob_leak(void)
                    (unsigned)lys.quiet, (unsigned)ui.layer, (unsigned)ui.ly, (unsigned)ui.lock,
                    (unsigned)lys.quiet_t, (unsigned)fm1_ms);
         turn(EN_K1, 1);
-        ok = TSEL->p[P_AMODE] == m + 1 && !perf_k[0] && str_eq(cur_page()->title, "ARP");
+        ok = TSEL->p[P_ATK] == m + 1 && !perf_k[0] && str_eq(cur_page()->title, "ENV");
         if (!ok)
-            printf("  FX release debug: mode=%d expected=%d perf=%d page=%s layer=%u ly=%u quiet=%u\n",
-                   TSEL->p[P_AMODE], m + 1, perf_k[0], cur_page()->title, (unsigned)ui.layer, (unsigned)ui.ly, (unsigned)lys.quiet);
+            printf("  FX release debug: attack=%d expected=%d perf=%d page=%s layer=%u ly=%u quiet=%u\n",
+                   TSEL->p[P_ATK], m + 1, perf_k[0], cur_page()->title, (unsigned)ui.layer, (unsigned)ui.ly, (unsigned)lys.quiet);
     }
-    bad += check("  0.3 s after FX is let go KNOB 1 is ARP MODE again; a knob turned with FX opened no FX page", ok);
+    bad += check("  0.3 s after FX is let go KNOB 1 is ENV ATTACK again; a knob turned with FX opened no FX page", ok);
     /* a tap of FX with a knob turned in that frame: a combo, no FX page */
     ui_power_on();
-    go_page(GR_ARP);
+    go_title("ENV");
     {
-        int16_t m = TSEL->p[P_AMODE];
+        int16_t m = TSEL->p[P_ATK];
         btn_down(B_FX); frame(); lk_turn(1); btn_up(B_FX); frame(); frames(100);
-        if (str_eq(cur_page()->title, "FX") || TSEL->p[P_AMODE] != m)
-            printf("  FX combo debug: mode=%d expected=%d page=%s layer=%u ly=%u quiet=%u\n",
-                   TSEL->p[P_AMODE], m, cur_page()->title, (unsigned)ui.layer, (unsigned)ui.ly, (unsigned)lys.quiet);
-        bad += check("  FX tapped while a knob turns: no FX page, no ARP change", str_eq(cur_page()->title, "ARP") &&
-                     TSEL->p[P_AMODE] == m);
+        if (str_eq(cur_page()->title, "FX") || TSEL->p[P_ATK] != m)
+            printf("  FX combo debug: attack=%d expected=%d page=%s layer=%u ly=%u quiet=%u\n",
+                   TSEL->p[P_ATK], m, cur_page()->title, (unsigned)ui.layer, (unsigned)ui.ly, (unsigned)lys.quiet);
+        bad += check("  FX tapped while a knob turns: no FX page, no ENV parameter change", str_eq(cur_page()->title, "ENV") &&
+                     TSEL->p[P_ATK] == m);
     }
     return bad;
 }
