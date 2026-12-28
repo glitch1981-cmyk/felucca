@@ -38,6 +38,7 @@ void mi_grids_reset(mi_grids_t *g);
 void mi_grids_retrigger(mi_grids_t *g);
 void mi_grids_tick_clock(mi_grids_t *g, uint8_t num_pulses);
 void mi_grids_increment_pulse_counter(mi_grids_t *g);
+void mi_grids_advance_pulse_counter(mi_grids_t *g, uint32_t samples);
 void mi_grids_clock_falling_edge(mi_grids_t *g);
 void mi_grids_set_drum_settings(mi_grids_t *g, uint8_t x, uint8_t y,
                                 uint8_t randomness, const uint8_t density[MI_GRIDS_PARTS]);
