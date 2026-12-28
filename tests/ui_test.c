@@ -1213,7 +1213,7 @@ static int test_marbles_page_ownership(void)
         P_GRIDS_HH, P_M_XMODE, P_M_XSCALE, P_M_YSPREAD, G_MIDI
     };
     static const uint8_t owners[] = {1u, 1u, 1u, 1u, 2u, 2u, 2u, 2u, 2u};
-    int bad = 0, ok = 1;
+    int bad = 0, ok = 1, bind_ok, visible_ok = 1, limit_ok, preserve_ok;
     uint32_t i, j, pages[sizeof page_names / sizeof page_names[0]];
     int16_t *value = 0;
     const param_desc_t *desc;
@@ -1265,6 +1265,8 @@ static int test_marbles_page_ownership(void)
           trk[2].p[P_M_XSCALE] == 66 && trk[2].p[P_M_YSPREAD] == 67 &&
           song.g[G_MIDI] == 68 &&
           mi_gen[3][0] == 33 && mi_gen[3][2] == 44;
+    bind_ok = ok;
+    ok = 1;
     song.g[G_NAME] = 1;                         /* enable Marbles before checking its track pages */
     song.sel = 1u;
     for (j = 0u; j < 4u; ++j)
@@ -1276,6 +1278,8 @@ static int test_marbles_page_ownership(void)
         ok &= !page_visible(pages[j]);
     for (j = 4u; j < sizeof page_names / sizeof page_names[0]; ++j)
         ok &= page_visible(pages[j]);
+    visible_ok = ok;
+    ok = 1;
 
     song.g[G_BPM] = 240;
     trk[1].p[P_M_TMODEL] = 1;
@@ -1299,6 +1303,8 @@ static int test_marbles_page_ownership(void)
     ok &= value == &trk[2].p[P_ED_FX] && desc == &TP[P_ED_FX] && desc->max == 11;
     desc = page_desc(&PAGES[pages[8]], 0u, &value);
     ok &= value == &song.g[G_MIDI] && desc == &GP[G_MIDI] && desc->max == 2;
+    limit_ok = ok;
+    ok = 1;
     {
         int16_t rate = mi_gen[1][0];
         apply_preset_to(&trk[1], TRK_DEF[1][1]);
@@ -1306,6 +1312,9 @@ static int test_marbles_page_ownership(void)
     }
     ok &= param_kept(P_ED_FX) && !param_kept(P_GRIDS_BD) &&
           param_kept(P_M_TMODEL) && param_kept(P_M_YSTEPS);
+    preserve_ok = ok;
+    ok = bind_ok && visible_ok && limit_ok && preserve_ok;
+    if (!ok) printf("  Marbles page debug: bind=%d visible=%d limits=%d preserve=%d\\n", bind_ok, visible_ok, limit_ok, preserve_ok);
     bad += check("Marbles T pages bind to Tracks 2/3, Y controls bind correctly, and sound loads preserve generator settings", ok);
     trk[1] = saved_t;
     trk[2] = saved_x;
