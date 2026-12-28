@@ -1612,9 +1612,9 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
                 mi_marbles_clock_fall_pending = 1u;
         }
         if (mi_grids_enabled) {
-            while (grids_cursor < sample_index) {
-                mi_grids_increment_pulse_counter(&mi_grids);
-                ++grids_cursor;
+            if (sample_index > grids_cursor) {
+                mi_grids_advance_pulse_counter(&mi_grids, sample_index - grids_cursor);
+                grids_cursor = sample_index;
             }
             mi_grids_tick_clock(&mi_grids, 1u);
             state = mi_grids_state(&mi_grids);
@@ -1642,10 +1642,8 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
     }
     mi_grids_clock_remainder = (uint32_t)total;
     if (mi_grids_enabled) {
-        while (grids_cursor < block_samples) {
-            mi_grids_increment_pulse_counter(&mi_grids);
-            ++grids_cursor;
-        }
+        mi_grids_advance_pulse_counter(&mi_grids, block_samples - grids_cursor);
+        grids_cursor = block_samples;
     }
     mi_grids_gate_mask |= grids_block_hits;
 
