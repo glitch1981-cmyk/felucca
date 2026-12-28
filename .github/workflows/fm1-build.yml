@@ -61,6 +61,11 @@ jobs:
         id: build
         run: JIELI_TOOLCHAIN="$HOME/.jieli/toolchain" AC79_SDK="$HOME/fw-AC79_AIoT_SDK" ./build.sh
 
+      - name: Focused UI regression before full host suite
+        run: |
+          cc -w -Ibuild/gen -Ifirmware/src -o build/ui_test_focused tests/ui_test.c -lm
+          ./build/ui_test_focused
+
       - name: Run full host regression suite
         run: bash tests/run_tests.sh
 

@@ -7651,33 +7651,40 @@ static int test_layer_lock(void)
         ok &= TSEL->p[P_ATK] == a + 1;                  /* (the page's knobs again after the quiet time) */
     }
     bad += check("  its button held after the lock: a peek, let go closes it; KNOB 1 is ENV's again", ok);
-    /* Tap/peek/combo timing: a peek must exceed the longest configured HOLD (600 ms). */
+    /* Tap/peek/combo timing: page cycling and a held peek are independent gestures. */
     ui_power_on();
     {
-        int seq_ok = 1, glo_ok = 1, scl_ok = 1;
+        int seq_cycle_ok = 1, seq_hold_ok = 1, glo_ok = 1, scl_ok = 1;
+
         go_page(GR_TRK); frame();
         press(B_SEQ); frames(400);
-        seq_ok &= str_eq(cur_page()->title, "STEP") && !ui.lock;
+        seq_cycle_ok &= str_eq(cur_page()->title, "STEP") && !ui.lock && !ui.layer;
         press(B_SEQ); frames(400);
-        seq_ok &= str_eq(cur_page()->title, "DETAIL") && !ui.lock && !ui.layer;
+        seq_cycle_ok &= str_eq(cur_page()->title, "DETAIL") && !ui.lock && !ui.layer;
         press(B_SEQ); frames(400);
-        seq_ok &= str_eq(cur_page()->title, "AUTOMATION") && !ui.lock && !ui.layer;
+        seq_cycle_ok &= str_eq(cur_page()->title, "AUTOMATION") && !ui.lock && !ui.layer;
+        bad += check("SEQ slow taps cycle STEP -> DETAIL -> AUTOMATION", seq_cycle_ok);
+
+        ui_power_on();
+        go_page(GR_TRK); frame();
         press(B_SEQ);
         btn_down(B_SEQ); frames(700);
-        seq_ok &= ui.layer == LAYER_SEQ && !ui.lock;
+        seq_hold_ok &= ui.layer == LAYER_SEQ && !ui.lock;
         btn_up(B_SEQ); frame();
-        seq_ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "STEP");
-        bad += check("SEQ slow taps cycle; tap followed by a hold is a peek, not a lock", seq_ok);
+        seq_hold_ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "STEP");
+        bad += check("SEQ tap followed by a long hold opens a temporary layer, not a lock", seq_hold_ok);
 
-        press(B_GLO); frames(400);
-        glo_ok &= str_eq(cur_page()->title, "SONG") && !ui.lock;
+        ui_power_on();
+        go_page(GR_TRK); frame();
         press(B_GLO);
         btn_down(B_GLO); frames(700);
         glo_ok &= ui.layer == LAYER_GLO && !ui.lock;
         btn_up(B_GLO); frame();
         glo_ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "SONG");
-        bad += check("GLO tap followed by a hold is a peek, not a lock", glo_ok);
+        bad += check("GLO tap followed by a long hold opens a temporary layer, not a lock", glo_ok);
 
+        ui_power_on();
+        go_page(GR_TRK); frame();
         press(B_SCL);
         lay_combo(B_SCL, white(2));
         key_up(white(2)); btn_up(B_SCL); frame(); frames(400);

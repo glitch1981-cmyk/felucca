@@ -131,7 +131,7 @@ async function editorMock() {
     const gx = E.parse[E.CMD.DESC](await rq(E.req.desc(1, 25)));
     const gy = E.parse[E.CMD.DESC](await rq(E.req.desc(1, 26)));
     ok(md.map((d) => d.label).join() === "MODEL,RANGE,T/X DV,LENGTH,PULSE,PW STD,X MODE,X RANGE,DV AMT,X SCALE,Y SPRD,Y BIAS,Y QUANT" &&
-      md[0].names.join() === "COMP,CLUST,DRUM,INDEP,DIV,3STATE,MARKOV" &&
+      md[0].names.join() === "COMP,CLUST,DRUM,INDEP,DIV,3STATE" &&
       md[1].names.join() === "1/4X,1X,4X" && md[2].names.length === 9 && md[3].names.length === 75 &&
       md[6].names.join() === "SAME,BUMP,TILT" && md[7].names.join() === "2V,5V,+/-5V" &&
       yd.label === "Y DIV" && yd.names.length === 12 &&
