@@ -140,7 +140,7 @@ static uint64_t phrase_child(uint32_t e, uint32_t pi, void (*setup)(track_t *t))
 /* ------------------------------------------------------------------ 1 --- */
 static void test_matrix(void)
 {
-    static const char *const SRC_V12[] = {"OFF", "LFO", "ENV", "VEL", "KEY", "RAND", "MODW", "AT", "EXPR"};
+    static const char *const SRC_V13[] = {"OFF", "LFO", "ENV", "VEL", "KEY", "RAND", "MODW", "AT", "EXPR", "S&H", "SLEW", "MX2", "MY"};
     static const char *const DST_V12[] = {"OFF", "PITCH", "CUT", "SHP", "AMP", "PAN", "DIST", "CHO", "DLY", "REV", "RATE",
                                           "VIB", "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8"};
     track_t *t = &trk[0];
@@ -148,13 +148,14 @@ static void test_matrix(void)
     int32_t prev_sh, max_slew_step = 0, max_sh_step = 0, prev_slew, lo = 0, hi = 0, slew_ok = 1, wrap_ok = 1;
     int ok = 1;
 
-    for (i = 0; i < NELEM(SRC_V12); i++)
-        ok &= str_eq(N_MSRC[i], SRC_V12[i]);
+    for (i = 0; i < NELEM(SRC_V13); i++)
+        ok &= str_eq(N_MSRC[i], SRC_V13[i]);
     for (i = 0; i < NELEM(DST_V12); i++)
         ok &= str_eq(N_MDST[i], DST_V12[i]);
-    check("SRC / DST lists only grew: every stored value keeps its name (S&H SLEW, DEPTH appended)",
-          ok && MS_SH == 9 && MS_SLEW == 10 && MS_N == 11 && MD_DEPTH == 20 && MD_N == 23 /* (1.5.6: VEL TIME, #213) */ &&
-          str_eq(N_MSRC[MS_SH], "S&H") && str_eq(N_MSRC[MS_SLEW], "SLEW") && str_eq(N_MDST[MD_DEPTH], "DEPTH") &&
+    check("SRC / DST lists only grew: S&H, SLEW, MX2, MY and DEPTH keep their stored values",
+          ok && MS_SH == 9 && MS_SLEW == 10 && MS_N == 13 && MD_DEPTH == 20 && MD_N == 23 &&
+          str_eq(N_MSRC[MS_SH], "S&H") && str_eq(N_MSRC[MS_SLEW], "SLEW") &&
+          str_eq(N_MSRC[11], "MX2") && str_eq(N_MSRC[12], "MY") && str_eq(N_MDST[MD_DEPTH], "DEPTH") &&
           TP[P_M1SRC].max == MS_N - 1 && TP[P_M1DST].max == MD_N - 1);
     check("DST names: DEPTH is not an engine parameter (E1..E8 only)", str_eq(mod_dst_name(t, MD_DEPTH), "DEPTH") &&
           !MD_ENGINE(MD_DEPTH) && MD_ENGINE(MD_E1 + 7));
