@@ -276,8 +276,9 @@ extern "C" void mi_marbles_process_raw(const uint8_t *clock_flags, uint32_t n, u
                           &reset_all, clock, ramps, voltage_out, n);
 }
 
-/* The FM-1 IRQ already stores every Marbles control as a 7-bit value.
- * Normalize only inside this C++ wrapper; keep the audio ISR integer-only. */
+/* FM-1 stores Marbles controls as 7-bit values at the C boundary. The
+ * original T/X/Y algorithms remain floating-point and run in the audio
+ * block; keep the conversion here so the UI/state path stays compact. */
 extern "C" void mi_marbles_process_u7(const uint8_t *clock_flags, uint32_t n, uint8_t reset,
                                       uint8_t t_rate, uint8_t t_bias, uint8_t t_jitter,
                                       uint8_t t_model, uint8_t t_range, uint8_t t_deja_mode,

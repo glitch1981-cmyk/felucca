@@ -4,6 +4,9 @@ on:
   pull_request:
     branches:
       - main
+    paths-ignore:
+      - FM1_PROJECT_LOG.md
+      - docs/**
   workflow_dispatch:
 
 permissions:
@@ -15,6 +18,11 @@ concurrency:
 
 jobs:
   module-smoke-tests:
+    name: module-smoke-tests (${{ matrix.suite }})
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [grids, marbles, compiler-rt]
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
@@ -27,6 +35,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y build-essential
 
       - name: Compile and run original Grids host tests
+        if: matrix.suite == 'grids'
         run: |
           mkdir -p build
           cc -O2 -w -Ifirmware/src -o build/mi_grids_test tests/mi_grids_test.c firmware/src/mi_grids.c firmware/src/mi_grids_resources.c
@@ -35,12 +44,16 @@ jobs:
           ./build/mi_generator_timing_test
 
       - name: Test compiler runtime integer-float conversions
+        if: matrix.suite == 'compiler-rt'
         run: |
+          mkdir -p build
           cc -O2 -fno-builtin -Ifirmware/third_party/compiler_rt -o build/compiler_rt_float_test tests/compiler_rt_float_test.c firmware/third_party/compiler_rt/floatsisf.c firmware/third_party/compiler_rt/floatunsisf.c
           ./build/compiler_rt_float_test
 
       - name: Compile and run original Marbles host integration test
+        if: matrix.suite == 'marbles'
         run: |
+          mkdir -p build
           g++ -std=c++11 -O2 -fno-exceptions -fno-rtti \
             -Ifirmware/src -Ifirmware/third_party/mi -Ifirmware/third_party/mi/ministd \
             -o build/mi_marbles_test tests/mi_marbles_test.cpp \

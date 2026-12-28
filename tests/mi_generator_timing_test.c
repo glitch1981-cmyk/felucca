@@ -152,7 +152,7 @@ int main(void)
         ok &= check("interleaved Marbles T1 scan uses its own gate lane",
                     e.rose && e.fell && !e.high && e.last_rise == 1u);
         e = mi_generator_gate_scan(&interleaved[1], 4u, 2u, 0u);
-        ok &= check("interleaved Marbles T2 scan uses its own gate lane",
+        ok &= check("interleaved Marbles T3 scan uses its own gate lane",
                     e.rose && e.fell && !e.high && e.last_rise == 2u);
     }
     return ok ? 0 : 1;

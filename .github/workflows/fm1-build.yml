@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - restart/fm1-grids-marbles
+    paths-ignore:
+      - FM1_PROJECT_LOG.md
+      - docs/**
   workflow_dispatch:
 
 permissions:
@@ -11,7 +14,7 @@ permissions:
 
 concurrency:
   group: fm1-build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   build:
@@ -35,38 +38,6 @@ jobs:
 
       - name: Install build dependencies
         run: python -m pip install --upgrade pip Pillow fonttools
-
-      - name: Compile and run original Grids host tests
-        run: |
-          mkdir -p build
-          cc -O2 -w -Ifirmware/src -o build/mi_grids_test tests/mi_grids_test.c firmware/src/mi_grids.c firmware/src/mi_grids_resources.c
-          ./build/mi_grids_test
-          cc -O2 -w -Ifirmware/src -o build/mi_generator_timing_test tests/mi_generator_timing_test.c
-          ./build/mi_generator_timing_test
-
-      - name: Test compiler runtime integer-float conversions
-        run: |
-          cc -O2 -fno-builtin -Ifirmware/third_party/compiler_rt -o build/compiler_rt_float_test tests/compiler_rt_float_test.c firmware/third_party/compiler_rt/floatsisf.c firmware/third_party/compiler_rt/floatunsisf.c
-          ./build/compiler_rt_float_test
-
-      - name: Compile and run original Marbles host integration test
-        run: |
-          mkdir -p build
-          g++ -std=c++11 -O2 -fno-exceptions -fno-rtti \
-            -Ifirmware/src -Ifirmware/third_party/mi \
-            -o build/mi_marbles_test tests/mi_marbles_test.cpp \
-            firmware/src/mi_marbles.cpp \
-            firmware/third_party/mi/marbles/random/t_generator.cc \
-            firmware/third_party/mi/marbles/random/x_y_generator.cc \
-            firmware/third_party/mi/marbles/random/output_channel.cc \
-            firmware/third_party/mi/marbles/random/quantizer.cc \
-            firmware/third_party/mi/marbles/random/discrete_distribution_quantizer.cc \
-            firmware/third_party/mi/marbles/random/lag_processor.cc \
-            firmware/third_party/mi/marbles/ramp/ramp_extractor.cc \
-            firmware/third_party/mi/marbles/resources.cc \
-            firmware/third_party/mi/stmlib/dsp/units.cc \
-            firmware/third_party/mi/stmlib/utils/random.cc -lm
-          ./build/mi_marbles_test
 
       - name: Install JieLi pi32v2 toolchain
         run: tools/get_toolchain.sh "$HOME/.jieli"
@@ -92,6 +63,14 @@ jobs:
 
       - name: Run full host regression suite
         run: bash tests/run_tests.sh
+
+      - name: Upload linker map for diagnostics
+        if: failure() && hashFiles('build/felucca.map') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: fm1-link-map-${{ github.sha }}
+          path: build/felucca.map
+          retention-days: 7
 
       - name: Upload flashable package
         if: always() && steps.build.outcome == 'success'

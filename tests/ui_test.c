@@ -1293,8 +1293,8 @@ static int test_marbles_page_ownership(void)
     trk[1].p[P_M_TMODEL] = 5;
     song.sel = 1u;                              /* T pages are visible on their owning Track 2 */
     desc = page_desc(&PAGES[pages[1]], 0u, &value);
-    ok &= NELEM(N_M_TMODEL) == 7u && str_eq(N_M_TMODEL[5], "3STATE") &&
-          str_eq(N_M_TMODEL[6], "MARKOV") && value == &trk[1].p[P_M_TMODEL] && desc != 0 &&
+    ok &= NELEM(N_M_TMODEL) == 6u && str_eq(N_M_TMODEL[5], "3STATE") &&
+          value == &trk[1].p[P_M_TMODEL] && desc != 0 && desc->min == 0 && desc->max == 5 &&
           page_visible(pages[1]);
     trk[1].p[P_M_TMODEL] = 4;
     song.g[G_BPM] = 215;
@@ -1330,7 +1330,10 @@ static int test_marbles_page_ownership(void)
 
 static int test_generator_page_visibility(void)
 {
-    static const char *const names[] = {"GRIDS", "GRID DENS", "MARBLES", "STEP", "ARP", "ARP 2", "MIXER"};
+    static const char *const names[] = {
+        "GRIDS", "GRID DENS", "MARBLES", "STEP", "ARP", "ARP 2",
+        "PRESETS", "EDIT 1", "DLY", "REVERB", "MIXER"
+    };
     uint32_t page[sizeof names / sizeof names[0]];
     uint32_t i, j;
     int bad = 0, ok = 1, own_ok = 1, vis_ok = 1;
@@ -1349,7 +1352,9 @@ static int test_generator_page_visibility(void)
         ok &= page[j] < NPAGES;
     }
     if (!ok) {
-        bad += check("generator control pages are registered", 0);
+        bad += check("generator, sound, FX and mixer pages are registered", 0);
+        mi_grids_enabled = saved_grids_enabled;
+        mi_marbles_enabled = saved_marbles_enabled;
         song = saved_song;
         return bad;
     }
@@ -1371,37 +1376,54 @@ static int test_generator_page_visibility(void)
     song.g[G_SYNC] = 0;
     song.g[G_NAME] = 0;
     song.sel = 0u;
-    vis_ok &= page_visible(page[0]) && page_visible(page[1]) &&
-              !page_visible(page[2]) && page_visible(page[3]) &&
-              page_visible(page[4]) && page_visible(page[5]) && page_visible(page[6]);
+    vis_ok &= page_visible(page[0]) && page_visible(page[1]) && !page_visible(page[2]) &&
+              page_visible(page[3]) && page_visible(page[4]) && page_visible(page[5]) &&
+              page_visible(page[6]) && page_visible(page[7]) && page_visible(page[8]) &&
+              page_visible(page[9]) && page_visible(page[10]);
 
     song.sel = 1u;
-    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) &&
-              page_visible(page[2]) && page_visible(page[3]) &&
-              page_visible(page[4]) && page_visible(page[5]) && page_visible(page[6]);
+    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) && page_visible(page[2]) &&
+              page_visible(page[3]) && page_visible(page[4]) && page_visible(page[5]) &&
+              page_visible(page[6]) && page_visible(page[7]) && page_visible(page[8]) &&
+              page_visible(page[9]) && page_visible(page[10]);
 
     song.sel = 2u;
-    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) &&
-              page_visible(page[2]) && page_visible(page[3]) &&
-              page_visible(page[4]) && page_visible(page[5]) && page_visible(page[6]);
+    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) && page_visible(page[2]) &&
+              page_visible(page[3]) && page_visible(page[4]) && page_visible(page[5]) &&
+              page_visible(page[6]) && page_visible(page[7]) && page_visible(page[8]) &&
+              page_visible(page[9]) && page_visible(page[10]);
 
     song.g[G_SYNC] = 1;
     song.sel = 0u;
-    vis_ok &= !page_visible(page[3]) && !page_visible(page[4]) &&
-              !page_visible(page[5]) && page_visible(page[6]);
+    vis_ok &= page_visible(page[0]) && page_visible(page[1]) && !page_visible(page[2]) &&
+              !page_visible(page[3]) && !page_visible(page[4]) && !page_visible(page[5]) &&
+              page_visible(page[6]) && page_visible(page[7]) && page_visible(page[8]) &&
+              page_visible(page[9]) && page_visible(page[10]);
+
     song.g[G_SYNC] = 0;
     song.g[G_NAME] = 1;
     song.sel = 1u;
-    vis_ok &= !page_visible(page[3]) && !page_visible(page[4]) &&
-              !page_visible(page[5]) && page_visible(page[6]);
+    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) && page_visible(page[2]) &&
+              !page_visible(page[3]) && !page_visible(page[4]) && !page_visible(page[5]) &&
+              page_visible(page[6]) && page_visible(page[7]) && page_visible(page[8]) &&
+              page_visible(page[9]) && page_visible(page[10]);
+
     song.sel = 2u;
-    vis_ok &= !page_visible(page[3]) && !page_visible(page[4]) &&
-              !page_visible(page[5]) && page_visible(page[6]);
+    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) && page_visible(page[2]) &&
+              !page_visible(page[3]) && !page_visible(page[4]) && !page_visible(page[5]) &&
+              page_visible(page[6]) && page_visible(page[7]) && page_visible(page[8]) &&
+              page_visible(page[9]) && page_visible(page[10]);
+
+    song.g[G_SYNC] = 1;
+    song.sel = 3u;
+    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) && !page_visible(page[2]) &&
+              page_visible(page[3]) && page_visible(page[4]) && page_visible(page[5]) &&
+              page_visible(page[6]) && page_visible(page[7]) && page_visible(page[8]) &&
+              page_visible(page[9]) && page_visible(page[10]);
 
     ok = own_ok && vis_ok;
-    if (!ok) printf("  generator page debug: ownership=%d visibility=%d grids=%u marbles=%u\n",
-                    own_ok, vis_ok, (unsigned)mi_grids_enabled, (unsigned)mi_marbles_enabled);
-    bad += check("Grids owns Track 1; Marbles owns Tracks 2/3; owned tracks hide native STEP/ARP but keep generator and mixer pages", ok);
+    if (!ok) printf("  generator pages: ownership=%d visibility=%d\n", own_ok, vis_ok);
+    bad += check("generator ownership hides native STEP/ARP only; presets, synthesis, FX and mixer stay available; Track 4 remains native", ok);
     mi_grids_enabled = saved_grids_enabled;
     mi_marbles_enabled = saved_marbles_enabled;
     song = saved_song;
@@ -1492,6 +1514,32 @@ static uint32_t lane_steps(const track_t *t, uint32_t l)   /* bit i: lane l stri
     for (i = 0; i < 32u; i++)
         m |= ((step_lanes(&t->step[i]) >> l) & 1u) << i;
     return m;
+}
+
+static int test_marbles_note_routing(void)
+{
+    int bad = 0, ok;
+
+    ui_power_on();
+    trk[1].p[P_VMODE] = VM_MONO;
+    trk[2].p[P_VMODE] = VM_MONO;
+    memset(mi_marbles_gate, 0, sizeof mi_marbles_gate);
+    memset(mi_marbles_cv, 0, sizeof mi_marbles_cv);
+    memset(mi_marbles_gate_active, 0, sizeof mi_marbles_gate_active);
+    memset(mi_marbles_gate_release_pending, 0, sizeof mi_marbles_gate_release_pending);
+    mi_marbles_note[0] = 60u;
+    mi_marbles_note[1] = 60u;
+    mi_marbles_gate[0] = 1u;       /* T1 gate */
+    mi_marbles_gate[1] = 1u;       /* T3 gate */
+    mi_marbles_cv[0] = 1.0f;       /* X1: +1 V -> MIDI 72 */
+    mi_marbles_cv[2] = -1.0f;      /* X3: -1 V -> MIDI 48 */
+    mi_marbles_emit_lane(0u, 0u, CTL);
+    mi_marbles_emit_lane(1u, 2u, CTL);
+    ok = mi_marbles_note[0] == 72u && mi_marbles_note[1] == 48u &&
+         trk[1].mono_note == 72u && trk[2].mono_note == 48u;
+    bad += check("Marbles T1/X1 routes to Track 2 and T3/X3 routes to Track 3", ok);
+    ui_power_on();
+    return bad;
 }
 
 static int test_grid(void)
@@ -7603,32 +7651,39 @@ static int test_layer_lock(void)
         ok &= TSEL->p[P_ATK] == a + 1;                  /* (the page's knobs again after the quiet time) */
     }
     bad += check("  its button held after the lock: a peek, let go closes it; KNOB 1 is ENV's again", ok);
-    /* unchanged: a single tap, two slow taps, a tap and a peek, a tap and a combo, PLAY / REC in the lock */
+    /* Tap/peek/combo timing: a peek must exceed the longest configured HOLD (600 ms). */
     ui_power_on();
-    go_page(GR_TRK); frame();
-    press(B_SEQ); frames(400);                          /* (1.2: SEQ, GLO's one page cycles no more) */
-    ok = str_eq(cur_page()->title, "STEP") && !ui.lock;
-    press(B_SEQ); frames(400);
-    ok &= str_eq(cur_page()->title, "DETAIL") && !ui.lock && !ui.layer;   /* (1.5.1) */
-    press(B_SEQ); frames(400);
-    ok &= str_eq(cur_page()->title, "AUTOMATION") && !ui.lock && !ui.layer;
-    press(B_SEQ);
-    btn_down(B_SEQ); frames(500);
-    ok &= ui.layer == LAYER_SEQ && !ui.lock;
-    btn_up(B_SEQ); frame();
-    ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "STEP");
-    press(B_GLO); frames(400);
-    ok &= str_eq(cur_page()->title, "SONG") && !ui.lock;
-    press(B_GLO);
-    btn_down(B_GLO); frames(500);
-    ok &= ui.layer == LAYER_GLO && !ui.lock;
-    btn_up(B_GLO); frame();
-    ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "SONG");
-    press(B_SCL);
-    lay_combo(B_SCL, white(2));
-    key_up(white(2)); btn_up(B_SCL); frame(); frames(400);
-    ok &= !ui.layer && !ui.lock && TSEL->p[P_ROOT] == 9 && cur_page()->fam == FAM_SCL;
-    bad += check("  unchanged: a tap opens the page, slow taps cycle, a tap then a peek or a combo: no lock", ok);
+    {
+        int seq_ok = 1, glo_ok = 1, scl_ok = 1;
+        go_page(GR_TRK); frame();
+        press(B_SEQ); frames(400);
+        seq_ok &= str_eq(cur_page()->title, "STEP") && !ui.lock;
+        press(B_SEQ); frames(400);
+        seq_ok &= str_eq(cur_page()->title, "DETAIL") && !ui.lock && !ui.layer;
+        press(B_SEQ); frames(400);
+        seq_ok &= str_eq(cur_page()->title, "AUTOMATION") && !ui.lock && !ui.layer;
+        press(B_SEQ);
+        btn_down(B_SEQ); frames(700);
+        seq_ok &= ui.layer == LAYER_SEQ && !ui.lock;
+        btn_up(B_SEQ); frame();
+        seq_ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "STEP");
+        bad += check("SEQ slow taps cycle; tap followed by a hold is a peek, not a lock", seq_ok);
+
+        press(B_GLO); frames(400);
+        glo_ok &= str_eq(cur_page()->title, "SONG") && !ui.lock;
+        press(B_GLO);
+        btn_down(B_GLO); frames(700);
+        glo_ok &= ui.layer == LAYER_GLO && !ui.lock;
+        btn_up(B_GLO); frame();
+        glo_ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "SONG");
+        bad += check("GLO tap followed by a hold is a peek, not a lock", glo_ok);
+
+        press(B_SCL);
+        lay_combo(B_SCL, white(2));
+        key_up(white(2)); btn_up(B_SCL); frame(); frames(400);
+        scl_ok &= !ui.layer && !ui.lock && TSEL->p[P_ROOT] == 9 && cur_page()->fam == FAM_SCL;
+        bad += check("SCL tap followed by a combo is a peek and applies the scale key", scl_ok);
+    }
     ui_power_on();
     go_page(GR_TRK); frame();
     press(B_GLO); frames(16);
@@ -10436,6 +10491,7 @@ int main(void)
     bad += test_marbles_page_ownership();
     bad += test_generator_page_visibility();
     bad += test_generators_disable_arp();
+    bad += test_marbles_note_routing();
     bad += test_grid();
     bad += test_screen();
     bad += test_favorites();
