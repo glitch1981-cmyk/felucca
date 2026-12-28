@@ -276,7 +276,7 @@ def build_app():
     # The pi32v2 toolchain ships without compiler-rt/libgcc soft-float builtins.
     # Vendor LLVM's IEEE-754 single-precision divider for the original Marbles DSP.
     softfloat_obj = OUT / "compiler_rt_divsf3.o"
-    tc("pi32v2/bin/clang", *flags, "-c", FW / "third_party/compiler_rt/divsf3.c",
+    tc("cc", *flags, "-c", FW / "third_party/compiler_rt/divsf3.c",
        "-o", softfloat_obj)
     tc("pi32v2/bin/ld", "--gc-sections", "-Map", OUT / "felucca.map", "-T", FW / "app.ld", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
        *([OUT / "fm1_cpu1.o"] if CPU2 else []), OUT / "felucca.o", *marbles_objects, softfloat_obj, "-o", elf)
