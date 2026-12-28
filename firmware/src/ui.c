@@ -435,7 +435,7 @@ static int page_visible(uint32_t i)
      * The generator control pages remain separate from the Felucca sound editors. */
     if (PAGES[i].graph == GR_ROLL || PAGES[i].graph == GR_EVENTS ||
         PAGES[i].graph == GR_ARP || PAGES[i].graph == GR_PATS ||
-        PAGES[i].graph == GR_SLOTS || PAGES[i].graph == GR_TOOLS ||
+        PAGES[i].graph == GR_TOOLS ||
         PAGES[i].graph == GR_SONG)
         return 0;
     if (PAGES[i].fam == FAM_ARP && PAGES[i].id[0] == P_ASWING)
