@@ -2431,8 +2431,14 @@ function divLength(n) {
 function enumShown(d) {
   const vals = [];
   for (let v = d.min; v <= d.max; v++) vals.push(v);
-  const len = d.fmt === F.ENUM && d.names ? d.names.map(divLength) : [null];
-  return len.includes(null) ? vals : vals.sort((a, b) => len[b - d.min] - len[a - d.min] || a - b);
+  const names = d.fmt === F.ENUM ? d.names : null;
+  /* Only these three lists have a device-side enum_order. Other note-like lists, e.g. Marbles Y DIV, stay in value order. */
+  const ordered = names && ((d.label === "DIV" && names.length === 10) ||
+    (d.label === "RATE" && names.length === 6 && names[3] === "8T") ||
+    (d.label === "TIME" && names.length === 13 && names[10] === "1/8D"));
+  if (!ordered) return vals;
+  const len = names.map(divLength);
+  return vals.sort((a, b) => len[b - d.min] - len[a - d.min] || a - b);
 }
 
 /* the order the device shows its engines in (src/engines.c ENGINE_ORDER): the lists here follow it, the protocol keeps
