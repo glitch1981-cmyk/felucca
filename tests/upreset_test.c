@@ -290,6 +290,24 @@ int main(void)
         ok &= v[i] == def[i];
     for (i = 0; i < 8u; i++)
         ok &= v[P_E0 + i] == (int16_t)(2000 + 45 + i);
+    if (!ok) {
+        printf("  legacy np53 diagnostic: SLCR=%u SLDEPTH=%u M1SRC=%u M4AMT=%u FM1_ATK=%u FM4_LEVEL=%u CHRD=%u VOIC=%u LN0=%u LN7=%u LSYNC=%u SQNT=%u SPRD=%u ITYPE=%u IMIX=%u FTYPE=%u ESYNC=%u ATSNS=%u ATAMT=%u E0=%u COUNT=%u\\n",
+               (unsigned)P_SLCR, (unsigned)P_SLDEPTH, (unsigned)P_M1SRC, (unsigned)P_M4AMT,
+               (unsigned)P_FM1_ATK, (unsigned)P_FM4_LEVEL, (unsigned)P_CHRD, (unsigned)P_VOIC,
+               (unsigned)P_LN0, (unsigned)P_LN7, (unsigned)P_LSYNC, (unsigned)P_SQNT,
+               (unsigned)P_SPRD, (unsigned)P_ITYPE, (unsigned)P_IMIX, (unsigned)P_FTYPE,
+               (unsigned)P_ESYNC, (unsigned)P_ATSNS, (unsigned)P_ATAMT, (unsigned)P_E0,
+               (unsigned)P_COUNT);
+        for (i = 0; i < 45u; i++)
+            if (v[i] != (int16_t)(2000 + i))
+                printf("  legacy prefix mismatch p[%u]=%d expected=%d\\n", (unsigned)i, v[i], 2000 + (int)i);
+        for (i = P_SLCR; i < P_E0; i++)
+            if (v[i] != def[i])
+                printf("  legacy default mismatch p[%u]=%d expected=%d\\n", (unsigned)i, v[i], def[i]);
+        for (i = 0; i < 8u; i++)
+            if (v[P_E0 + i] != (int16_t)(2000 + 45 + i))
+                printf("  legacy engine mismatch e[%u]=%d expected=%d\\n", (unsigned)i, v[P_E0 + i], 2045 + (int)i);
+    }
     bad += check("old record (np 53): SLICER and matrix defaults, E0..E7 kept", ok);
     /* a record saved before the modulation matrix (P_COUNT 57, P_E0 49): the twelve matrix parameters (just
      * before P_E0) take their defaults (every slot OFF), the SLICER and everything else keep their ids */
