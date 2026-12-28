@@ -122,7 +122,7 @@ static uint32_t layer_bits(void)
 {
     uint32_t l, m = 0;
     for (l = LAYER_FX; l < LAYER_N; l++)
-        if (l != LAYER_REC)
+        if (l != LAYER_SEQ && l != LAYER_REC)
             m |= ly_bit(l);                                 /* SEQ remains a tap-only page button; REC is retired */
     return m;
 }
@@ -155,7 +155,7 @@ static void layer_arm(uint32_t pressed, uint32_t now)
     if (ui.ly)
         return;
     for (l = LAYER_FX; l < LAYER_N; l++)
-        if (l != LAYER_REC && (pressed & ly_bit(l))) {
+        if (l != LAYER_SEQ && l != LAYER_REC && (pressed & ly_bit(l))) {
             ui.ly = (uint8_t)l;
             ui.ly_t0 = (now & ~15u) | 1u | (layer_allowed() ? 0u : LY_DEAD);
             lys.dtap = lys.dt_l == l && fm1_ms - lys.dt_ms <= LY_DTAP_MS;   /* (#83: the second tap of a double tap?) */
