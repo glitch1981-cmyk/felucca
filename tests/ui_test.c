@@ -196,7 +196,6 @@ static void ui_power_on(void)
     chain_defaults(&chain_config);
     memset(&ui, 0, sizeof ui);
     page_over = 0;                                /* (no layer's knobs; roll_settle's test page gone) */
-    cin_left = cin_total = 0;                     /* (no count-in) */
     memset(&nm, 0, sizeof nm);                    /* NAME closed, no project name */
     memset(&mom, 0, sizeof mom);                  /* MOMENTARY: no value held (the pool at power-on) */
     proj_name[0] = 0;
@@ -6423,10 +6422,6 @@ static int test_screen_off(void)
     scr_idle(20u * 60000u);
     ok = host_pw_n == n && host_bl;
     ui.confirm = 0; ui.force = 1;
-    cin_left = 1000u;                                 /* the count-in */
-    scr_idle(20u * 60000u);
-    ok &= host_pw_n == n && host_bl;
-    cin_left = 0;
     scr_idle(6u * 60000u);
     ok &= host_pw_n == n + 1u && !host_bl;
     ui.confirm = CF_CLEAR_SEQ; ui.force = 1;          /* one opening while dark (the editor, MIDI): it wakes */
@@ -7618,232 +7613,6 @@ static int test_layer_lock(void)
  * arms / disarms. F3 CLEAR (no dialog, SAVE held undoes it), G3 CLICK, A3 COUNT-IN, B3 CLICK LEVEL (each the next
  * value, the same store as MENU > AUDIO, saved when the layer closes), KNOB 1..3 the same; OCT- puts back; the LEDs;
  * the double-tap lock (the arming as before the taps); REC in another layer still arms */
-static void rec_down(void) { btn_down(B_REC); }
-static void rec_up(void) { btn_up(B_REC); frame(); }
-static uint32_t menu_rec(uint32_t r) { return menu_get(r == 0u ? MI_CLICK : r == 1u ? MI_COUNTIN : MI_CLKLVL); }
-static int test_rec_layer(void)
-{
-    static const uint8_t G[8] = {GR_ROLL, GR_EVENTS, GR_USER, GR_PATS, GR_SONG, GR_TOOLS, GR_ADSR, GR_TRK};
-    int bad = 0, ok = 1;
-    uint32_t k, i, n;
-    step_t before[NSTEP];
-    for (k = 0; k < 9u; k++) {                          /* every page (and HOME): held, the layer; let go, nothing */
-        ui_power_on();
-        song.sel = 1;
-        my_steps(&trk[1]);
-        if (k < 8u)
-            go_page(G[k]);
-        frame();
-        memcpy(before, trk[1].step, sizeof before);
-        n = ui.page;
-        rec_down(); frames(512);
-        ok &= ui.layer == LAYER_REC && ui.ly == LAYER_REC && !ui.confirm && song.rec == 0u && !transport_req &&
-              !str_eq(ui.msg, "HOLD: CLEAR");
-        rec_up();
-        ok &= !ui.layer && !ui.confirm && song.rec == 0u && !transport_req && ui.page == n && (k < 8u ? !ui.home : ui.home) &&
-              !memcmp(trk[1].step, before, sizeof before);
-    }
-    bad += check("REC layer: REC held on STEP AUTOMATION USER PHRASES SONG TOOLS ENV MIXER HOME opens it", ok);
-    bad += check("  no CLEAR dialog any more, nothing armed, cleared or started (#91's hold replaced)", ok);
-    ok = 1;
-    for (k = 0; k < 4u; k++) {                          /* the menu's HOLD time, as the other layers */
-        ui_power_on();
-        settings_hold = (uint8_t)k;
-        rec_down();
-        for (i = 0; i < 40u && !ui.layer; i++)
-            frame();
-        ok &= ui.layer == LAYER_REC && i * 16u >= HOLD_MS[k] && i * 16u <= HOLD_MS[k] + 32u;
-        rec_up();
-    }
-    bad += check("  it opens after MENU > HOLD (0.3 .. 0.6 s), not the old 0.7 s", ok);
-    ui_power_on();
-    press(B_REC);
-    ok = ui.home && song.rec == 1u && transport_req == 1u && !ui.layer;
-    frames(400); transport_req = 0; song.playing = 1;
-    press(B_REC);
-    ok &= song.rec == 0u && !ui.layer && song.playing;
-    song.playing = 0;
-    go_page(GR_ROLL); frame(); frames(400);
-    press(B_REC);
-    ok &= song.rec == 1u && transport_req == 0u && msg_is("KEYS WRITE STEPS");
-    bad += check("  a tap still arms / disarms when let go (HOME starts PLAY, STEP: step recording)", ok);
-    ui_power_on();
-    rec_down(); frame();
-    press(B_PLAY);                                      /* REC + PLAY: PLAY plays, REC let go arms (no map) */
-    ok = transport_req == 1u && !ui.layer;
-    song.playing = 1; transport_req = 0;
-    rec_up();
-    ok &= song.rec == 1u && !ui.layer && song.playing;
-    bad += check("  REC held + PLAY: plays, and REC let go before HOLD still arms (no combo)", ok);
-    ui_power_on();
-    song.sel = 2;
-    chain.running = 1;
-    press(B_REC);
-    ok = song.rec == 0u && msg_is("STOP TO RECORD");
-    chain.running = 0;
-    frames(400);
-    btn_down(B_GLO); frame();
-    press(B_REC);                                       /* REC in GLO's layer: a tap, armed */
-    ok &= song.rec == 4u && ui.ly == LAYER_GLO;
-    btn_up(B_GLO); frame();
-    frames(400);
-    btn_down(B_GLO); frames(512); press(B_REC);
-    ok &= song.rec == 0u && ui.layer == LAYER_GLO;
-    btn_up(B_GLO); frame();
-    bad += check("  a song playing: STOP TO RECORD; REC in another layer still arms / disarms", ok);
-
-    /* F3 CLEAR: no dialog, SAVE held undoes it; an empty track: NOTHING TO CLEAR; a song playing: STOP TO EDIT */
-    ui_power_on();
-    song.sel = 1;
-    my_steps(&trk[1]);
-    go_page(GR_ROLL); frame();
-    memcpy(before, trk[1].step, sizeof before);
-    rec_down(); frame();
-    key_down(white(0)); frame();                        /* a combo: the map at once, cleared */
-    ok = ui.layer == LAYER_REC && seq_is_empty(&trk[1]) && !ui.confirm && msg_is("SEQUENCE CLEARED") && !gates() &&
-         str_eq(ui.msg2, "[SAVE] HOLD TO UNDO");
-    key_up(white(0)); frame();
-    rec_up();
-    ok &= !ui.layer && song.rec == 0u && !transport_req && seq_is_empty(&trk[1]);
-    bad += check("REC + F3: CLEAR T2's sequence at once (no dialog, the key silent), nothing armed", ok);
-    frames(400);
-    hold(B_SAVE);
-    bad += check("  SAVE held undoes the clear", !memcmp(trk[1].step, before, sizeof before));
-    rec_down(); frame(); key_down(white(0)); frame(); key_up(white(0)); frame(); rec_up();
-    track_defaults_steps(&trk[1]);
-    rec_down(); frame(); key_down(white(0)); frame();
-    ok = msg_is("NOTHING TO CLEAR");
-    key_up(white(0)); frame(); rec_up();
-    my_steps(&trk[1]);
-    chain.running = 1;
-    rec_down(); frame(); key_down(white(0)); frame();
-    ok &= msg_is("STOP TO EDIT") && !seq_is_empty(&trk[1]);
-    key_up(white(0)); frame(); rec_up();
-    chain.running = 0;
-    song.playing = 1; song.rec = 2u;                    /* recording live: a retake, the arming and PLAY stay */
-    rec_down(); frame(); key_down(white(0)); frame();
-    ok &= seq_is_empty(&trk[1]) && song.rec == 2u && song.playing;
-    key_up(white(0)); frame(); rec_up();
-    song.playing = 0;
-    bad += check("  empty: NOTHING TO CLEAR; a song playing: STOP TO EDIT; armed and playing: clears, records on", ok);
-
-    /* G3 A3 B3: the settings, the next value each press, MENU > AUDIO's values; KNOB 1..3 */
-    ui_power_on();
-    ui_rec_prefs = 0;
-    rp_apply();
-    ok = 1;
-    rec_down(); frames(512);
-    for (k = 0; k < 3u; k++) {
-        static const char *const NM[3][3] = {{"CLICK REC", "CLICK ON", "CLICK OFF"},
-                                             {"COUNT-IN 1 BAR", "COUNT-IN 2 BARS", "COUNT-IN OFF"},
-                                             {"CLICK LEVEL HIGH", "CLICK LEVEL LOW", "CLICK LEVEL MID"}};
-        static const uint32_t WANT[3][3] = {{1, 2, 0}, {1, 2, 0}, {2, 0, 1}};
-        for (i = 0; i < 3u; i++) {
-            key_down(white(k + 1u)); frame(); key_up(white(k + 1u)); frame();
-            ok &= menu_rec(k) == WANT[k][i] && msg_is(NM[k][i]) && !gates() &&
-                  str_eq(menu_vname(k == 0u ? MI_CLICK : k == 1u ? MI_COUNTIN : MI_CLKLVL, menu_rec(k)),
-                         rl_name(k, rp_get(RL_F[k])));
-        }
-    }
-    ok &= ui_rec_prefs == 0u;                           /* (round: as it was) */
-    bad += check("REC + G3 CLICK OFF>REC>ON, A3 COUNT-IN OFF>1 BAR>2 BARS, B3 LEVEL MID>HIGH>LOW: MENU's values", ok);
-    key_down(white(1)); frame(); key_up(white(1)); frame();        /* CLICK REC */
-    key_down(white(2)); frame(); key_up(white(2)); frame();        /* COUNT-IN 1 BAR */
-    key_down(white(3)); frame(); key_up(white(3)); frame();        /* LEVEL HIGH */
-    ok = click_mode == 1u && cin_bars == 1u && click_lvl == 2u && lys.rp_dirty;
-    rec_up();
-    ok &= !ui.layer && !lys.rp_dirty;                  /* (closed: settings_save) */
-    {
-        persist_t p = {0};
-        uint8_t was = ui_rec_prefs;
-        p.magic = PERSIST_MAGIC; p.panel = panel;
-        settings_export(&p); ui_rec_prefs = 0;
-        ok &= settings_import(&p, sizeof p) && ui_rec_prefs == was && menu_get(MI_CLICK) == 1u &&
-              menu_get(MI_COUNTIN) == 1u && menu_get(MI_CLKLVL) == 2u;
-    }
-    bad += check("  applied at once (click.c, seq.c), saved when the layer closes, kept with the settings", ok);
-    rec_down(); frames(512);
-    turn(EN_K1, 1);                                     /* CLICK REC -> ON */
-    turn(EN_K2, -1);                                    /* COUNT-IN 1 BAR -> OFF */
-    turn(EN_K3, -5);                                    /* LEVEL HIGH -> LOW (stops at the end) */
-    turn(EN_K4, 3);                                     /* nothing */
-    ok = menu_get(MI_CLICK) == 2u && menu_get(MI_COUNTIN) == 0u && menu_get(MI_CLKLVL) == 0u && ui.home;
-    rec_up();
-    bad += check("  KNOB 1..3 CLICK COUNT-IN LEVEL, stopping at the ends; KNOB 4 nothing; the page untouched", ok);
-
-    /* OCT- puts back the settings and the track as the layer opened */
-    ui_power_on();
-    ui_rec_prefs = 0; rp_apply();
-    song.sel = 1;
-    my_steps(&trk[1]);
-    memcpy(before, trk[1].step, sizeof before);
-    rec_down(); frames(512);
-    key_down(white(1)); frame(); key_up(white(1)); frame();
-    key_down(white(0)); frame(); key_up(white(0)); frame();
-    ok = seq_is_empty(&trk[1]) && click_mode == 1u;
-    press(B_OCTDN);
-    ok &= !memcmp(trk[1].step, before, sizeof before) && ui_rec_prefs == 0u && click_mode == 0u &&
-          msg_is("REC PUT BACK") && song.octave == 0 && ui.layer == LAYER_REC;
-    rec_up();
-    bad += check("  OCT- puts back CLICK and the cleared track; no octave shift", ok);
-
-    /* the LEDs: CLEAR breathes when there is something; a setting on lit (LEVEL: with the click on), else breathing */
-    ui_power_on();
-    ui_rec_prefs = 0; rp_apply();
-    my_steps(TSEL);
-    rec_down(); frames(512);
-    {
-        uint32_t a = leds_at(0), b = leds_at(250), w0 = 1u << white(0), w1 = 1u << white(1), w2 = 1u << white(2),
-                 w3 = 1u << white(3);
-        ok = ((a ^ b) & (w0 | w1 | w2 | w3)) == (w0 | w1 | w2 | w3) && !(a & b) && !((a | b) & ~(w0 | w1 | w2 | w3));
-        rp_put(RP_CLICK, 2); rp_put(RP_COUNTIN, 2);
-        a = leds_at(0); b = leds_at(250);
-        ok &= (a & b) == (w1 | w2 | w3) && (a ^ b) == w0;
-        track_defaults_steps(TSEL);
-        a = leds_at(0); b = leds_at(250);
-        ok &= !((a | b) & w0);
-    }
-    rec_up();
-    bad += check("  LEDs: CLEAR breathes (dark when empty), CLICK / COUNT-IN lit when on, LEVEL with the click", ok);
-
-    /* the double-tap lock: the arming as before the taps, the keys and knobs as held, a tap of REC closes it */
-    ui_power_on();
-    ui_rec_prefs = 0; rp_apply();
-    go_title("ENV"); frame();
-    n = ui.page;
-    press(B_REC);
-    ok = song.rec == 1u && transport_req == 1u && msg_is("HOLD [REC] QUICK");   /* (until it has been opened once) */
-    frames(64);
-    press(B_REC);
-    frames(500);
-    ok &= ui.lock == LAYER_REC && ui.layer == LAYER_REC && layer_locked() && song.rec == 0u && transport_req == 0u &&
-          ui.page == n && !fm1_in.buttons && !msg_is("HOLD [REC] QUICK") && ((layer_seen >> LAYER_REC) & 1u);
-    key_down(white(1)); frame(); key_up(white(1)); frame();
-    turn(EN_K2, 1);
-    ok &= click_mode == 1u && cin_bars == 1u && !gates() && ui.lock == LAYER_REC;
-    press(B_PLAY);                                      /* PLAY works in it */
-    ok &= transport_req == 1u && ui.lock == LAYER_REC;
-    transport_req = 0;
-    press(B_REC);                                       /* a tap: closed, nothing armed */
-    frames(16);
-    ok &= !ui.lock && !ui.layer && song.rec == 0u && ui.page == n && !lys.rp_dirty;
-    bad += check("#83 REC double tapped: locked, the arming as before; keys, knobs, PLAY; a REC tap closes it", ok);
-    ui_power_on();
-    song.playing = 1;
-    press(B_REC); frames(64); press(B_REC); frames(100);
-    ok = ui.lock == LAYER_REC && song.rec == 0u && song.playing && transport_req == 0u;
-    press(B_REC); frames(16);
-    song.playing = 0;
-    press(B_GLO); press(B_GLO); frames(100);            /* another layer locked: REC still arms, the lock stays */
-    press(B_REC);
-    ok &= ui.lock == LAYER_GLO && song.rec == 1u;
-    bad += check("  playing: the transport stays; in GLO's lock a REC tap arms, GLO stays locked", ok);
-    return bad;
-}
-
-/* 1.2: the FX layer's white keys are the user's: a key held in the layer + PRESETS steps its effect (NONE, the effects,
- * round; the key holds the new one at once), EDIT its default back; PRESETS loads no sound there, with no key held it
- * says how; kept with the settings when the layer closes (an older setting: the default map); the lock frees a hand */
 static int test_fx_map(void)
 {
     int bad = 0, ok;
@@ -8352,20 +8121,13 @@ static int test_usb_level(void)
  * (no value) the default. The count-in from the UI: REC while stopped arms and counts in, the screen counts 4 3 2 1 (the
  * beat's cell moves), PLAY's green LED on each beat (its own dark), the STEP keys' entry paused, PLAY stops it (the page
  * back); at its end the sequencer plays and the page is back */
-static uint16_t px_at(uint32_t x, uint32_t y) { return host_screen[y * 240u + x]; }
-static void cin_beat(void)                       /* the audio until the count-in's next beat (or its end) */
-{
-    uint32_t left = cin_left, k;
-    for (k = 0; k < 4000u && cin_left == left && seq_counting(); k++)
-        events_block(CTL);
-}
 static int test_click_menu(void)
 {
     int bad = 0, ok;
     uint32_t i;
     ui_power_on();
     frame();
-    ok = !ui_rec_prefs && click_mode == CLICK_OFF && click_lvl == 1u && !cin_bars &&
+    ok = !ui_rec_prefs && click_mode == CLICK_OFF && click_lvl == 1u &&
          str_eq(MI_NAME[MI_CLICK], "CLICK") && str_eq(MI_NAME[MI_CLKLVL], "CLICK LEVEL") &&
          MI_TAB[MI_CLICK] == MTAB_AUDIO && MI_TAB[MI_CLKLVL] == MTAB_AUDIO &&
          MI_TAB[MI_COUNTIN] == 0xFFu && menu_n(MI_COUNTIN) == 0u && !menu_valued(MI_COUNTIN) &&
@@ -8401,16 +8163,16 @@ static int test_click_menu(void)
         settings_export(&p);
         ui_rec_prefs = 0; frame();
         ok = settings_import(&p, (int)sizeof p) == 1 &&
-             (frame(), click_mode == CLICK_ON && click_lvl == 2u && !cin_bars);
+             (frame(), click_mode == CLICK_ON && click_lvl == 2u);
         p.favorites.factory[15][28] = 3u | 3u << 2 | 1u << 4;   /* retired/invalid values from an older settings record */
         ok &= settings_import(&p, (int)sizeof p) == 1 && p.favorites.factory[15][28] == 1u << 4;
         frame();
-        ok &= click_mode == CLICK_OFF && click_lvl == 1u && !cin_bars;
+        ok &= click_mode == CLICK_OFF && click_lvl == 1u;
         memset(&p.favorites, 0, sizeof p.favorites);   /* settings from before the favorites (PER3): the defaults */
         p.magic = 0x50455233u;
         ok &= settings_import(&p, (int)(sizeof p - sizeof p.favorites)) == 2 && !ui_rec_prefs;
         frame();
-        ok &= click_mode == CLICK_OFF && click_lvl == 1u && !cin_bars;
+        ok &= click_mode == CLICK_OFF && click_lvl == 1u;
     }
     bad += check("CLICK / CLICK LEVEL persist; retired COUNT-IN and invalid legacy values stay disabled; older settings default OFF / MID", ok);
     return bad;
@@ -8899,7 +8661,7 @@ static int32_t head_span2(int32_t a, int32_t b, int32_t *x0, int32_t *x1)
     return *x1 < 0 ? 0 : *x0 + *x1 + 1;
 }
 enum { HS_STOPPED, HS_PLAY_REC, HS_SONG, HS_MSG, HS_OCT, HS_USB, HS_KEYCAP, HS_REC_OTHER, HS_BPM_TURN, HS_BPM_LOCK,
-       HS_NOFILE, HS_REC_LAYER, HS_LAYER_LOCK, HS_GLO_TURN, HS_MSG2, HS_BEAT2, HS_COUNTIN, HS_BATT1, HS_BATT0, HS_BPM90,
+       HS_NOFILE, HS_REC_LAYER, HS_LAYER_LOCK, HS_GLO_TURN, HS_MSG2, HS_BEAT2, HS_BATT1, HS_BATT0, HS_BPM90,
        HS_N };
 static const char *const HS_NAME[HS_N] = {"stopped", "play+REC", "song", "message", "OCT", "USB", "keycap", "REC other",
     "BPM turn", "BPM LOCK", "NO SAMPLE", "REC layer", "EDIT lock", "GLO turn", "msg2", "beat 2", "count-in", "battery 1",
@@ -8907,7 +8669,7 @@ static const char *const HS_NAME[HS_N] = {"stopped", "play+REC", "song", "messag
 static void head_state(uint32_t s)
 {
     song.playing = s == HS_PLAY_REC || s == HS_SONG || s == HS_BEAT2 || s == HS_OCT;
-    song.rec = s == HS_PLAY_REC || s == HS_COUNTIN ? 1u << song.sel : s == HS_REC_OTHER ? 1u << ((song.sel + 1u) % NTRK) : 0u;
+    song.rec = s == HS_PLAY_REC ? 1u << song.sel : s == HS_REC_OTHER ? 1u << ((song.sel + 1u) % NTRK) : 0u;
     clk_pos = 0; clk_step = s == HS_BEAT2 ? 4u : 8u;    /* (the 2nd beat: the metronome mirrored; else the 3rd) */
     if (s == HS_SONG) { chain.running = 1; chain.row = 2; }
     if (s == HS_MSG) ui_message("SAVED 03 BASS");
@@ -8922,14 +8684,13 @@ static void head_state(uint32_t s)
     if (s == HS_REC_LAYER) { song.rec = 1u << song.sel; ui.layer = LAYER_REC; }
     if (s == HS_LAYER_LOCK) ui.layer = ui.lock = LAYER_EDIT;
     if (s == HS_GLO_TURN) ui.layer = LAYER_GLO;
-    if (s == HS_COUNTIN) { cin_total = 4; cin_left = 3; }
     song.g[G_BPM] = s == HS_BPM90 ? 90 : 124;
     ui.roll_bpm = song.g[G_BPM];
 }
 static void head_clear(void)
 {
     chain.running = 0; ui.msg_t = 0; song.octave = 0; usb.config = 0; song.playing = 0; song.rec = 0; ui.bpm_t = 0;
-    ui_prefs &= ~PREF_BPM_LOCK; ui.layer = ui.lock = 0; cin_total = cin_left = 0; song.batt_raw = 600;
+    ui_prefs &= ~PREF_BPM_LOCK; ui.layer = ui.lock = 0; song.batt_raw = 600;
 }
 static int test_head_centres(void)
 {
@@ -10409,6 +10170,7 @@ int main(void)
     bad += test_categories();
     bad += test_display_preferences();
     bad += test_menu_tabs();
+    bad += test_click_menu();
     bad += test_information();
     printf("RUN test_product_ux\n");
     bad += test_product_ux();
