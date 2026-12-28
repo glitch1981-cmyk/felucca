@@ -117,7 +117,7 @@ static int compact_project(void)
  * 81..88, motion ids from 81 on for E0..E7 (m: its events as that firmware numbered them) */
 static void pack_fun7_89(project_store_t *out, const project_t *q, const motion_store_t *m)
 {
-    uint8_t *b = out->raw; uint32_t pos = 68u, t, i, magic = PROJ_MAGIC, size = PROJ_STORE_SIZE, sum;
+    uint8_t *b = out->raw; uint32_t pos = 68u, t, i, magic = PROJ_MAGIC_V7, size = PROJ_STORE_V7, sum;
     chain_v9_t legacy_chain;
     memset(&legacy_chain, 0, sizeof legacy_chain);
     legacy_chain.count = q->chain.count;
@@ -153,7 +153,7 @@ static void pack_fun7_89(project_store_t *out, const project_t *q, const motion_
             dst[3] = (uint8_t)((uint16_t)value >> 8);
         }
     }
-    sum = proj_hash(b, PROJ_STORE_SIZE - 4u); memcpy(b + PROJ_STORE_SIZE - 4u, &sum, 4);
+    sum = proj_hash(b, PROJ_STORE_V7 - 4u); memcpy(b + PROJ_STORE_V7 - 4u, &sum, 4);
 }
 static int fun7_89(void)
 {
