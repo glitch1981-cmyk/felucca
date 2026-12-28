@@ -185,7 +185,7 @@ int TGenerator::GenerateIndependentBernoulli(const RandomVector& x) {
 
 int TGenerator::GenerateThreeStates(const RandomVector& x) {
   int bitmask = 0;
-  float p_none = 0.75f - fabs(bias_ - 0.5f);
+  float p_none = 0.75f - fabsf(bias_ - 0.5f);
   float threshold = p_none + (1.0f - p_none) * (0.25f + (bias_ * 0.5f));
   
   for (size_t i = 0; i < kNumTChannels; ++i) {
@@ -201,7 +201,7 @@ int TGenerator::GenerateDrums(const RandomVector& x) {
   ++drum_pattern_step_;
   if (drum_pattern_step_ >= kDrumPatternSize) {
     drum_pattern_step_ = 0;
-    float u = x.variables.u[0] * 2.0f * fabs(bias_ - 0.5f);
+    float u = x.variables.u[0] * 2.0f * fabsf(bias_ - 0.5f);
     drum_pattern_index_ = static_cast<int32_t>(kNumDrumPatterns * u);
     if (bias_ <= 0.5f) {
       drum_pattern_index_ -= drum_pattern_index_ % 2;
@@ -230,7 +230,7 @@ int TGenerator::GenerateMarkov(const RandomVector& x) {
 
     float logit = -1.5f;
     logit += streak_counter_[i] > 24 ? 10.0f : 0.0f;
-    logit += 8.0f * fabs(b) * (periodic ? b : -b);
+    logit += 8.0f * fabsf(b) * (periodic ? b : -b);
     logit -= 2.0f * (simultaneous ? b : -b);
     logit -= 1.0f * (dense ? b : 0.0f);
     logit += 1.0f * (alternate ? b : 0.0f);
@@ -296,7 +296,7 @@ void TGenerator::ConfigureSlaveRamps(const RandomVector& x) {
         if (model_ == T_GENERATOR_MODEL_DIVIDER) {
           pattern = bias_quantizer_.Lookup(fixed_divider_patterns, bias_);
         } else {
-          float strength = fabs(bias_ - 0.5f) * 2.0f;
+          float strength = fabsf(bias_ - 0.5f) * 2.0f;
           float u = x.variables.u[0];
           u *= (u + strength * strength * (1.0f - u));
           u *= strength;
