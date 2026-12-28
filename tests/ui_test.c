@@ -1530,7 +1530,7 @@ static int test_marbles_note_routing(void)
     mi_marbles_note[0] = 60u;
     mi_marbles_note[1] = 60u;
     mi_marbles_gate[0] = 1u;       /* T1 gate */
-    mi_marbles_gate[1] = 1u;       /* T3 gate */
+    mi_marbles_gate[1] = 1u;       /* T2 gate */
     mi_marbles_cv[0] = 1.0f;       /* X1: +1 V -> MIDI 72 */
     mi_marbles_cv[2] = -1.0f;      /* X3: -1 V -> MIDI 48 */
     mi_marbles_emit_lane(0u, 0u, CTL);
