@@ -1291,6 +1291,7 @@ static int test_marbles_page_ownership(void)
     desc = page_desc(&PAGES[pages[1]], 1u, &value);
     ok &= desc == &marbles_t_range_limited_desc;
     trk[1].p[P_M_TMODEL] = 5;
+    song.sel = 1u;                              /* T pages are visible on their owning Track 2 */
     desc = page_desc(&PAGES[pages[1]], 0u, &value);
     ok &= NELEM(N_M_TMODEL) == 7u && str_eq(N_M_TMODEL[5], "3STATE") &&
           str_eq(N_M_TMODEL[6], "MARKOV") && value == &trk[1].p[P_M_TMODEL] && desc != 0 &&
