@@ -7856,7 +7856,7 @@ static int test_div_order(void)
 {
     int bad = 0, ok = 1;
     uint32_t id, c, k, found = 0;
-    static const param_desc_t *const LISTS[] = {&TP[P_SDIV], &TP[P_ARATE], &GP[G_DTIME], &TP[P_SLRATE]};
+    static const param_desc_t *const LISTS[] = {&GP[G_DTIME], &TP[P_SLRATE]};
     song.sel = 0; song.g[G_SYNC] = 0; song.g[G_NAME] = 0;
     ui_power_on();
     for (k = 0; k < NELEM(LISTS); k++) {           /* left end -> right end: each one shorter than the one before */
@@ -7912,17 +7912,18 @@ static int test_div_order(void)
                 ok &= *vp == expected_left;
             }
         }
-    ui_power_on();                                  /* SEQ's DIV: SEQ TOOLS' KNOB 2 (1.2: the PATTERN page is gone) */
-    go_page(GR_ROLL); frame();
-    btn_down(B_SEQ); frames(500);
-    TSEL->p[P_SDIV] = 2;
-    turn(EN_K2, 1);
-    ok &= ui.layer == LAYER_SEQ && TSEL->p[P_SDIV] == 5;
-    turn(EN_K2, -2);
-    ok &= TSEL->p[P_SDIV] == 4;
-    btn_up(B_SEQ); frame();
-    if (!ok || found < 3u) printf("  DIV page summary: ok=%d found=%u\n", ok, (unsigned)found);
-    bad += check("#48 the pages' knobs step the divisions by length (SEQ TOOLS, ARP, DLY, SLICER)", ok && found >= 3u);
+    ui_power_on();
+    song.sel = 0u;
+    open_family(FAM_SEQ); frame();
+    ok &= str_eq(cur_page()->title, "GRIDS") && !ui.layer;
+    {
+        int16_t density = song.g[G_DRLVL];
+        turn(EN_K2, 1);
+        ok &= song.g[G_DRLVL] != density;
+    }
+    if (!ok || found != 2u) printf("  DIV page summary: ok=%d found=%u\n", ok, (unsigned)found);
+    bad += check("#48 DLY and SLICER divisions step by length; GRIDS controls remain directly editable",
+                 ok && found == 2u);
     return bad;
 }
 
