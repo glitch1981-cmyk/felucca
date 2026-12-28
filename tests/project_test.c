@@ -715,7 +715,8 @@ int main(void)
         uint32_t i, sum;
         memset(&a, 0, sizeof a);
         a.magic = PROJ_MAGIC; a.size = sizeof a; a.parts = NPART; a.phys = PROJ_PHYS;
-        a.rsv = 0u; a.g[G_MIDI] = 0;       /* legacy MIDI selector, before this slot became Marbles Y RANGE */
+        a.rsv = PROJ_GENERATORS_MIGRATED | PROJ_GEN_PARAMS_PACKED; /* current image, stripped to legacy below */
+        a.g[G_MIDI] = 0;                    /* legacy MIDI selector, before this slot became Marbles Y RANGE */
         a.g[G_SYNC] = 1; a.g[G_DRLVL] = 111; a.g[G_DRREV] = 91; a.g[G_INFO] = 77; a.g[G_NAME] = 1;
         chain_defaults(&a.chain);
         for (t = 0; t < NTRK; t++) {
@@ -727,22 +728,32 @@ int main(void)
         a.sum = proj_sum(&a);
         ok = proj_pack(&st, &a);
         /* A pre-generator FUN10 has neither the metadata marker nor Marbles high-bit payload. */
+        st.raw[65] = 0u;                 /* no migration / generator-plane flags in the legacy image */
         st.raw[PROJ_FM6_OFF + PROJ_MARBLES_META_MARK] &= 0x7Fu;
         for (i = 0; i < PROJ_MARBLES_META_BITS; i++)
             st.raw[PROJ_FM6_OFF + PROJ_MARBLES_META_START + i] &= 0x7Fu;
+        st.raw[PROJ_FM6_OFF + PROJ_GEN_META_MARK] &= 0x7Fu;
+        for (i = 0; i < PROJ_GEN_META_BITS; i++)
+            st.raw[PROJ_FM6_OFF + PROJ_GEN_META_START + i] &= 0x7Fu;
         sum = proj_hash(st.raw, PROJ_STORE_SIZE - 4u);
         memcpy(st.raw + PROJ_STORE_SIZE - 4u, &sum, 4u);
         ok = ok && proj_import(&c, &st, sizeof st);
         bad += check("legacy FUN10: generator defaults migrate once; old inert MIDI slot becomes Y RANGE",
-                     ok && c.rsv == PROJ_GENERATORS_MIGRATED && c.g[G_SYNC] == 0 &&
+                     ok && c.rsv == (PROJ_GENERATORS_MIGRATED | PROJ_GEN_PARAMS_PACKED) && c.g[G_SYNC] == 0 &&
                      c.g[G_DRLVL] == 64 && c.g[G_DRREV] == 64 && c.g[G_INFO] == 0 &&
-                     c.g[G_NAME] == 0 && c.g[G_MIDI] == 2 && c.t[2].p[P_ED_FX] == 6);
+                     c.g[G_NAME] == 0 && c.g[G_MIDI] == 2 && c.t[2].p[P_ED_FX] == 6 &&
+                      c.t[0].mi_gen[0] == 64 && c.t[1].mi_gen[1] == 64 &&
+                      c.t[2].mi_gen[2] == 64 && c.t[3].mi_gen[0] == 64);
         ok = proj_import(&d, &c, sizeof c);
         bad += check("generator migration is idempotent on the next project load",
                      ok && !memcmp(&c, &d, sizeof c));
 
         c.g[G_SYNC] = 1; c.g[G_NAME] = 1;
         c.g[G_DRLVL] = 17; c.g[G_DRREV] = 91; c.g[G_INFO] = 55; c.g[G_MIDI] = 1;
+        c.t[0].mi_gen[0] = 17; c.t[0].mi_gen[1] = 28; c.t[0].mi_gen[2] = 39;
+        c.t[1].mi_gen[0] = 40; c.t[1].mi_gen[1] = 51; c.t[1].mi_gen[2] = 62;
+        c.t[2].mi_gen[0] = 73; c.t[2].mi_gen[1] = 84; c.t[2].mi_gen[2] = 95;
+        c.t[3].mi_gen[0] = 106; c.t[3].mi_gen[1] = 117; c.t[3].mi_gen[2] = 126;
         c.t[1].p[P_M_TMODEL] = 5; c.t[1].p[P_M_TRANGE] = 2; c.t[1].p[P_M_TDEJA] = 8;
         c.t[1].p[P_M_TLEN] = 74; c.t[1].p[P_M_TPW] = 100; c.t[1].p[P_M_TPWS] = 25;
         c.t[2].p[P_M_XMODE] = 2; c.t[2].p[P_M_XRANGE] = 1; c.t[1].p[P_M_DV] = 77;
@@ -751,7 +762,12 @@ int main(void)
         c.sum = proj_sum(&c);
         ok = proj_pack(&st, &c) && proj_import(&d, &st, sizeof st);
         bad += check("FUN10 round trip: Grids controls, Marbles T/X/Y controls and shared ranges persist",
-                     ok && d.rsv == PROJ_GENERATORS_MIGRATED && d.g[G_SYNC] == 1 && d.g[G_NAME] == 1 &&
+                     ok && d.rsv == (PROJ_GENERATORS_MIGRATED | PROJ_GEN_PARAMS_PACKED) &&
+                      d.t[0].mi_gen[0] == 17 && d.t[0].mi_gen[1] == 28 && d.t[0].mi_gen[2] == 39 &&
+                      d.t[1].mi_gen[0] == 40 && d.t[1].mi_gen[1] == 51 && d.t[1].mi_gen[2] == 62 &&
+                      d.t[2].mi_gen[0] == 73 && d.t[2].mi_gen[1] == 84 && d.t[2].mi_gen[2] == 95 &&
+                      d.t[3].mi_gen[0] == 106 && d.t[3].mi_gen[1] == 117 && d.t[3].mi_gen[2] == 126 &&
+                      d.g[G_SYNC] == 1 && d.g[G_NAME] == 1 &&
                      d.g[G_DRLVL] == 17 && d.g[G_DRREV] == 91 && d.g[G_INFO] == 55 && d.g[G_MIDI] == 1 &&
                      d.t[1].p[P_M_TMODEL] == 5 && d.t[1].p[P_M_TRANGE] == 2 && d.t[1].p[P_M_TDEJA] == 8 &&
                      d.t[1].p[P_M_TLEN] == 74 && d.t[1].p[P_M_TPW] == 100 && d.t[1].p[P_M_TPWS] == 25 &&
