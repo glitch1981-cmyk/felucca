@@ -278,6 +278,14 @@ static uint32_t layer_gesture(uint32_t now, uint32_t combo)
         ui.lock = 0;                                    /* (the menu, a dialog, NAME: the lock closes) */
     }
     if (ly_down(l)) {
+        /* SEQ is a page button in the live product. A short tap opens GRIDS;
+         * a hold is consumed without entering the retired pattern-tools layer. */
+        if (l == LAYER_SEQ && !(*t0 & (LY_OPEN | LY_DEAD)) &&
+            (combo || now - (*t0 & ~15u) >= (uint32_t)HOLD_MS[settings_hold % 4u] * 1000u * FM1_TICKS_PER_US)) {
+            lys.dtap = 0;
+            *t0 |= LY_DEAD;
+            return 0;
+        }
         if (lys.dtap && now - (*t0 & ~15u) >= LY_DTAP_MS * 1000u * FM1_TICKS_PER_US)
             lys.dtap = 0;                               /* a held second press is not a double tap */
         if (!(*t0 & (LY_OPEN | LY_DEAD)) &&
