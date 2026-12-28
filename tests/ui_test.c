@@ -1383,7 +1383,7 @@ static int test_generator_page_visibility(void)
     song.sel = 2u;
     vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) &&
               page_visible(page[2]) && page_visible(page[3]) &&
-              page_visible(page[4]) && page_visible(page[5]);
+              page_visible(page[4]) && page_visible(page[5]) && page_visible(page[6]);
 
     song.g[G_SYNC] = 1;
     song.sel = 0u;
@@ -1392,9 +1392,11 @@ static int test_generator_page_visibility(void)
     song.g[G_SYNC] = 0;
     song.g[G_NAME] = 1;
     song.sel = 1u;
-    vis_ok &= !page_visible(page[3]) && !page_visible(page[4]) && page_visible(page[5]);
+    vis_ok &= !page_visible(page[3]) && !page_visible(page[4]) &&
+              !page_visible(page[5]) && page_visible(page[6]);
     song.sel = 2u;
-    vis_ok &= !page_visible(page[3]) && !page_visible(page[4]) && page_visible(page[5]);
+    vis_ok &= !page_visible(page[3]) && !page_visible(page[4]) &&
+              !page_visible(page[5]) && page_visible(page[6]);
 
     ok = own_ok && vis_ok;
     if (!ok) printf("  generator page debug: ownership=%d visibility=%d grids=%u marbles=%u\n",
