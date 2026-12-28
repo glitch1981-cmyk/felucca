@@ -251,21 +251,27 @@ static uint32_t midi_leds(const track_t *t)
 static uint32_t play_leds(void)
 {
     const track_t *t = TSEL;
-    uint8_t s[4 + NLANE + 4];
-    uint32_t n = t->seq_n < 4u + NLANE ? t->seq_n : 4u + NLANE, i, k, note, used = 0, m = 0, hit;
-    for (i = 0; i < n; i++)
-        s[i] = t->seq_notes[i];
-    if (t->arp_note)
-        s[n++] = t->arp_note;
-    for (i = 0; i < 3u; i++)                            /* (the ARP's CHORD) */
-        if (t->arp_ch[i])
-            s[n++] = t->arp_ch[i];
-    for (k = 0; n && k < 27u; k++) {
+    uint8_t s[MI_GRIDS_PARTS + 2u];
+    uint32_t ti = trk_index(t), n = 0, i, k, note, used = 0, m = 0, hit;
+
+    /* The live generators expose only notes whose gates are currently high.
+     * Grids has three drum gates on T1; Marbles has one pitch gate per lane on T2/T3.
+     * Do not read the retired pattern sequencer or native ARP note buffers here. */
+    if (ti == 0u && mi_grids_enabled) {
+        for (i = 0; i < MI_GRIDS_PARTS; ++i)
+            if (mi_grids_gate_mask & (1u << i))
+                s[n++] = MI_GRIDS_NOTE[i];
+    } else if ((ti == 1u || ti == 2u) && mi_marbles_enabled) {
+        i = ti - 1u;
+        if (mi_marbles_gate_active[i] || mi_marbles_gate_release_pending[i])
+            s[n++] = mi_marbles_note[i];
+    }
+    for (k = 0; k < 27u && n; k++) {
         note = kb_map(t, k);
         for (i = 0, hit = 0; i < n; i++)
             if (s[i] == note && !((used >> i) & 1u)) {
                 used |= 1u << i;
-                hit = 1;
+                hit = 1u;
             }
         m |= hit << k;
     }
