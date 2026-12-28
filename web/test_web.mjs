@@ -719,6 +719,16 @@ async function editorLibrarian() {
   const st3 = [];
   for (let i = 0; i < 24; i++) st3.push(E.parse[C.STEP_GET](await rq(E.req.stepGet(i))));
   const own = new Set([0, 8, 39, 40, ...Array.from({ length: 16 }, (_, i) => 17 + i), 45, 46, 47, 48, 81, 82, 94, ...Array.from({ length: 13 }, (_, i) => 106 + i)]);
+  const auditionDiff = d3.p.map((v, i) => ({ i, got: v, want: bass.p[i] }))
+    .filter(({ i, got, want }) => !own.has(i) && got !== want);
+  console.log("librarian audition diagnostic " + JSON.stringify({
+    engine: [d3.engine, bass.engine],
+    soundDiff: auditionDiff.slice(0, 24),
+    own: [29, 81, 17, 8, 106, 117, 118].map(i => [i, d3.p[i]]),
+    sequenceEqual: js(st3) === js(seqBefore),
+    step20Note: st3[20].notes[0],
+    flashEqual: js(m.state.bank) === flashBefore
+  }));
   ok(d3.engine === bass.engine && eq(d3.p.filter((_, i) => !own.has(i)), bass.p.filter((_, i) => !own.has(i)))
     && d3.p[29] === 24 && d3.p[81] === 1 && d3.p[17] === 2 && d3.p[8] === 3 && d3.p[106] === 6 && d3.p[117] === 22 && d3.p[118] === 31 && js(st3) === js(seqBefore) && st3[20].notes[0] === 50 && js(m.state.bank) === flashBefore,
     "librarian: audition = G_ENGSEL + SETs of the sound; steps, LEN and ARP stay; no flash write");
