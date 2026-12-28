@@ -160,6 +160,8 @@ static int fun7_89(void)
     }
     bad += check("89 parameters: E0..E7 at P_E0.., the chord keys OFF / CLOSE, lanes 100 %, the rest in place", ok &&
         after.t[0].p[P_FM1_ATK] == 33 && !memcmp(after.t[0].step, before.t[0].step, sizeof before.t[0].step));
+    printf("DEBUG fun7_89 import=%d np=%u P_E0=%u P_M=%u FM1ATK=%u REV=%u\\n", ok, old.raw[66], P_E0, P_M_TMODEL, P_FM1_ATK, P_REV);
+    if (ok) printf("DEBUG fun7_89 values: e0=%d/%d e1=%d/%d fm1atk=%d/%d rev=%d/%d chrd=%d voic=%d lanes=%d,%d motion=%u [%u,%u,%u] pack?\\n", after.t[0].p[P_E0], before.t[0].p[P_E0], after.t[0].p[P_E1], before.t[0].p[P_E1], after.t[0].p[P_FM1_ATK], before.t[0].p[P_FM1_ATK], after.t[0].p[P_REV], before.t[0].p[P_REV], after.t[0].p[P_CHRD], after.t[0].p[P_VOIC], after.t[0].p[P_LN0], after.t[0].p[P_LN7], after.motion.count, after.motion.event[0].param, after.motion.event[1].param, after.motion.event[2].param);
     bad += check("  its motion: E0 (81) -> P_E0, REV and FM OP1 ATK (61) kept",
         after.motion.count == 3u && after.motion.event[0].param == P_REV && after.motion.event[1].param == P_E0 &&
         after.motion.event[1].value == 40 && after.motion.event[2].param == P_FM1_ATK);

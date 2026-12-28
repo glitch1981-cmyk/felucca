@@ -1282,6 +1282,7 @@ static int test_marbles_page_ownership(void)
     }
     ok &= param_kept(P_ED_FX) && !param_kept(P_GRIDS_BD) &&
           param_kept(P_M_TMODEL) && param_kept(P_M_YSTEPS);
+    printf("DEBUG marbles bind: ok=%d miT=%d/%d/%d Tmodel=%d TPW=%d DV=%d miX=%d Xmode=%d Xscale=%d Yspread=%d Ydiv=%d Gmidi=%d rateDesc=%d rangeDesc=%d Ydesc=%d YrangeDesc=%d kept=%d/%d/%d/%d\\n", ok, mi_gen[1][0], mi_gen[1][1], mi_gen[1][2], trk[1].p[P_M_TMODEL], trk[1].p[P_M_TPW], trk[1].p[P_M_DV], mi_gen[2][2], trk[2].p[P_M_XMODE], trk[2].p[P_M_XSCALE], trk[2].p[P_M_YSPREAD], trk[2].p[P_ED_FX], song.g[G_MIDI], desc == &marbles_t_rate_limited_desc, desc == &marbles_t_range_limited_desc, desc == &TP[P_ED_FX], desc == &GP[G_MIDI], param_kept(P_ED_FX), param_kept(P_GRIDS_BD), param_kept(P_M_TMODEL), param_kept(P_M_YSTEPS));
     bad += check("Marbles T pages bind to Tracks 2/3, Y controls bind correctly, and sound loads preserve generator settings", ok);
     trk[1] = saved_t;
     trk[2] = saved_x;
@@ -1359,6 +1360,7 @@ static int test_generator_page_visibility(void)
     song.sel = 2u;
     ok &= !page_visible(page[3]) && page_visible(page[4]) && page_visible(page[5]);
 
+    printf("DEBUG page visibility before final: grids=%d density=%d marbles=%d step=%d arp=%d mixer=%d; flags=%u/%u globals=%d/%d sel=%u\\n", page_visible(page[0]), page_visible(page[1]), page_visible(page[2]), page_visible(page[3]), page_visible(page[4]), page_visible(page[5]), mi_grids_enabled, mi_marbles_enabled, song.g[G_SYNC], song.g[G_NAME], song.sel);
     bad += check("Grids owns only Track 1; Marbles owns only Tracks 2/3; pages hide STEP but keep ARP/MIXER", ok);
     mi_grids_enabled = saved_grids_enabled;
     mi_marbles_enabled = saved_marbles_enabled;
