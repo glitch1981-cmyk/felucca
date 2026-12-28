@@ -83,8 +83,8 @@ static void mi_marbles_release(void);
 static void mi_grids_update_enable(void);
 static void mi_marbles_update_enable(void);
 static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance);
-static int mi_generator_owns_track(const track_t *t);
-static int mi_generator_owns_track(const track_t *t)
+static int mi_generator_owns_step_sequence(const track_t *t);
+static int mi_generator_owns_step_sequence(const track_t *t)
 {
     uint32_t i = trk_index(t);
     return (i == 0u && mi_grids_enabled) || ((i == 1u || i == 2u) && mi_marbles_enabled);
@@ -249,7 +249,7 @@ static void arp_remove(track_t *t, uint32_t note)
 
 static void rec_note(track_t *t, uint32_t note, uint32_t vel);
 static void rec_release(track_t *t, uint32_t note);
-static int rec_on(const track_t *t) { return !mi_generator_owns_track(t) && (((song.rec & ~step_record_mask) >> trk_index(t)) & 1u) && song.playing && !chain.running; }
+static int rec_on(const track_t *t) { return !mi_generator_owns_step_sequence(t) && (((song.rec & ~step_record_mask) >> trk_index(t)) & 1u) && song.playing && !chain.running; }
 
 #include "motion.c"
 
@@ -1450,7 +1450,6 @@ static void mi_marbles_update_enable(void)
     if (enabled) {
         for (i = 1u; i <= 2u; ++i) {
             track_t *t = &trk[i];
-            arp_off(t);
             seq_release(t);
         }
         mi_marbles_reset_pending = 1u;
@@ -1887,17 +1886,15 @@ static void events_block(uint32_t n)
     chain_tick(clock_mode && chain.running ? midi_seq_preview(&trk[chain.clk], seq_n) : seq_n);
     mi_generators_process(n, seq_n);
     for (i = 0; i < NTRK; i++)
-        if (!mi_generator_owns_track(&trk[i]))
+        if (!mi_generator_owns_step_sequence(&trk[i]))
             seq_tick(&trk[i], seq_n);
     if (cin_flush)
         cin_record();
     if (song.playing)
         click_tick(seq_n);
     for (i = 0; i < NPART; i++) {
-        if (!mi_generator_owns_track(&trk[i])) {
-            uint32_t arp_n = clock_mode ? midi_grid_advance(&midi_arp_grid[i], seq_n, (uint32_t)trk[i].p[P_ARATE]) : n;
-            arp_step(&trk[i], arp_n, clock_mode && song.playing ? arp_n : n);
-        }
+        uint32_t arp_n = clock_mode ? midi_grid_advance(&midi_arp_grid[i], seq_n, (uint32_t)trk[i].p[P_ARATE]) : n;
+        arp_step(&trk[i], arp_n, clock_mode && song.playing ? arp_n : n);
     }
     beat_pos += clock_mode ? midi_grid_advance(&midi_beat_grid, seq_n, 0u) : n; /* ARP LED beat */
     if (beat_pos >= beat_samples()) {
