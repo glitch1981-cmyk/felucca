@@ -247,8 +247,9 @@ $CC -DFELUCCA_HOSTSIM_REAL_MARBLES=1 -Ibuild/gen -Ifirmware/src -c tests/signed_
 $CXX_BIN -o "$OUT/signed_audio_scaling_test" "$OUT/signed_audio_scaling_test.o" "${MARBLES_OBJS[@]}" -lm
 run "DSP signed arithmetic and Marbles mixer bridge: fixed DC/lowcut/FM6 vectors and phase wrap" "$OUT/signed_audio_scaling_test"
 
-$CC -Ibuild/gen -Ifirmware/src -o "$OUT/phys_signed_test" tests/phys_signed_test.c -lm
-run "PHYS: signed output and frozen baseline render" "$OUT/phys_signed_test"
+$CC -DFELUCCA_HOSTSIM_REAL_MARBLES=1 -Ibuild/gen -Ifirmware/src -c tests/phys_signed_test.c -o "$OUT/phys_signed_test.o"
+$CXX_BIN -o "$OUT/phys_signed_test" "$OUT/phys_signed_test.o" "${MARBLES_OBJS[@]}" -lm
+run "PHYS: signed output and frozen baseline render with real Marbles bridge" "$OUT/phys_signed_test"
 
 $CC -Ibuild/gen -Ifirmware/src -o "$OUT/uart_dma_test" tests/uart_dma_test.c -lm
 run "TRS UART: pending events, stale counts, exact packets and continuous traffic" "$OUT/uart_dma_test"
@@ -596,8 +597,10 @@ else
     $CXX_BIN -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer \
         -o "$A/signed_audio_scaling_test_strict" "$A/signed_audio_scaling_test_strict.o" "${MARBLES_OBJS[@]}" -lm
     run "Strict ASan/UBSan (no exclusions): signed_audio_scaling_test" "$A/signed_audio_scaling_test_strict"
-    $STRICT_CC -o "$A/phys_signed_test_strict" tests/phys_signed_test.c -lm
-    run "Strict ASan/UBSan (no exclusions): phys_signed_test" "$A/phys_signed_test_strict"
+    $STRICT_CC -DFELUCCA_HOSTSIM_REAL_MARBLES=1 -c -o "$A/phys_signed_test_strict.o" tests/phys_signed_test.c
+    $CXX_BIN -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer \
+        -o "$A/phys_signed_test_strict" "$A/phys_signed_test_strict.o" "${MARBLES_OBJS[@]}" -lm
+    run "Strict ASan/UBSan (no exclusions): phys_signed_test with real Marbles bridge" "$A/phys_signed_test_strict"
 
     $STRICT_CC -o "$A/uart_dma_test_strict" tests/uart_dma_test.c -lm
     run "Strict ASan/UBSan (no exclusions): uart_dma_test" "$A/uart_dma_test_strict"
