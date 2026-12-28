@@ -1332,7 +1332,7 @@ static int test_generator_page_visibility(void)
     static const char *const names[] = {"GRIDS", "GRID DENS", "MARBLES", "STEP", "ARP", "MIXER"};
     uint32_t page[sizeof names / sizeof names[0]];
     uint32_t i, j;
-    int bad = 0, ok = 1;
+    int bad = 0, ok = 1, own_ok = 1, vis_ok = 1;
     song_t saved_song;
     uint8_t saved_grids_enabled, saved_marbles_enabled;
 
@@ -1355,45 +1355,48 @@ static int test_generator_page_visibility(void)
 
     mi_grids_enabled = 0u;
     mi_marbles_enabled = 0u;
-    ok &= !mi_generator_owns_track(&trk[0]) && !mi_generator_owns_track(&trk[1]) &&
-          !mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
+    own_ok &= !mi_generator_owns_track(&trk[0]) && !mi_generator_owns_track(&trk[1]) &&
+              !mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
     mi_grids_enabled = 1u;
-    ok &= mi_generator_owns_track(&trk[0]) && !mi_generator_owns_track(&trk[1]) &&
-          !mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
+    own_ok &= mi_generator_owns_track(&trk[0]) && !mi_generator_owns_track(&trk[1]) &&
+              !mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
     mi_marbles_enabled = 1u;
-    ok &= mi_generator_owns_track(&trk[0]) && mi_generator_owns_track(&trk[1]) &&
-          mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
+    own_ok &= mi_generator_owns_track(&trk[0]) && mi_generator_owns_track(&trk[1]) &&
+              mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
     mi_grids_enabled = 0u;
-    ok &= !mi_generator_owns_track(&trk[0]) && mi_generator_owns_track(&trk[1]) &&
-          mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
+    own_ok &= !mi_generator_owns_track(&trk[0]) && mi_generator_owns_track(&trk[1]) &&
+              mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
 
     song.g[G_SYNC] = 0;
     song.g[G_NAME] = 0;
     song.sel = 0u;
-    ok &= page_visible(page[0]) && page_visible(page[1]) &&
-          !page_visible(page[2]) && page_visible(page[3]) &&
-          page_visible(page[4]) && page_visible(page[5]);
+    vis_ok &= page_visible(page[0]) && page_visible(page[1]) &&
+              !page_visible(page[2]) && page_visible(page[3]) &&
+              page_visible(page[4]) && page_visible(page[5]);
 
     song.sel = 1u;
-    ok &= !page_visible(page[0]) && !page_visible(page[1]) &&
-          page_visible(page[2]) && page_visible(page[3]) &&
-          page_visible(page[4]) && page_visible(page[5]);
+    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) &&
+              page_visible(page[2]) && page_visible(page[3]) &&
+              page_visible(page[4]) && page_visible(page[5]);
 
     song.sel = 2u;
-    ok &= !page_visible(page[0]) && !page_visible(page[1]) &&
-          page_visible(page[2]) && page_visible(page[3]) &&
-          page_visible(page[4]) && page_visible(page[5]);
+    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) &&
+              page_visible(page[2]) && page_visible(page[3]) &&
+              page_visible(page[4]) && page_visible(page[5]);
 
     song.g[G_SYNC] = 1;
     song.sel = 0u;
-    ok &= !page_visible(page[3]) && page_visible(page[4]) && page_visible(page[5]);
+    vis_ok &= !page_visible(page[3]) && page_visible(page[4]) && page_visible(page[5]);
     song.g[G_SYNC] = 0;
     song.g[G_NAME] = 1;
     song.sel = 1u;
-    ok &= !page_visible(page[3]) && page_visible(page[4]) && page_visible(page[5]);
+    vis_ok &= !page_visible(page[3]) && page_visible(page[4]) && page_visible(page[5]);
     song.sel = 2u;
-    ok &= !page_visible(page[3]) && page_visible(page[4]) && page_visible(page[5]);
+    vis_ok &= !page_visible(page[3]) && page_visible(page[4]) && page_visible(page[5]);
 
+    ok = own_ok && vis_ok;
+    if (!ok) printf("  generator page debug: ownership=%d visibility=%d grids=%u marbles=%u\\n",
+                    own_ok, vis_ok, mi_grids_enabled, mi_marbles_enabled);
     bad += check("Grids owns only Track 1; Marbles owns only Tracks 2/3; pages hide STEP but keep ARP/MIXER", ok);
     mi_grids_enabled = saved_grids_enabled;
     mi_marbles_enabled = saved_marbles_enabled;
