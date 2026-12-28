@@ -38,7 +38,7 @@ static inline uint8_t mi_generator_marbles_max_divider_index(
     if (range > 2u) range = 2u;
     if (model > 6u) model = 0u;
     for (i = 8; i >= 0; --i) {
-        uint64_t lhs = (uint64_t)bpm * 32u *
+        uint64_t lhs = (uint64_t)bpm * 24u * 32u *
                        ratio_num[i] * range_num[range] * model_multiplier[model];
         uint64_t rhs = (uint64_t)44100u * 60u * ratio_den[i] * range_den[range];
         if (lhs <= rhs)
