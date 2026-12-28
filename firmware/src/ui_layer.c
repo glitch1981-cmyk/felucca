@@ -297,11 +297,13 @@ static uint32_t layer_gesture(uint32_t now, uint32_t combo)
         return 0;
     }
     l = *t0 & (LY_OPEN | LY_DEAD) || combo ? 0u : l;   /* (a knob turned as it was let go: a combo, no tap) */
-    if (l && lys.dtap) {                                /* #83: a double tap: locked open (no tap) */
+    if (l && lys.dtap && l != LAYER_SEQ) {               /* #83: SET / HOLD layers double-tap locked */
         lys.dtap = 0;
         layer_lock(l, now);
         return 0;
     }
+    if (l == LAYER_SEQ)
+        lys.dtap = 0;                                     /* SEQ always taps through to GRIDS / its live pages */
     layer_let_go(*t0 & LY_OPEN || combo);
     return l;
 }
