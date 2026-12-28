@@ -2434,7 +2434,7 @@ function enumShown(d) {
   const names = d.fmt === F.ENUM ? d.names : null;
   /* Only these three lists have a device-side enum_order. Other note-like lists, e.g. Marbles Y DIV, stay in value order. */
   const ordered = names && ((d.label === "DIV" && names.length === 10) ||
-    (d.label === "RATE" && names.length === 6 && names[3] === "8T") ||
+    (d.label === "RATE" && ((names.length === 6 && names[3] === "8T") || names.length === 10)) ||
     (d.label === "TIME" && names.length === 13 && names[10] === "1/8D"));
   if (!ordered) return vals;
   const len = names.map(divLength);
