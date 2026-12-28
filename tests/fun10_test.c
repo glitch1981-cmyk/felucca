@@ -688,10 +688,21 @@ static int midi_track_fmt(void)
     memset(song.mch, 0, sizeof song.mch);
     song.g[G_ROUTE] = 0;
     project_capture(&a);
-    ok = proj_pack(&st, &a) && PROJ_MIDI_OFF == PROJ_FM6_OFF - 3u && end <= PROJ_MIDI_OFF && PROJ_FM6_OFF - end == 260u;
-    for (i = end; i < PROJ_FM6_OFF; i++)
-        ok &= st.raw[i] == 0u;
-    ok &= proj_import(&b, &st, sizeof st) && !memcmp(&a, &b, sizeof a) && !b.mch[0] && !b.mch[3] && !b.g[G_ROUTE];
+    {
+        int pack_ok = proj_pack(&st, &a);
+        int layout_ok = PROJ_MIDI_OFF == PROJ_FM6_OFF - 3u && end <= PROJ_MIDI_OFF && PROJ_FM6_OFF - end == 260u;
+        int gap_ok = 1, import_ok = 0, roundtrip_ok = 0;
+        if (pack_ok) {
+            for (i = end; i < PROJ_FM6_OFF; i++) gap_ok &= st.raw[i] == 0u;
+            import_ok = proj_import(&b, &st, sizeof st);
+            roundtrip_ok = import_ok && !memcmp(&a, &b, sizeof a) && !b.mch[0] && !b.mch[3] && !b.g[G_ROUTE];
+        }
+        if (!pack_ok || !layout_ok || !gap_ok || !roundtrip_ok)
+            printf("  MIDI gap debug: pack=%d layout=%d gap=%d import=%d roundtrip=%d end=%u midi=%u fm6=%u mch=%u,%u,%u,%u route=%d\\n",
+                   pack_ok, layout_ok, gap_ok, import_ok, roundtrip_ok, (unsigned)end, (unsigned)PROJ_MIDI_OFF,
+                   (unsigned)PROJ_FM6_OFF, a.mch[0], a.mch[1], a.mch[2], a.mch[3], a.g[G_ROUTE]);
+        ok = pack_ok && layout_ok && gap_ok && roundtrip_ok;
+    }
     bad += check("MIDI IN TRACK (1.5.5): CH1-4 defaults pack unchanged (the 260-byte reserved gap, including MIDI slot, is zero)", ok);
 
     song.g[G_ROUTE] = ROUTE_TRACK;
