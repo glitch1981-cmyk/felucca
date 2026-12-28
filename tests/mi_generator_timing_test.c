@@ -71,6 +71,40 @@ static int test_all_marbles_rate_caps(void)
     return 1;
 }
 
+static int test_sample_position_reciprocal(void)
+{
+    uint32_t samples, block, consumed;
+    for (samples = 1u; samples <= 512u; ++samples) {
+        uint32_t reciprocal = UINT32_MAX / samples;
+        for (block = 1u; block <= 32u; ++block) {
+            for (consumed = 0u; consumed <= samples; ++consumed) {
+                uint32_t expected = (uint32_t)(
+                    ((uint64_t)consumed * block + samples - 1u) / samples);
+                if (mi_generator_sample_position(
+                        consumed, block, samples, reciprocal) != expected)
+                    return 0;
+            }
+        }
+    }
+    /* Exercise the maximum external-clock sample span and full block size. */
+    for (samples = 32000u; samples <= 33075u; samples += 107u) {
+        uint32_t reciprocal = UINT32_MAX / samples;
+        for (block = 1u; block <= 128u; ++block) {
+            uint32_t probes[5] = {0u, 1u, samples / 3u, samples / 2u, samples};
+            uint32_t i;
+            for (i = 0u; i < 5u; ++i) {
+                consumed = probes[i];
+                uint32_t expected = (uint32_t)(
+                    ((uint64_t)consumed * block + samples - 1u) / samples);
+                if (mi_generator_sample_position(
+                        consumed, block, samples, reciprocal) != expected)
+                    return 0;
+            }
+        }
+    }
+    return 1;
+}
+
 int main(void)
 {
     uint32_t sum = 0u;
@@ -168,5 +202,7 @@ int main(void)
         ok &= check("interleaved Marbles T2 scan uses its own gate lane",
                     e.rose && e.fell && !e.high && e.last_rise == 2u);
     }
+    ok &= check("reciprocal sample mapping is bit-exact with integer ceiling division",
+                test_sample_position_reciprocal());
     return ok ? 0 : 1;
 }
