@@ -1330,7 +1330,7 @@ static int test_marbles_page_ownership(void)
 
 static int test_generator_page_visibility(void)
 {
-    static const char *const names[] = {"GRIDS", "GRID DENS", "MARBLES", "STEP", "ARP", "MIXER"};
+    static const char *const names[] = {"GRIDS", "GRID DENS", "MARBLES", "STEP", "ARP", "ARP 2", "MIXER"};
     uint32_t page[sizeof names / sizeof names[0]];
     uint32_t i, j;
     int bad = 0, ok = 1, own_ok = 1, vis_ok = 1;
@@ -1373,12 +1373,12 @@ static int test_generator_page_visibility(void)
     song.sel = 0u;
     vis_ok &= page_visible(page[0]) && page_visible(page[1]) &&
               !page_visible(page[2]) && page_visible(page[3]) &&
-              page_visible(page[4]) && page_visible(page[5]);
+              page_visible(page[4]) && page_visible(page[5]) && page_visible(page[6]);
 
     song.sel = 1u;
     vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) &&
               page_visible(page[2]) && page_visible(page[3]) &&
-              page_visible(page[4]) && page_visible(page[5]);
+              page_visible(page[4]) && page_visible(page[5]) && page_visible(page[6]);
 
     song.sel = 2u;
     vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) &&
@@ -1387,7 +1387,8 @@ static int test_generator_page_visibility(void)
 
     song.g[G_SYNC] = 1;
     song.sel = 0u;
-    vis_ok &= !page_visible(page[3]) && !page_visible(page[4]) && page_visible(page[5]);
+    vis_ok &= !page_visible(page[3]) && !page_visible(page[4]) &&
+              !page_visible(page[5]) && page_visible(page[6]);
     song.g[G_SYNC] = 0;
     song.g[G_NAME] = 1;
     song.sel = 1u;
