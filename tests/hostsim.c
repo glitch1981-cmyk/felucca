@@ -88,6 +88,25 @@ void mi_marbles_process(const uint8_t *clock_flags, uint32_t n, uint8_t reset,
     if (gate_out) memset(gate_out, 0, n * 2u);
     if (voltage_out) memset(voltage_out, 0, n * 4u * sizeof(float));
 }
+void mi_marbles_process_u7(const uint8_t *clock_flags, uint32_t n, uint8_t reset,
+                             uint8_t t_rate, uint8_t t_bias, uint8_t t_jitter,
+                             uint8_t t_model, uint8_t t_range, uint8_t t_deja_mode,
+                             uint8_t t_length, uint8_t deja_vu,
+                             uint8_t t_pulse_width_mean, uint8_t t_pulse_width_std,
+                             uint8_t x_spread, uint8_t x_bias, uint8_t x_steps,
+                             uint8_t x_mode, uint8_t x_range, uint8_t x_deja_mode,
+                             uint8_t x_scale, uint8_t y_spread, uint8_t y_bias,
+                             uint8_t y_steps, uint8_t y_divider, uint8_t y_range,
+                             uint8_t *gate_out, float *voltage_out)
+{
+    (void)clock_flags; (void)reset; (void)t_rate; (void)t_bias; (void)t_jitter;
+    (void)t_model; (void)t_range; (void)t_deja_mode; (void)t_length; (void)deja_vu;
+    (void)t_pulse_width_mean; (void)t_pulse_width_std; (void)x_spread; (void)x_bias;
+    (void)x_steps; (void)x_mode; (void)x_range; (void)x_deja_mode; (void)x_scale;
+    (void)y_spread; (void)y_bias; (void)y_steps; (void)y_divider; (void)y_range;
+    if (gate_out) memset(gate_out, 0, n * 2u);
+    if (voltage_out) memset(voltage_out, 0, n * 4u * sizeof(float));
+}
 #endif /* FELUCCA_HOSTSIM_REAL_MARBLES */
 #define inst (trk[0])                   /* the single-part renders below: part 1 */
 
