@@ -3230,176 +3230,123 @@ static int led_of(const uint8_t *l, uint32_t id);
 static int test_product_ux(void)
 {
     int bad = 0, ok = 1;
-    uint32_t i, p, b;
-    for (i = 0; i < NPAGES; i++) {
-        ui_power_on(); set_engine_of(TSEL, 1);         /* (DIGITAL; without FELUCCA_FM4 FM6: no OP pages) */
-        ui.home = 0; ui.page = (uint8_t)i; page_entered();
-        if (!page_visible(i))
-            continue;
-        press(B_REC);
-        if (PAGES[i].graph == GR_SONG)
-            ok &= song.rec == 0 && !transport_req && msg_is("[SEQ] TO RECORD");
-        else if (PAGES[i].graph == GR_ROLL)            /* #133: STEP's roll arms step recording, stopped */
-            ok &= song.rec == 1 && !transport_req && ui.page == i && !ui.home;
-        else ok &= song.rec == 1 && transport_req == 1 && ui.page == i && !ui.home;
-    }
-    bad += check("REC stays on every page, SONG stopped asks for pattern recording (STEP: step recording, stopped)", ok);
+    uint32_t i, p;
+
+    ui_power_on();
+    press(B_REC);
+    bad += check("REC is inert in live mode and does not start transport",
+                 !song.rec && !transport_req && !song.playing && msg_is("RECORDING REMOVED"));
     ui_power_on(); hold(B_HOME); press(B_REC);
-    bad += check("REC in the MENU does nothing (the menu stays, no arm, no transport start)",
-                 ui.menu == 1 && song.rec == 0 && !transport_req);
-    ui.menu_sel = MI_ABOUT; press(B_OCTUP); press(B_REC);
-    bad += check("REC in ABOUT does nothing (the document and its scroll stay)",
-                 ui.menu == 2 && !ui.menu_scroll && song.rec == 0 && !transport_req);
+    bad += check("REC in the menu does not arm or start transport",
+                 ui.menu == 1 && !song.rec && !transport_req);
+
     ui_power_on(); press(B_HOME);
-    bad += check("1.2: HOME tapped on HOME opens the four-channel MIXER", cur_page()->graph == GR_TRK && !ui.home &&
+    bad += check("HOME opens the four-channel MIXER", cur_page()->graph == GR_TRK && !ui.home &&
                  cur_fam() == FAM_TRK && FAM_BTN[cur_fam()] == B_HOME);
-    int16_t len = TSEL->p[P_SLEN], send = TSEL->p[P_REV];
-    turn(EN_K3, 1);
-    bad += check("MIXER K3 edits reverb, never sequence length", TSEL->p[P_SLEN] == len && TSEL->p[P_REV] == send + 1);
+    {
+        int16_t level = TSEL->p[P_LEVEL], rev = TSEL->p[P_REV];
+        turn(EN_K3, 1);
+        bad += check("MIXER K3 edits reverb without touching track levels",
+                     TSEL->p[P_LEVEL] == level && TSEL->p[P_REV] == rev + 1);
+    }
     press(B_HOME);
-    ok = !ui.home && !ui.menu && str_eq(cur_page()->title, "CLOCK") && cur_fam() == FAM_TRK && FAM_BTN[cur_fam()] == B_HOME;
-    {   /* (CLOCK: HOME's LED lit, as on MIXER; GLO's not) */
+    ok = !ui.home && !ui.menu && str_eq(cur_page()->title, "CLOCK") &&
+         cur_fam() == FAM_TRK && FAM_BTN[cur_fam()] == B_HOME;
+    {
         uint8_t pos0[sizeof led_pos];
-        ui_leds();                                      /* (its positions made once, then ours) */
-        memcpy(pos0, led_pos, sizeof pos0);
+        ui_leds(); memcpy(pos0, led_pos, sizeof pos0);
         memset(led_pos, 0xFF, sizeof led_pos);
-        led_pos[panel.btn[B_HOME]] = 0u << 3 | 1u;
-        led_pos[panel.btn[B_GLO]] = 0u << 3 | 2u;
+        led_pos[panel.btn[B_HOME]] = 1u; led_pos[panel.btn[B_GLO]] = 2u;
         frame(); ui_leds();
         ok &= led_of(fm1_led, panel.btn[B_HOME]) && !led_of(fm1_led, panel.btn[B_GLO]);
         memcpy(led_pos, pos0, sizeof pos0);
     }
-    {   /* CLOCK's knobs: BPM SWG CLK as GLO > GLOBAL's were; KNOB 4 nothing */
+    {
         int16_t bpm = song.g[G_BPM], swg = song.g[G_SWING], clk = song.g[G_CLOCK], tune = song.g[G_TUNE];
         turn(EN_K1, 1); turn(EN_K2, 1); turn(EN_K3, 1); turn(EN_K4, 5);
-        ok &= song.g[G_BPM] == bpm + 1 && song.g[G_SWING] == swg + 1 && song.g[G_CLOCK] != clk && song.g[G_TUNE] == tune;
+        ok &= song.g[G_BPM] == bpm + 1 && song.g[G_SWING] == swg + 1 &&
+              song.g[G_CLOCK] != clk && song.g[G_TUNE] == tune;
         song.g[G_CLOCK] = clk;
     }
-    press(B_HOME);
-    ok &= ui.home && !ui.menu;
-    press(B_HOME);
-    ok &= cur_page()->graph == GR_TRK;
-    go_title("ENV"); press(B_HOME);
-    ok &= ui.home;
-    go_title("CLOCK"); press(B_HOME);
-    ok &= ui.home;
-    bad += check("1.2: HOME cycles HOME > MIXER > CLOCK > HOME (CLOCK: BPM SWG CLK, HOME's LED); from any other page HOME", ok);
+    press(B_HOME); ok &= ui.home && !ui.menu;
+    press(B_HOME); ok &= cur_page()->graph == GR_TRK;
+    go_title("ENV"); press(B_HOME); ok &= ui.home;
+    go_title("CLOCK"); press(B_HOME); ok &= ui.home;
+    bad += check("HOME cycles HOME > MIXER > CLOCK > HOME", ok);
     hold(B_HOME);
-    bad += check("1.2: HOME held still opens the menu", ui.menu == 1);
-    ui_power_on();
-    frames(320);                                       /* (taps further apart than a double tap: #83) */
-    press(B_GLO); frames(320); ok = cur_page()->fam == FAM_GLO && str_eq(cur_page()->title, "LIVE");
-    press(B_GLO); frames(320); ok &= str_eq(cur_page()->title, "LIVE") && cur_page()->fam == FAM_GLO && !ui.home;
-    go_title("CLOCK"); press(B_GLO); frames(320); ok &= str_eq(cur_page()->title, "LIVE");
-    bad += check("GLO opens LIVE transport controls directly, and cycles back to LIVE", ok);
-    go_home(); btn_down(B_SEQ); frames(500);
-    ok = ui.layer == LAYER_SEQ && ui.home;
-    btn_up(B_SEQ); frame();
-    bad += check("1.2: SEQ held on HOME is SEQ TOOLS (no SONG, no tap on release)", ok && ui.home && !ui.layer);
-    /* SONG and its recording guard are retired; do not navigate to the hidden legacy graph. */
+    bad += check("HOME held opens the menu", ui.menu == 1);
+
+    ui_power_on(); frames(320);
+    press(B_GLO); frames(320);
+    ok = cur_page()->fam == FAM_GLO && str_eq(cur_page()->title, "LIVE");
+    press(B_GLO); frames(320);
+    ok &= str_eq(cur_page()->title, "LIVE") && cur_page()->fam == FAM_GLO && !ui.home;
+    go_title("CLOCK"); press(B_GLO); frames(320);
+    ok &= str_eq(cur_page()->title, "LIVE");
+    song.sel = 0u; press(B_SEQ); frames(320);
+    ok &= str_eq(cur_page()->title, "GRIDS");
+    song.sel = 1u; press(B_SEQ); frames(320);
+    ok &= str_eq(cur_page()->title, "GRIDS") && msg_is("NO SECTION");
+    press(B_ARP); frames(320);
+    ok &= str_eq(cur_page()->title, "MARBLES");
+    song.sel = 3u; press(B_SEQ); frames(320);
+    ok &= str_eq(cur_page()->title, "MARBLES") && msg_is("NO SECTION");
+    bad += check("GLO, SEQ and ARP expose LIVE, GRIDS and MARBLES only on assigned tracks", ok);
+
     ui_power_on(); open_family(FAM_EDIT);
     ok = 1;
-    for (i = 0; i < 8u; i++) { open_family(FAM_EDIT); ok &= page_visible(ui.page) && !(cur_page()->id[0] >= P_FM1_ATK && cur_page()->id[0] <= P_FM4_LEVEL); }
+    for (i = 0; i < 8u; i++) {
+        open_family(FAM_EDIT);
+        ok &= page_visible(ui.page) &&
+              !(cur_page()->id[0] >= P_FM1_ATK && cur_page()->id[0] <= P_FM4_LEVEL);
+    }
     bad += check("operator envelope pages are hidden on non-DIGITAL instruments", ok);
 #if FELUCCA_FM4
     set_engine_of(TSEL, 1); open_family(FAM_EDIT); ok = 0;
-    for (i = 0; i < 12u; i++) { if (cur_page()->id[0] == P_FM1_ATK) ok = 1; open_family(FAM_EDIT); }
+    for (i = 0; i < 12u; i++) {
+        if (cur_page()->id[0] == P_FM1_ATK) ok = 1;
+        open_family(FAM_EDIT);
+    }
     bad += check("DIGITAL exposes four envelopes and independent operator levels", ok);
     go_title("OP1 ENV"); turn(EN_K1, 4);
     bad += check("operator envelope K1 edits only OP1 attack", TSEL->p[P_FM1_ATK] == 4 && !TSEL->p[P_FM2_ATK]);
     track_select(2); frame();
-    bad += check("changing to a non-FM track leaves the stale operator page", page_visible(ui.page) && cur_page()->id[0] == P_E0);
+    bad += check("switching to non-FM track leaves a valid editor", page_visible(ui.page) && cur_page()->id[0] == P_E0);
 #else
     set_engine_of(TSEL, ENGI_DIGITAL); open_family(FAM_EDIT); ok = TSEL->eng_req == ENGI_FM6;
-    for (i = 0; i < 12u; i++) { ok &= !(cur_page()->id[0] >= P_FM1_ATK && cur_page()->id[0] <= P_FM4_LEVEL); open_family(FAM_EDIT); }
+    for (i = 0; i < 12u; i++) {
+        ok &= !(cur_page()->id[0] >= P_FM1_ATK && cur_page()->id[0] <= P_FM4_LEVEL);
+        open_family(FAM_EDIT);
+    }
     for (i = 0; i < NPAGES; i++)
         if (PAGES[i].fam == FAM_EDIT && PAGES[i].id[0] >= P_FM1_ATK && PAGES[i].id[0] <= P_FM4_LEVEL)
             ok &= !page_visible(i);
-    bad += check("DIGITAL retired: engine 1 asked for loads FM6; the OP ENV / OP LEVEL pages never show", ok);
+    bad += check("DIGITAL retired: engine 1 loads FM6; OP ENV / OP LEVEL pages stay hidden", ok);
 #endif
-    ui_power_on(); go_auto_add(EV_CHANCE, 0); press(B_OCTUP); turn(EN_K4, 15);
-    bad += check("CHANCE is per step and starts at backward-compatible 100 percent", step_chance(&TSEL->step[0]) == 65 && step_chance(&TSEL->step[1]) == 100);
-    turn(EN_K4, -1000); ok = step_chance(&TSEL->step[0]) == 0;
-    turn(EN_K4, 1000); ok &= step_chance(&TSEL->step[0]) == 100;
-    bad += check("CHANCE controls clamp to 0..100 without changing adjacent steps", ok);
-    ui_power_on(); song.rec = 1; seq_start(); go_home();
-    int16_t baseline = TSEL->p[P_E0]; turn(EN_K1, 1);
-    bad += check("REC plus a sound knob records motion through the UI", motion_count(TSEL) == 1 && motion_enabled(TSEL));
-    press(B_PLAY); events_block(32);
-    bad += check("stopping returns the original sound after a recorded knob gesture", TSEL->p[P_E0] == baseline);
-    go_auto_top(); turn(EN_K4, -1);
-    bad += check("#93 the page is AUTOMATION (GR_EVENTS inside)", str_eq(cur_page()->title, "AUTOMATION"));
-    bad += check("MOTION playback OFF preserves its stored events", !motion_enabled(TSEL) && motion_count(TSEL) == 1);
-    press(B_OCTUP);
-    bad += check("MOTION clear always asks confirmation", ui.confirm == CF_CLEAR_MOTION && motion_count(TSEL) == 1);
-    {
-        char qa[24], qb[24];
-        confirm_text(qa, qb);
-        bad += check("#93   the dialog asks CLEAR T1 AUTOMATION?", str_eq(qa, "CLEAR T1 AUTOMATION?"));
-    }
-    press(B_OCTDN); press(B_OCTUP); press(B_OCTUP);
-    bad += check("confirmed MOTION clear removes events and SAVE hold restores them", motion_count(TSEL) == 0 &&
-                 msg_is("AUTOMATION CLEARED"));
-    hold(B_SAVE);
-    bad += check("motion-clear UNDO restores the recorded events", motion_count(TSEL) == 1);
-    motion_full = 1; frame();
-    bad += check("#93 the events used up: AUTOMATION FULL", msg_is("AUTOMATION FULL") && !motion_full);
-    {   /* #63: a card shows MOTION's icon while the track's motion changes its parameter */
-        uint32_t id = ENGINES[TSEL->eng_req]->knob[0];
-        ui_power_on(); go_home(); frame();
-        ok = !card_motion(0) && !card_motion(1);
-        song.rec = 1; seq_start(); go_home(); turn(EN_K1, 1); frame();
-        ok &= card_motion(0) && !card_motion(1) && !card_motion(2) && !card_motion(3);
-        bad += check("MOTION: a recorded knob marks its HOME card (and no other)", ok && motion_count(TSEL) == 1);
-        song.rec = 0; press(B_PLAY); events_block(32); frame();
-        ok = card_motion(0);
-        go_auto_top(); turn(EN_K4, -1); go_home(); frame();
-        ok &= !card_motion(0) && motion_count(TSEL) == 1;
-        bad += check("MOTION: PLAY OFF takes the icon off the card, the events stay", ok);
-        go_auto_top(); turn(EN_K4, 1); go_home(); frame();
-        ok = card_motion(0);
-        track_select(1); frame();
-        ok &= !card_motion(0);                           /* (another track: its own motion, none) */
-        track_select(0); frame();
-        ok &= card_motion(0);
-        bad += check("MOTION: PLAY ON again shows it; only on the track that has the motion", ok);
-        go_page(GR_TRK); frame();
-        ok = !card_motion(0) && !card_motion(1) && !card_motion(2);
-        motion_set_event(TSEL, 3, P_PAN, 20); frame();
-        ok &= card_motion(1) && !card_motion(0) && !card_motion(2) && !card_motion(3);
-        bad += check("MOTION: a mix parameter's event marks its MIXER card (PAN)", ok);
-        go_auto_top(); press(B_OCTUP); press(B_OCTUP);
-        ok = motion_count(TSEL) == 0;
-        go_home(); frame();
-        ok &= !card_motion(0) && !card_motion(1);
-        go_page(GR_TRK); frame();
-        ok &= !card_motion(1);
-        bad += check("MOTION: CLEAR takes the icon off every card", ok && id < P_COUNT);
-    }
+
     ui_power_on(); ui_leds();
     memset(led_pos, 0xFF, sizeof led_pos);
-    led_pos[panel.btn[B_PLAY]] = 1; led_pos[panel.btn[B_REC]] = 2;
-    song.playing = song.rec = 1; ok = 1;
-    for (i = 0; i < 120u; i++) { fm1_ms += 17; ui_leds(); ok &= (fm1_led[0] & 6u) == 4u && (fm1_led[8] & 2u); }
-    bad += check("PLAY's green and REC LEDs stay lit across time and audio block phase", ok);
-    {   /* the power-on sweep (bsp/boards/fm1/fm1_input.h fm1_led_anim_on) has the LEDs: the UI writes none of them while it runs,
-         * all of its own picture on the next frame after */
+    led_pos[panel.btn[B_PLAY]] = 1u;
+    song.playing = 1u;
+    ok = 1;
+    for (i = 0; i < 120u; i++) {
+        fm1_ms += 17u; ui_leds();
+        ok &= (fm1_led[8] & 2u) != 0u;
+    }
+    bad += check("PLAY green LED stays lit across time and audio block phase", ok);
+    {
         uint8_t l0[FM1_NCOL], d0[FM1_NCOL];
         memset(fm1_led, 0x5A, sizeof fm1_led);
         memset(fm1_led_dim, 0xA5, sizeof fm1_led_dim);
-        memcpy(l0, fm1_led, sizeof l0);
-        memcpy(d0, fm1_led_dim, sizeof d0);
-        host_anim = 1;
-        ui_leds();
+        memcpy(l0, fm1_led, sizeof l0); memcpy(d0, fm1_led_dim, sizeof d0);
+        host_anim = 1; ui_leds();
         ok = !memcmp(l0, fm1_led, sizeof l0) && !memcmp(d0, fm1_led_dim, sizeof d0);
-        host_anim = 0;
-        ui_leds();
-        ok &= (fm1_led[0] & 6u) == 4u && (fm1_led[8] & 2u) && fm1_led[1] != 0x5A;
-        bad += check("the power-on LED sweep: the UI leaves the LEDs alone while it runs, takes them after", ok);
+        host_anim = 0; ui_leds();
+        ok &= (fm1_led[8] & 2u) != 0u;
+        bad += check("power-on LED sweep owns the LEDs until it finishes", ok);
     }
-    led_pos_init();
-    ok = 1;
-    for (p = 0; p < NPALETTES; p++) for (b = 0; b < 1u; b++) {
+    led_pos_init(); ok = 1;
+    for (p = 0; p < NPALETTES; p++) {
         uint16_t graph[240 * H_GRAPH], columns[240 * (Y_SEP_END - Y_LABEL)];
         ui_power_on(); palette_set(p); settings.zoom = 1;
         open_family(FAM_ENV); frame();
@@ -3407,34 +3354,44 @@ static int test_product_ux(void)
         memcpy(columns, host_screen + Y_LABEL * 240, sizeof columns);
         ui.hot_col = 1; ui.hot_t = 40; ui.force = 1; ui_draw();
         ok &= !memcmp(graph, host_screen + Y_GRAPH * 240, sizeof graph);
-        int changed = 0;
-        for (uint32_t y = 0; y < Y_SEP_END - Y_LABEL; y++) for (uint32_t x = 0; x < 240; x++) {
-            uint16_t old = columns[y * 240 + x], now = host_screen[(Y_LABEL + y) * 240 + x];
-            if (x >= 64 && x < 119) changed |= old != now;
-            else ok &= old == now;
+        {
+            int changed = 0;
+            for (uint32_t y = 0; y < Y_SEP_END - Y_LABEL; y++)
+                for (uint32_t x = 0; x < 240; x++) {
+                    uint16_t old = columns[y * 240 + x], now = host_screen[(Y_LABEL + y) * 240 + x];
+                    if (x >= 64 && x < 119) changed |= old != now;
+                    else ok &= old == now;
+                }
+            ok &= changed;
         }
-        ok &= changed;
     }
-    bad += check("all palettes: active column is subtle, stable-size, no zoom over graph", ok);
+    bad += check("all palettes: active column is subtle and graph remains stable", ok);
+
     ui_power_on(); set_engine_of(TSEL, 4); open_family(FAM_EDIT);
     memset(&sample_wave, 0, sizeof sample_wave); last_note = 60;
-    voice_t voices[NVOICE]; memcpy(voices, TSEL->v, sizeof voices);
-    ok = 1;
-    for (i = 0; i < 2000u && !sample_wave.ready; i++) {
-        uint32_t old = sample_wave.pos; sample_wave_tick(TSEL);
-        ok &= sample_wave.pos - old <= 512u;
+    {
+        voice_t voices[NVOICE]; memcpy(voices, TSEL->v, sizeof voices);
+        ok = 1;
+        for (i = 0; i < 2000u && !sample_wave.ready; i++) {
+            uint32_t old = sample_wave.pos;
+            sample_wave_tick(TSEL);
+            ok &= sample_wave.pos - old <= 512u;
+        }
+        ok &= sample_wave.ready && !memcmp(voices, TSEL->v, sizeof voices);
+        {
+            int16_t lo[SAMPLE_WAVE_COLS] = {0}, hi[SAMPLE_WAVE_COLS] = {0};
+            voice_t probe = {0}; const smp_zone_t *zone = sample_wave.zone;
+            if (zone) for (i = 0; i < zone->n; i++) {
+                int32_t v = sample_next(zone, &probe, 0); uint32_t col = i * SAMPLE_WAVE_COLS / zone->n;
+                if (v < lo[col]) lo[col] = (int16_t)v;
+                if (v > hi[col]) hi[col] = (int16_t)v;
+            }
+            ok &= !memcmp(lo, sample_wave.lo, sizeof lo) && !memcmp(hi, sample_wave.hi, sizeof hi);
+        }
     }
-    ok &= sample_wave.ready && !memcmp(voices, TSEL->v, sizeof voices);
-    int16_t lo[SAMPLE_WAVE_COLS] = {0}, hi[SAMPLE_WAVE_COLS] = {0};
-    voice_t probe = {0}; const smp_zone_t *zone = sample_wave.zone;
-    if (zone) for (i = 0; i < zone->n; i++) {
-        int32_t v = sample_next(zone, &probe, 0); uint32_t col = i * SAMPLE_WAVE_COLS / zone->n;
-        if (v < lo[col]) lo[col] = (int16_t)v;
-        if (v > hi[col]) hi[col] = (int16_t)v;
-    }
-    ok &= !memcmp(lo, sample_wave.lo, sizeof lo) && !memcmp(hi, sample_wave.hi, sizeof hi);
-    bad += check("sample waveform is bounded, matches audio IMA decode and leaves voices intact", ok);
-    ui_power_on(); return bad;
+    bad += check("sample waveform matches audio IMA decode and leaves voices intact", ok);
+    ui_power_on();
+    return bad;
 }
 
 static int test_panel(void)

@@ -590,37 +590,11 @@ static uint32_t song_leds(void)
  * starts the transport too (live recording), except on STEP's piano roll (1.2, Discussion #133): there it arms step
  * recording and the transport stays stopped: the keys write the cursor step (seq_entry), PLAY then records live.
  * SEQ + REC explicitly selects cursor entry even while playing (step_rec_toggle). */
-static int rec_tap(void)                                /* 1: the arming changed */
+/* Pattern recording is not part of the live generator instrument. */
+static int rec_tap(void)
 {
-    uint8_t bit = (uint8_t)(1u << song.sel);
-    uint32_t f;
-    if (chain_busy()) {
-        ui_message("STOP TO RECORD");
-        return 0;
-    }
-    if (!ui.home && cur_page()->graph == GR_SONG && !(song.rec & bit)) {
-        ui_message("[SEQ] TO RECORD");
-        return 0;
-    }
-    f = motion_guard();
-    step_record_mask &= (uint8_t)~bit;
-    song.rec ^= bit;
-    TSEL->rh_n = TSEL->rskip_n = 0;
-    ui.entry_open = 0;
-    motion_unguard(f);
-    ui.force = 1;                                     /* also refresh the status on MENU / ABOUT */
-    if ((song.rec & bit) && !song.playing && !seq_counting() && roll_on()) {
-        ui_message(ui_prefs2 & (PREF_CHORD_ADD >> 16) ? "KEYS ADD TO STEP" : "KEYS WRITE STEPS");   /* step recording:
-                                                         * stopped, at the cursor (CHORD ENTRY ADD: adding) */
-        return 1;
-    }
-    if ((song.rec & bit) && !song.playing && !seq_counting())
-        transport_req = 1;
-    if ((song.rec & bit) && grid_on())
-        ui_message("LANE KEYS RECORD");               /* (the white keys stay the steps) */
-    else if ((song.rec & bit) && !ui.home && cur_page()->graph == GR_ROLL)
-        ui_message("KEYS RECORD LIVE");               /* (seq_entry pauses while armed and playing) */
-    return 1;
+    ui_message("RECORDING REMOVED");
+    return 0;
 }
 
 /* live recording into the selected track now: the STEP page's key entry pauses meanwhile */
@@ -1659,12 +1633,8 @@ static void ui_input(void)
             song.seq_mode = 0;
         }
     }
-    if (rec == BT_TAP && !ui.menu && !ui.confirm && !name_on()) {   /* REC pressed in another layer (REC alone: */
-        if (fm1_in.buttons & (1u << panel.btn[B_SEQ]))  /* its layer's tap); nothing in the menu, a dialog or NAME; */
-            step_rec_toggle();                          /* SEQ held: STEP REC / LIVE REC (#256) */
-        else
-            rec_tap();
-    }
+    if (rec == BT_TAP && !ui.menu && !ui.confirm && !name_on())
+        rec_tap();
     if ((ui.menu || ui.confirm || name_on()) && ((pressed >> panel.btn[B_PLAY]) & 1u) &&
         (song.playing || chain_busy() || seq_counting()))
         transport_req = 2;                              /* PLAY stops a transport from the menu, a dialog, NAME (1.8;
