@@ -119,6 +119,33 @@ async function editorMock() {
     ok(lv.p[84] === 40 && lv2.p[84] === 127, "editor: a lane level is the sound's: a factory preset sets it back to 100 %");
     await rq(E.req.set(0, 82, 0));
   }
+  {
+    /* Marbles controls are appended after every pre-existing common parameter: P_M_TMODEL..P_M_YSTEPS = 106..118. */
+    const md = [];
+    for (let i = 106; i <= 118; i++) md.push(E.parse[E.CMD.DESC](await rq(E.req.desc(0, i))));
+    const yd = E.parse[E.CMD.DESC](await rq(E.req.desc(0, 8)));
+    const yr = E.parse[E.CMD.DESC](await rq(E.req.desc(1, 12)));
+    const grid = E.parse[E.CMD.DESC](await rq(E.req.desc(1, 13)));
+    const rand = E.parse[E.CMD.DESC](await rq(E.req.desc(1, 15)));
+    const marb = E.parse[E.CMD.DESC](await rq(E.req.desc(1, 17)));
+    ok(md.map((d) => d.label).join() === "MODEL,RANGE,T/X DV,LENGTH,PULSE,PW STD,X MODE,X RANGE,DV AMT,X SCALE,Y SPRD,Y BIAS,Y QUANT" &&
+      md[0].names.join() === "COMP,CLUST,DRUM,INDEP,DIV,3STATE,MARKOV" &&
+      md[1].names.join() === "1/4X,1X,4X" && md[2].names.length === 9 &&
+      md[6].names.join() === "SAME,BUMP,TILT" && md[7].names.join() === "2V,5V,+/-5V" &&
+      yd.label === "Y DIV" && yd.names.length === 12 &&
+      yr.label === "Y RNG" && yr.names.join() === "2V,5V,+/-5V" &&
+      grid.label === "GRID" && grid.names.join() === "OFF,ON" &&
+      rand.label === "RAND" && rand.fmt === E.F.PCT &&
+      marb.label === "MARB" && marb.names.join() === "OFF,ON",
+      "editor: all Marbles descriptors and reused global controls match firmware");
+    const values = await Promise.all([
+      rq(E.req.set(0, 106, 6)), rq(E.req.set(0, 107, 2)), rq(E.req.set(0, 108, 8)),
+      rq(E.req.set(1, 12, 1)), rq(E.req.set(1, 13, 1)), rq(E.req.set(1, 15, 127)), rq(E.req.set(1, 17, 1))
+    ]);
+    ok(values.every((v) => E.parse[E.CMD.SET](v).value >= 0), "editor: Marbles track and global controls accept SET");
+    for (const [scope, id, value] of [[0,106,0],[0,107,1],[0,108,0],[1,12,2],[1,13,0],[1,15,0],[1,17,0]])
+      await rq(E.req.set(scope, id, value));
+  }
   ok(E.CMD.SONG === 33 && E.CMD.UI_STATE === 34 && E.CMD.FAV_SET === 38, "editor: preferences preserve the existing SONG command");
   const baseInfo = [116,101,115,116,0, 0, 69, 27, 64, 61, 4];
   const untagged = E.parse[E.CMD.INFO]([...baseInfo, 15]);
@@ -731,6 +758,16 @@ async function editorLibrarian() {
   ok(lost.patches.length === 0 && lost.skipped === 1, "library file: a patch for an unknown engine is skipped");
   const bankFile = E.libraryFile("bank", [{ ...g, engineName: "ANALOG", slot: 10 }], ctx);
   ok(bankFile.kind === "bank" && bankFile.patches[0].slot === 10 && E.readLibraryFile(bankFile, ctx).patches[0].slot === 10, "library file: bank export keeps slot numbers");
+  {   /* files from the 114-parameter firmware before Marbles (P_E0 106): the 13 new controls stay unset. */
+    const p114 = [...cap.p.slice(0, 106), ...cap.p.slice(119, 127)];
+    const keys114 = [...keys.slice(0, 106), ...keys.slice(119)];
+    const sp = E.readLibraryFile({ format: "felucca-patch", version: 1, engine: cap.engine, engineName: info.engines[cap.engine], p: p114 }, ctx).patches[0].p;
+    const lp = E.readLibraryFile({ ...file, pCount: 114, pE0: 106, paramLabels: keys114, patches: [{ ...file.patches[0], params: p114 }] }, ctx).patches[0].p;
+    const nk = E.readLibraryFile({ ...file, paramLabels: undefined, patches: [{ ...file.patches[0], params: p114 }] }, ctx).patches[0].p;
+    const good = (q) => q.length === 127 && eq(q.slice(0, 106), cap.p.slice(0, 106)) &&
+      q.slice(106, 119).every((v) => v === null) && eq(q.slice(119), cap.p.slice(119));
+    ok(good(sp) && good(lp) && good(nk), "library file: 114-parameter pre-Marbles files preserve engine values and leave Marbles defaults unset");
+  }
   {   /* files from the 69-parameter firmware (P_E0 61): the engine's 8 land on E0..E7 (119..126), FM op ENV, the
          chord keys and the lane levels stay unset */
     const p69 = [...cap.p.slice(0, 61), ...cap.p.slice(119, 127)];
