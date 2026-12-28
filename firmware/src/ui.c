@@ -429,11 +429,8 @@ static uint32_t layer_btn(void);
  * track's (its patch's operators, ui_fm6op.c) */
 static int page_visible(uint32_t i)
 {
-    /* A generator-owned track replaces native STEP/ARP event generation.
-     * Sound editing, mixer and FX remain normal Felucca functions. */
-    if (((song.sel == 1u || song.sel == 2u) && song.g[G_NAME]) &&
-        PAGES[i].fam == FAM_ARP && PAGES[i].graph == GR_ARP)
-        return 0;                               /* Marbles owns these tracks while enabled */
+    /* A generator-owned track replaces only the native STEP sequencer.
+     * ARP, sound, mixer and FX remain normal Felucca functions. */
     {
         uint8_t owned = (uint8_t)((song.sel == 0u && song.g[G_SYNC]) ||
                                   ((song.sel == 1u || song.sel == 2u) && song.g[G_NAME]));
