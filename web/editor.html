@@ -1814,8 +1814,7 @@ function makeMockDevice(opt = {}) {
     D("PULSE", F.PCT, 0, 127, 64), D("PW STD", F.PCT, 0, 127, 0),
     E("X MODE", ["SAME", "BUMP", "TILT"], 0), E("X RANGE", ["2V", "5V", "+/-5V"], 2),
     D("DV AMT", F.PCT, 0, 127, 64), E("X SCALE", ["C MAJ", "C MIN", "PENTA", "PELOG", "BHAIRAV", "SHRI"], 0),
-    D("Y SPRD", F.PCT, 0, 127, 64), D("Y BIAS", F.PCT, 0, 127, 64), D("Y QUANT", F.PCT, 0, 127, 0),
-  ];
+    D("Y SPRD", F.PCT, 0, 127, 64), D("Y BIAS", F.PCT, 0, 127, 64), D("Y QUANT", F.PCT, 0, 127, 0));
   const P_COUNT = 127, G_COUNT = 27, NSTEP = 64, P_E0 = 119, G_ENGSEL = 20, P_SLCR = 45;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const enumOrig = (d, v) => d.fmt === F.ENUM && d.names ? aliasOf(d.names, v - d.min) + d.min : v;   /* params.c enum_orig */
