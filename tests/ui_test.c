@@ -168,6 +168,26 @@ static int check(const char *what, int ok)
 static void ui_power_on(void)
 {
     uint32_t i;
+    /* Host power-on must reset generator runtime state as well as song/track RAM.
+     * Release active notes before clearing the tracks they belong to. */
+    mi_grids_release();
+    mi_marbles_release();
+    mi_grids_initialized = mi_grids_enabled = mi_grids_gate_mask = 0u;
+    mi_marbles_initialized = mi_marbles_enabled = mi_marbles_reset_pending = 0u;
+    memset(&mi_grids, 0, sizeof mi_grids);
+    memset(mi_marbles_gate_active, 0, sizeof mi_marbles_gate_active);
+    memset(mi_marbles_gate_release_pending, 0, sizeof mi_marbles_gate_release_pending);
+    memset(mi_marbles_clock, 0, sizeof mi_marbles_clock);
+    memset(mi_marbles_gate, 0, sizeof mi_marbles_gate);
+    memset(mi_marbles_cv, 0, sizeof mi_marbles_cv);
+    mi_marbles_note[0] = mi_marbles_note[1] = 60u;
+    mi_generators_was_active = mi_generators_step_index = mi_generators_pulse_in_step = 0u;
+    mi_marbles_clock_fall_pending = 0u;
+    mi_grids_clock_reset();
+    mi_marbles_reset_pending = 0u;
+    mi_grids_gate_mask = 0u;
+    for (i = 0; i < NTRK; i++)
+        mi_gen[i][0] = mi_gen[i][1] = mi_gen[i][2] = 64;
     memset(trk, 0, sizeof trk);
     memset(&song, 0, sizeof song);
     memset(midi_lit_ms, 0, sizeof midi_lit_ms); midi_seen = 0;   /* (1.5.5: no MIDI IN light) */
@@ -1129,16 +1149,20 @@ static int test_generator_swing(void)
 {
     int bad = 0, ok = 1;
     uint32_t long_a, long_b, short_a, short_b;
-    song_t saved_song = song;
-    track_t saved_track = trk[0];
-    mi_grids_t saved_grids = mi_grids;
-    uint8_t saved_initialized = mi_grids_initialized;
-    uint8_t saved_enabled = mi_grids_enabled;
-    uint8_t saved_gate_mask = mi_grids_gate_mask;
-    uint8_t saved_step_index = mi_generators_step_index;
+    song_t saved_song;
+    track_t saved_track;
+    mi_grids_t saved_grids;
+    uint8_t saved_initialized, saved_enabled, saved_gate_mask, saved_step_index;
     int16_t saved_gen[3];
-    memcpy(saved_gen, mi_gen[0], sizeof saved_gen);
     ui_power_on();
+    saved_song = song;
+    saved_track = trk[0];
+    saved_grids = mi_grids;
+    saved_initialized = mi_grids_initialized;
+    saved_enabled = mi_grids_enabled;
+    saved_gate_mask = mi_grids_gate_mask;
+    saved_step_index = mi_generators_step_index;
+    memcpy(saved_gen, mi_gen[0], sizeof saved_gen);
     mi_grids_initialized = 0u;
     mi_grids_enabled = 0u;
     mi_grids_gate_mask = 0u;
@@ -1196,8 +1220,8 @@ static int test_marbles_page_ownership(void)
     track_t saved_t, saved_x, saved_4;
     int16_t saved_bpm, saved_midi, saved_name;
     int16_t saved_gen[3][3];
-    memcpy(saved_gen, &mi_gen[1], sizeof saved_gen);
     ui_power_on();
+    memcpy(saved_gen, &mi_gen[1], sizeof saved_gen);
     saved_t = trk[1];
     saved_x = trk[2];
     saved_4 = trk[3];
@@ -1254,7 +1278,7 @@ static int test_marbles_page_ownership(void)
         ok &= page_visible(pages[j]);
 
     song.g[G_BPM] = 240;
-    trk[1].p[P_M_TMODEL] = 0;
+    trk[1].p[P_M_TMODEL] = 1;
     trk[1].p[P_M_TRANGE] = 2;
     mi_gen[1][0] = 127;
     desc = page_desc(&PAGES[pages[0]], 0u, &value);
@@ -1282,7 +1306,6 @@ static int test_marbles_page_ownership(void)
     }
     ok &= param_kept(P_ED_FX) && !param_kept(P_GRIDS_BD) &&
           param_kept(P_M_TMODEL) && param_kept(P_M_YSTEPS);
-    printf("DEBUG marbles bind: ok=%d miT=%d/%d/%d Tmodel=%d TPW=%d DV=%d miX=%d Xmode=%d Xscale=%d Yspread=%d Ydiv=%d Gmidi=%d rateDesc=%d rangeDesc=%d Ydesc=%d YrangeDesc=%d kept=%d/%d/%d/%d\\n", ok, mi_gen[1][0], mi_gen[1][1], mi_gen[1][2], trk[1].p[P_M_TMODEL], trk[1].p[P_M_TPW], trk[1].p[P_M_DV], mi_gen[2][2], trk[2].p[P_M_XMODE], trk[2].p[P_M_XSCALE], trk[2].p[P_M_YSPREAD], trk[2].p[P_ED_FX], song.g[G_MIDI], desc == &marbles_t_rate_limited_desc, desc == &marbles_t_range_limited_desc, desc == &TP[P_ED_FX], desc == &GP[G_MIDI], param_kept(P_ED_FX), param_kept(P_GRIDS_BD), param_kept(P_M_TMODEL), param_kept(P_M_YSTEPS));
     bad += check("Marbles T pages bind to Tracks 2/3, Y controls bind correctly, and sound loads preserve generator settings", ok);
     trk[1] = saved_t;
     trk[2] = saved_x;
@@ -1301,11 +1324,13 @@ static int test_generator_page_visibility(void)
     uint32_t page[sizeof names / sizeof names[0]];
     uint32_t i, j;
     int bad = 0, ok = 1;
-    song_t saved_song = song;
-    uint8_t saved_grids_enabled = mi_grids_enabled;
-    uint8_t saved_marbles_enabled = mi_marbles_enabled;
+    song_t saved_song;
+    uint8_t saved_grids_enabled, saved_marbles_enabled;
 
     ui_power_on();
+    saved_song = song;
+    saved_grids_enabled = mi_grids_enabled;
+    saved_marbles_enabled = mi_marbles_enabled;
     for (j = 0; j < sizeof names / sizeof names[0]; ++j) {
         page[j] = NPAGES;
         for (i = 0; i < NPAGES; ++i)
@@ -1360,7 +1385,6 @@ static int test_generator_page_visibility(void)
     song.sel = 2u;
     ok &= !page_visible(page[3]) && page_visible(page[4]) && page_visible(page[5]);
 
-    printf("DEBUG page visibility before final: grids=%d density=%d marbles=%d step=%d arp=%d mixer=%d; flags=%u/%u globals=%d/%d sel=%u\\n", page_visible(page[0]), page_visible(page[1]), page_visible(page[2]), page_visible(page[3]), page_visible(page[4]), page_visible(page[5]), mi_grids_enabled, mi_marbles_enabled, song.g[G_SYNC], song.g[G_NAME], song.sel);
     bad += check("Grids owns only Track 1; Marbles owns only Tracks 2/3; pages hide STEP but keep ARP/MIXER", ok);
     mi_grids_enabled = saved_grids_enabled;
     mi_marbles_enabled = saved_marbles_enabled;
