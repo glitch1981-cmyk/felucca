@@ -8633,16 +8633,15 @@ static int32_t head_span2(int32_t a, int32_t b, int32_t *x0, int32_t *x1)
         }
     return *x1 < 0 ? 0 : *x0 + *x1 + 1;
 }
-enum { HS_STOPPED, HS_PLAY_REC, HS_SONG, HS_MSG, HS_OCT, HS_USB, HS_KEYCAP, HS_REC_OTHER, HS_BPM_TURN, HS_BPM_LOCK,
-       HS_NOFILE, HS_REC_LAYER, HS_LAYER_LOCK, HS_GLO_TURN, HS_MSG2, HS_BEAT2, HS_BATT1, HS_BATT0, HS_BPM90,
+enum { HS_STOPPED, HS_SONG, HS_MSG, HS_OCT, HS_USB, HS_KEYCAP, HS_BPM_TURN, HS_BPM_LOCK,
+       HS_NOFILE, HS_LAYER_LOCK, HS_GLO_TURN, HS_MSG2, HS_BEAT2, HS_BATT1, HS_BATT0, HS_BPM90,
        HS_N };
-static const char *const HS_NAME[HS_N] = {"stopped", "play+REC", "song", "message", "OCT", "USB", "keycap", "REC other",
-    "BPM turn", "BPM LOCK", "NO SAMPLE", "REC layer", "EDIT lock", "GLO turn", "msg2", "beat 2", "count-in", "battery 1",
+static const char *const HS_NAME[HS_N] = {"stopped", "song", "message", "OCT", "USB", "keycap",
+    "BPM turn", "BPM LOCK", "NO SAMPLE", "EDIT lock", "GLO turn", "msg2", "beat 2", "battery 1",
     "battery 0", "BPM 90"};
 static void head_state(uint32_t s)
 {
-    song.playing = s == HS_PLAY_REC || s == HS_SONG || s == HS_BEAT2 || s == HS_OCT;
-    song.rec = s == HS_PLAY_REC ? 1u << song.sel : s == HS_REC_OTHER ? 1u << ((song.sel + 1u) % NTRK) : 0u;
+    song.playing = s == HS_SONG || s == HS_BEAT2 || s == HS_OCT;
     clk_pos = 0; clk_step = s == HS_BEAT2 ? 4u : 8u;    /* (the 2nd beat: the metronome mirrored; else the 3rd) */
     if (s == HS_SONG) { chain.running = 1; chain.row = 2; }
     if (s == HS_MSG) ui_message("SAVED 03 BASS");
@@ -8654,7 +8653,6 @@ static void head_state(uint32_t s)
     if (s == HS_BPM_TURN || s == HS_GLO_TURN) ui.bpm_t = 40;
     if (s == HS_BPM_LOCK || s == HS_GLO_TURN) ui_prefs |= PREF_BPM_LOCK;
     if (s == HS_NOFILE) ui_message(MSG_NO_SAMPLE);
-    if (s == HS_REC_LAYER) { song.rec = 1u << song.sel; ui.layer = LAYER_REC; }
     if (s == HS_LAYER_LOCK) ui.layer = ui.lock = LAYER_EDIT;
     if (s == HS_GLO_TURN) ui.layer = LAYER_GLO;
     song.g[G_BPM] = s == HS_BPM90 ? 90 : 124;
@@ -8672,7 +8670,7 @@ static int test_head_centres(void)
     for (st = ST_FLAT; st <= ST_LINE; st++)
         for (p = 0; p < NPALETTES; p++)
             for (s = 0; s < HS_N; s++) {
-                int32_t a, b, c2, msg = s == HS_MSG || s == HS_KEYCAP || s == HS_NOFILE || s == HS_REC_LAYER ||
+                int32_t a, b, c2, msg = s == HS_MSG || s == HS_KEYCAP || s == HS_NOFILE ||
                                         s == HS_LAYER_LOCK || s == HS_MSG2;
                 int pr = !st && !p, okp;
                 ui_power_on();
