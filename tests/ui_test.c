@@ -4597,32 +4597,16 @@ static int test_bughunt_ui(void)
                  ok && !ui.confirm && !up_used(1));
     turn(EN_K1 + 2, 1); press(B_OCTUP);
     bad += check("  an empty slot: no dialog, EMPTY SLOT", !ui.confirm && msg_is("EMPTY SLOT"));
-    {   /* 4: AUTOMATION (CHANCE's since 1.2) is not STEP: no grid, no key entry, no EDIT clear (its knobs only) */
-        uint32_t before;
-        step_t s0;
-        ui_power_on();
-        track_select(3); frame();                       /* T4 DRUM */
-        go_page(GR_EVENTS); frame();
-        before = lane_steps(TSEL, ui.lane);
-        tap_key(white(2));
-        bad += check("AUTOMATION on a DRUM track: no grid (title, LEDs), a white key toggles no hit",
-                     drum_track(TSEL) && !grid_on() && !keys_mode() && lane_steps(TSEL, ui.lane) == before);
-        ui_power_on(); go_auto_top(); frame();
-        my_steps(TSEL);
-        s0 = TSEL->step[0];
-        tap_key(white(5)); frame();
-        ok = !memcmp(&s0, &TSEL->step[0], sizeof s0) && ui.cursor == 0u;
-        press(B_EDIT);
-        ok &= !memcmp(&s0, &TSEL->step[0], sizeof s0) && !msg_is("STEP CLEARED");
-        ui_power_on(); go_auto_add(EV_CHANCE, 0); frame();
-        s0 = TSEL->step[0];
-        press(B_OCTUP);                                 /* (100 % by default: + ADD CHANCE, 50 %) */
-        bad += check("AUTOMATION on a melodic track: a key writes no step, EDIT clears none; + ADD CHANCE the chance",
-                     ok && step_chance(&TSEL->step[0]) != step_chance(&s0));
-        ui_power_on(); go_page(GR_ROLL); frame(); song.rec = 1;   /* (#133: armed, stopped) */
-        tap_key(white(5)); frame();
-        bad += check("  STEP still: armed, a key writes the cursor step", step_on(&TSEL->step[0]) || TSEL->step[0].n);
-        song.rec = 0;
+    {   /* Native pattern pages are not part of the live generator instrument. */
+        uint32_t i;
+        int hidden = 1;
+        for (i = 0; i < NPAGES; ++i) {
+            uint32_t g = PAGES[i].graph;
+            if (g == GR_ROLL || g == GR_EVENTS || g == GR_ARP || g == GR_PATS ||
+                g == GR_TOOLS || g == GR_SONG)
+                hidden &= !page_visible(i);
+        }
+        bad += check("STEP, AUTOMATION, native ARP, PHRASES, TOOLS and SONG are hidden from navigation", hidden);
     }
     {   /* 5: ALGORITHM does nothing while a layer's button is held (as PRESETS); after it, the track again */
         int16_t r0;
@@ -4643,42 +4627,21 @@ static int test_bughunt_ui(void)
         bad += check("ALGORITHM ignored with a layer's button held (OCT- puts back all); then T2",
                      ok && song.sel == 1u);
     }
-    /* 6: TOOLS: each column its own ready check; nothing to do says so (not STOP TO EDIT) */
-    ui_power_on();
-    go_title("TOOLS"); frame();
-    chain_defaults(&chain_config);                      /* no song rows */
-    turn(EN_K1 + 2, 1);                                 /* DELETE ROW */
-    press(B_OCTUP);
-    ok = !ui.confirm && msg_is("NOTHING TO DELETE") && text_w(&AF_S, ui.msg) <= 236 - 106;   /* (fits the header) */
-    turn(EN_K1 + 3, 1);                                 /* CLEAR SONG */
-    press(B_OCTUP);
-    ok &= !ui.confirm && msg_is("NOTHING TO CLEAR");
-    track_defaults_steps(TSEL);
-    chain_config.count = 1; chain_config.row[0] = chain_row_of(0, 1);
-    turn(EN_K1, 1);                                     /* CLEAR PAT on an empty track, the song with a row */
-    ok &= !act_ready();
-    press(B_OCTUP);
-    ok &= !ui.confirm && msg_is("NOTHING TO CLEAR");
-    turn(EN_K1 + 3, 1);
-    ok &= act_ready();
-    press(B_OCTUP);
-    bad += check("TOOLS: DELETE ROW / CLEAR SONG / CLEAR PAT with nothing there: NOTHING TO ..; a song: its dialog",
-                 ok && ui.confirm == CF_CLEAR_SONG);
-    /* 7: REC works in the layers, as PLAY: it arms the track (PLAY starts); the layer stays, no page */
-    ok = 1;
-    {
-        static const uint8_t LB[4] = {B_FX, B_GLO, B_SCL, B_EDIT};
+    {   /* There is no pattern/song tools page or REC/ARM workflow in live mode. */
         uint32_t i;
-        for (i = 0; i < 4u; i++) {
-            ui_power_on();
-            btn_down(LB[i]); frame();
-            press(B_REC);
-            ok &= song.rec == 1u && transport_req == 1u && ui.layer != 0u;
-            btn_up(LB[i]); frame();
-            ok &= ui.home;
-        }
+        int hidden = 1;
+        for (i = 0; i < NPAGES; ++i)
+            if (PAGES[i].graph == GR_TOOLS || PAGES[i].graph == GR_PATS ||
+                PAGES[i].graph == GR_EVENTS || PAGES[i].graph == GR_SONG)
+                hidden &= !page_visible(i);
+        bad += check("legacy TOOLS and recording action pages stay hidden", hidden);
+        ui_power_on();
+        go_title("ENV"); frame();
+        press(B_REC);
+        bad += check("REC remains inert on a live sound page",
+                     !song.rec && !transport_req && !song.playing &&
+                     str_eq(cur_page()->title, "ENV") && msg_is("RECORDING REMOVED"));
     }
-    bad += check("REC in every layer: arms the track and starts PLAY; the layer stays, no page", ok);
     /* 8: the OCT- LED lit in the SET layers (OCT- = UNDO), OCT+ dark; FX (HOLD): the octave as usual */
     ok = 1;
     {
