@@ -23,12 +23,12 @@ static uint32_t old_pack(uint8_t *b, const project_t *q, uint32_t magic, uint32_
     memcpy(b + 8, q->g, sizeof q->g);
     b[62] = q->sel; b[63] = q->parts; b[64] = q->phys; b[66] = (uint8_t)np;
     for (t = 0; t < NTRK; t++) {
-        for (i = 0; i < np; i++) {
-            uint32_t id = i < np - 8u ? i : P_E0 + i - (np - 8u);
-            b[pos++] = (uint8_t)(q->t[t].p[id] + 64);
-        }
+        for (i = 0; i < np - 8u; i++)
+            b[pos++] = (uint8_t)(q->t[t].p[i] + 64);
         b[pos++] = q->t[t].engine;
         b[pos++] = q->t[t].preset;
+        for (i = 0; i < 8u; i++)
+            b[pos++] = (uint8_t)(q->t[t].p[P_E0 + i] + 64);
         for (i = 0; i < NSTEP; i++) {
             const step_t *s = &q->t[t].step[i];
             uint32_t r = step_ratchet(s) - 1u, j;
