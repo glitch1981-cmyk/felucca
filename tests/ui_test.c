@@ -1328,6 +1328,11 @@ static int test_marbles_page_ownership(void)
     return bad;
 }
 
+/* Shared helpers used by live-track UI regressions before their definitions below. */
+static void key_down(uint32_t k);
+static void key_up(uint32_t k);
+static uint32_t gated(const track_t *t, uint32_t note);
+
 static int test_generator_page_visibility(void)
 {
     static const char *const names[] = {
