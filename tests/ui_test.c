@@ -8354,93 +8354,53 @@ static int test_click_menu(void)
     ui_power_on();
     frame();
     ok = !ui_rec_prefs && click_mode == CLICK_OFF && click_lvl == 1u && !cin_bars &&
-         str_eq(MI_NAME[MI_CLICK], "CLICK") && str_eq(MI_NAME[MI_CLKLVL], "CLICK LEVEL") && str_eq(MI_NAME[MI_COUNTIN], "COUNT-IN") &&
-         MI_TAB[MI_CLICK] == MTAB_AUDIO && MI_TAB[MI_CLKLVL] == MTAB_AUDIO && MI_TAB[MI_COUNTIN] == MTAB_AUDIO &&
-         menu_get(MI_CLICK) == 0u && menu_get(MI_CLKLVL) == 1u && menu_get(MI_COUNTIN) == 0u;
+         str_eq(MI_NAME[MI_CLICK], "CLICK") && str_eq(MI_NAME[MI_CLKLVL], "CLICK LEVEL") &&
+         MI_TAB[MI_CLICK] == MTAB_AUDIO && MI_TAB[MI_CLKLVL] == MTAB_AUDIO &&
+         MI_TAB[MI_COUNTIN] == 0xFFu && menu_n(MI_COUNTIN) == 0u && !menu_valued(MI_COUNTIN) &&
+         menu_get(MI_CLICK) == 0u && menu_n(MI_CLICK) == 2u &&
+         menu_get(MI_CLKLVL) == 1u && menu_n(MI_CLKLVL) == 3u;
+    for (i = 0; i < 2u; i++)
+        ok &= str_eq(menu_vname(MI_CLICK, i), (const char *[]){"OFF", "ON"}[i]);
     for (i = 0; i < 3u; i++)
-        ok &= str_eq(menu_vname(MI_CLICK, i), (const char *[]){"OFF", "REC", "ON"}[i]) &&
-              str_eq(menu_vname(MI_CLKLVL, i), (const char *[]){"LOW", "MID", "HIGH"}[i]) &&
-              str_eq(menu_vname(MI_COUNTIN, i), (const char *[]){"OFF", "1 BAR", "2 BARS"}[i]);
-    bad += check("MENU > AUDIO: CLICK OFF / REC / ON, CLICK LEVEL LOW / MID / HIGH, COUNT-IN OFF / 1 BAR / 2 BARS; OFF MID OFF by default", ok);
+        ok &= str_eq(menu_vname(MI_CLKLVL, i), (const char *[]){"LOW", "MID", "HIGH"}[i]);
+    bad += check("MENU > AUDIO: CLICK OFF / ON and CLICK LEVEL LOW / MID / HIGH; COUNT-IN retired; OFF / MID by default", ok);
+
     hold(B_HOME);
     ui.menu_sel = MI_LOWCUT; ui.force = 1; ui_draw();
     turn(EN_PRESET, 1); turn(EN_PRESET, 1);
     ok = ui.menu_sel == MI_CLICK;
-    turn(EN_K1, 1); ok &= click_mode == CLICK_REC;
-    turn(EN_K2, 1); ok &= click_mode == CLICK_ON;
-    turn(EN_K2, 1); ok &= click_mode == CLICK_ON;      /* (stops at the end) */
+    turn(EN_K1, 1); ok &= click_mode == CLICK_ON;
+    turn(EN_K1, 1); ok &= click_mode == CLICK_ON;      /* bounded at ON */
+    turn(EN_K1, -1); ok &= click_mode == CLICK_OFF;
     turn(EN_PRESET, 1); ok &= ui.menu_sel == MI_CLKLVL;
     press(B_OCTDN); ok &= click_lvl == 0u;
     press(B_OCTUP); press(B_OCTUP); ok &= click_lvl == 2u;
-    turn(EN_PRESET, 1); ok &= ui.menu_sel == MI_COUNTIN;
-    turn(EN_K4, 1); ok &= cin_bars == 1u;
-    turn(EN_K4, 1); ok &= cin_bars == 2u;
-    turn(EN_PRESET, 1); ok &= ui.menu_sel == MI_TUNE;     /* (1.2: TUNE, AUDIO's last) */
-    turn(EN_PRESET, 1); ok &= ui.menu_sel == MI_LOWCUT;   /* (wraps within AUDIO) */
+    turn(EN_PRESET, 1); ok &= ui.menu_sel == MI_TUNE;   /* COUNT-IN's protocol ID is not in the menu */
+    turn(EN_PRESET, 1); ok &= ui.menu_sel == MI_LOWCUT;
     press(B_HOME);
     ok &= !ui.menu;
-    bad += check("MENU > AUDIO: PRESETS to CLICK, CLICK LEVEL, COUNT-IN, TUNE; knobs / OCT step them, applied at once", ok);
+    bad += check("MENU > AUDIO: CLICK and level edit in place; retired COUNT-IN is skipped; TUNE and SPEAKER EQ remain", ok);
+
     {
         persist_t p;
+        menu_put(MI_CLICK, 1u);
+        menu_put(MI_CLKLVL, 2u);
+        frame();
         settings_export(&p);
         ui_rec_prefs = 0; frame();
-        ok = settings_import(&p, (int)sizeof p) == 1 && (frame(), click_mode == CLICK_ON && click_lvl == 2u && cin_bars == 2u);
-        p.favorites.factory[15][28] = 3u | 3u << 2 | 1u << 4;   /* CLICK and LEVEL no value, COUNT-IN 1 BAR */
+        ok = settings_import(&p, (int)sizeof p) == 1 &&
+             (frame(), click_mode == CLICK_ON && click_lvl == 2u && !cin_bars);
+        p.favorites.factory[15][28] = 3u | 3u << 2 | 1u << 4;   /* retired/invalid values from an older settings record */
         ok &= settings_import(&p, (int)sizeof p) == 1 && p.favorites.factory[15][28] == 1u << 4;
         frame();
-        ok &= click_mode == CLICK_OFF && click_lvl == 1u && cin_bars == 1u;
+        ok &= click_mode == CLICK_OFF && click_lvl == 1u && !cin_bars;
         memset(&p.favorites, 0, sizeof p.favorites);   /* settings from before the favorites (PER3): the defaults */
         p.magic = 0x50455233u;
         ok &= settings_import(&p, (int)(sizeof p - sizeof p.favorites)) == 2 && !ui_rec_prefs;
         frame();
         ok &= click_mode == CLICK_OFF && click_lvl == 1u && !cin_bars;
     }
-    bad += check("CLICK / CLICK LEVEL / COUNT-IN saved and read back; a stored 3 the default; older settings OFF / MID / OFF", ok);
-
-    /* the count-in from the UI */
-    ui_power_on();
-    menu_put(MI_COUNTIN, 1u);
-    go_page(GR_ROLL);
-    frame();
-    press(B_REC);                                       /* (#133: on STEP REC arms step recording, stopped) */
-    ok = (song.rec & 1u) && transport_req == 0u && !live_rec_sel();
-    press(B_PLAY);
-    ok &= transport_req == 1u;
-    events_block(CTL);
-    ok &= seq_counting() && !song.playing && cin_left == 4u && live_rec_sel();
-    frame();
-    {
-        uint16_t now0 = px_at(16, CI_Y + 4), next0 = px_at(16 + 56, CI_Y + 4);
-        ok &= now0 != next0;                            /* the first beat's cell lit, the next not */
-        ui_leds();
-        ok &= (fm1_led[8] & 2u) != 0u;                  /* PLAY's green: on the beat */
-        for (i = 0; i < 400u; i++) events_block(CTL);    /* (~0.3 s: past the first quarter of the beat) */
-        ui_leds();
-        ok &= !(fm1_led[8] & 2u);
-        cin_beat();
-        frame();
-        ok &= cin_left == 3u && px_at(16 + 56, CI_Y + 4) == now0 && px_at(16, CI_Y + 4) == next0;   /* the cell moved */
-        ui_leds();
-        ok &= (fm1_led[8] & 2u) != 0u;
-    }
-    bad += check("count-in from the UI: REC on STEP arms, PLAY counts in (STEP entry paused); 4 3 2 1 on screen; PLAY's green on the beats", ok);
-    press(B_PLAY);
-    ok = transport_req == 2u;
-    events_block(CTL);
-    frame();
-    ok &= !seq_counting() && !song.playing && (song.rec & 1u) && px_at(16, CI_Y + 4) == px_at(16 + 56, CI_Y + 4);
-    bad += check("PLAY while counting in stops it: nothing plays, still armed, the page back", ok);
-    press(B_PLAY);
-    events_block(CTL);
-    ok = seq_counting() && cin_left == 4u;
-    for (i = 0; i < 4u; i++) cin_beat();
-    frame();
-    ok &= !seq_counting() && song.playing && trk[0].seq_idx == 0u && px_at(16, CI_Y + 4) == px_at(16 + 56, CI_Y + 4);
-    bad += check("PLAY armed and stopped: the count-in again; at its end the sequencer plays from step 1, the page back", ok);
-    press(B_PLAY);
-    events_block(CTL);
-    menu_put(MI_COUNTIN, 0u);
-    stop_transport();
+    bad += check("CLICK / CLICK LEVEL persist; retired COUNT-IN and invalid legacy values stay disabled; older settings default OFF / MID", ok);
     return bad;
 }
 
