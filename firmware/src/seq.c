@@ -1544,6 +1544,7 @@ static void mi_marbles_emit_lane(uint32_t lane, uint32_t cv_lane, uint32_t block
 static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance)
 {
     uint32_t samples, beat, step_len, interval, consumed = 0u, remaining, grids_cursor = 0u;
+    uint32_t sample_pos_reciprocal;
     uint64_t total;
     uint8_t grids_block_hits = 0u;
     uint8_t active = (uint8_t)(mi_grids_enabled || mi_marbles_enabled);
@@ -1589,6 +1590,7 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
     if (mi_grids_last_interval && mi_grids_last_interval != interval)
         mi_grids_clock_remainder = (uint32_t)((uint64_t)mi_grids_clock_remainder * interval / mi_grids_last_interval);
     mi_grids_last_interval = interval;
+    sample_pos_reciprocal = samples ? UINT32_MAX / samples : 0u;
     remaining = samples;
     total = (uint64_t)mi_grids_clock_remainder + remaining;
     while (total >= interval) {
@@ -1599,7 +1601,8 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
         remaining -= to_pulse;
         total -= interval;
         mi_grids_clock_remainder = 0u;
-        sample_pos = (uint32_t)(((uint64_t)consumed * block_samples + samples - 1u) / samples);
+        sample_pos = mi_generator_sample_position(
+            consumed, block_samples, samples, sample_pos_reciprocal);
         sample_index = sample_pos ? sample_pos - 1u : 0u;
         if (sample_index >= block_samples)
             sample_index = block_samples - 1u;
