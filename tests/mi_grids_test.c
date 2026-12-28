@@ -134,6 +134,35 @@ static void test_upstream_golden(void)
     check("32-step accent bits match pinned upstream reference", accents_ok);
 }
 
+static void test_bulk_pulse_counter(void)
+{
+    uint32_t gate, state, counter, samples;
+    int equivalent = 1;
+    for (gate = 0; gate < 2u; ++gate) {
+        for (state = 0; state < 3u; ++state) {
+            for (counter = 0; counter < 256u; ++counter) {
+                for (samples = 0; samples <= 64u; ++samples) {
+                    mi_grids_t repeated, bulk;
+                    uint32_t i;
+                    mi_grids_init(&repeated, 1u);
+                    mi_grids_init(&bulk, 1u);
+                    repeated.settings.gate_mode = (uint8_t)gate;
+                    bulk.settings.gate_mode = (uint8_t)gate;
+                    repeated.state = bulk.state = state == 0u ? 0u : state == 1u ? 1u : 0x7Fu;
+                    repeated.pulse_duration_counter = bulk.pulse_duration_counter = (uint8_t)counter;
+                    for (i = 0; i < samples; ++i)
+                        mi_grids_increment_pulse_counter(&repeated);
+                    mi_grids_advance_pulse_counter(&bulk, samples);
+                    if (repeated.pulse_duration_counter != bulk.pulse_duration_counter ||
+                        repeated.state != bulk.state)
+                        equivalent = 0;
+                }
+            }
+        }
+    }
+    check("bulk pulse aging exactly matches per-sample updates, including wrap and gate mode", equivalent);
+}
+
 int main(void)
 {
     mi_grids_t a, b;
@@ -146,6 +175,7 @@ int main(void)
     test_upstream_golden();
     test_upstream_resources();
     test_upstream_map_interpolation();
+    test_bulk_pulse_counter();
 
     mi_grids_init(&a, 0x1234u);
     mi_grids_init(&b, 0x1234u);
