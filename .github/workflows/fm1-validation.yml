@@ -7,6 +7,12 @@ on:
     paths-ignore:
       - FM1_PROJECT_LOG.md
       - docs/**
+  push:
+    branches:
+      - restart/fm1-grids-marbles
+    paths-ignore:
+      - FM1_PROJECT_LOG.md
+      - docs/**
   workflow_dispatch:
 
 permissions:
@@ -22,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [grids, marbles, compiler-rt]
+        suite: [grids, marbles, compiler-rt, web-editor]
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
@@ -33,6 +39,18 @@ jobs:
 
       - name: Set up host compilers
         run: sudo apt-get update && sudo apt-get install -y build-essential
+
+      - name: Set up Node.js for web editor regression
+        if: matrix.suite == 'web-editor'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run web editor and backup regression
+        if: matrix.suite == 'web-editor'
+        run: |
+          node web/test_web.mjs
+          node web/test_backup.mjs
 
       - name: Compile and run original Grids host tests
         if: matrix.suite == 'grids'
