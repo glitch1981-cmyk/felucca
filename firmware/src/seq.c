@@ -1412,6 +1412,7 @@ static void mi_grids_update_enable(void)
         mi_grids_release();
         mi_grids_enabled = enabled;
         if (enabled) {
+            arp_off(t);
             seq_release(t);
             mi_grids_reset(&mi_grids);
         }
