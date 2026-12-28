@@ -920,7 +920,7 @@ static int test_save(void)
     ui_power_on();
     song.playing = 1;
     bad += check("user sound preset writes are refused while the live transport is running",
-                 up_store(0, "X") == 2 && up_used(0));
+                 up_store(2, "X") == 2 && !up_used(2));
     song.playing = 0;
 
     up_store(4, "OLD");
