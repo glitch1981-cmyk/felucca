@@ -32,7 +32,7 @@ static void test_upstream_golden(void)
      * pichenettes/eurorack f4cfa7697095a28d292bff758beb51deb49b5a86. */
     mi_grids_init(&g, 0x68BEu);
     mi_grids_set_drum_settings(&g, 195u, 53u, 229u, density);
-    mi_grids_set_options(&g, MI_GRIDS_DRUMS, 0u, 0u, 0u);
+    mi_grids_set_options(&g, 0u, 0u, 0u);
     for (step = 0; step < MI_GRIDS_STEPS; ++step) {
         uint8_t state;
         mi_grids_tick_clock(&g, 1u);
@@ -111,7 +111,7 @@ int main(void)
 
     mi_grids_reset(&a);
     mi_grids_set_drum_settings(&a, 128u, 128u, 255u, full);
-    mi_grids_set_options(&a, MI_GRIDS_DRUMS, 0u, 0u, 1u);
+    mi_grids_set_options(&a, 0u, 0u, 1u);
     mi_grids_tick_clock(&a, 1u);
     check("swing mode suppresses original per-step perturbation",
           a.part_perturbation[0] == 0u && a.part_perturbation[1] == 0u &&
@@ -119,7 +119,7 @@ int main(void)
 
     mi_grids_reset(&a);
     mi_grids_set_drum_settings(&a, 128u, 128u, 0u, full);
-    mi_grids_set_options(&a, MI_GRIDS_DRUMS, 0u, 0u, 0u);
+    mi_grids_set_options(&a, 0u, 0u, 0u);
     any_hit = 0u;
     for (i = 0; i < 96u && !any_hit; ++i) {
         mi_grids_tick_clock(&a, 1u);
