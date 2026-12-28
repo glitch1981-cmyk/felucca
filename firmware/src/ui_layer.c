@@ -279,6 +279,7 @@ static uint32_t layer_gesture(uint32_t now, uint32_t combo)
     if (ly_down(l)) {
         if (!(*t0 & (LY_OPEN | LY_DEAD)) &&
             (combo || now - (*t0 & ~15u) >= (uint32_t)HOLD_MS[settings_hold % 4u] * 1000u * FM1_TICKS_PER_US)) {
+            lys.dtap = 0;                               /* a hold or combo is not the second tap */
             *t0 |= LY_OPEN | (combo ? LY_COMBO : 0u);
             layer_opened(l);
         }
