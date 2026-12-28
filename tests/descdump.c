@@ -231,10 +231,11 @@ int main(void)
             printf("%s[%d,%d,[", e++ ? "," : "", k < (uint32_t)P_E0 ? 0 : 1, k < (uint32_t)P_E0 ? (int)k : (int)(k - P_E0));
             for (n = 0; n < 64; n++) {
                 int32_t w = param_turn(d, v, 1);
+                if (n)
+                    putchar(',');
                 js_str(d->names[v - d->min]);
                 if (w == v)
                     break;
-                putchar(',');
                 v = w;
             }
             printf("]]");
