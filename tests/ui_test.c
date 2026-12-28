@@ -1521,8 +1521,8 @@ static int test_marbles_note_routing(void)
     int bad = 0, ok;
 
     ui_power_on();
-    trk[1].p[P_VMODE] = VM_MONO;
-    trk[2].p[P_VMODE] = VM_MONO;
+    trk[1].p[P_VOICE] = V_MONO;
+    trk[2].p[P_VOICE] = V_MONO;
     memset(mi_marbles_gate, 0, sizeof mi_marbles_gate);
     memset(mi_marbles_cv, 0, sizeof mi_marbles_cv);
     memset(mi_marbles_gate_active, 0, sizeof mi_marbles_gate_active);
