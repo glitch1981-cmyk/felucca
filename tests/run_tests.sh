@@ -213,8 +213,39 @@ run "package flash boundaries (Python -O, synthetic SDK)" python3 -O tests/fm1pk
 run "#346 fm1_rescue accepts UC25HQ80 (B36014)" python3 tests/fm1_rescue_flash_ids_test.py
 
 $CC -o "$OUT/storage_test" tests/storage_test.c
-$CC -Ibuild/gen -Ifirmware/src -o "$OUT/signed_audio_scaling_test" tests/signed_audio_scaling_test.c -lm
-run "DSP signed arithmetic: fixed DC/lowcut/FM6 vectors and phase wrap" "$OUT/signed_audio_scaling_test"
+# The mixer host simulation now exercises the Marbles audio/event bridge.
+# Build the upstream MI C++ implementation as real objects and link it into
+# both the normal and strict-sanitizer variants of this C host test.
+CXX_BIN="${CXX:-c++}"
+MARBLES_CPP_SOURCES=(
+    firmware/src/mi_marbles.cpp
+    firmware/third_party/mi/marbles/random/t_generator.cc
+    firmware/third_party/mi/marbles/random/x_y_generator.cc
+    firmware/third_party/mi/marbles/random/output_channel.cc
+    firmware/third_party/mi/marbles/random/quantizer.cc
+    firmware/third_party/mi/marbles/random/discrete_distribution_quantizer.cc
+    firmware/third_party/mi/marbles/random/lag_processor.cc
+    firmware/third_party/mi/marbles/ramp/ramp_extractor.cc
+    firmware/third_party/mi/marbles/resources.cc
+    firmware/third_party/mi/stmlib/dsp/units.cc
+    firmware/third_party/mi/stmlib/utils/random.cc
+)
+build_marbles_objects() {
+    local objdir="$1"
+    shift
+    mkdir -p "$objdir"
+    MARBLES_OBJS=()
+    for src in "${MARBLES_CPP_SOURCES[@]}"; do
+        local obj="$objdir/$(basename "${src%.*}").o"
+        $CXX_BIN "$@" -std=c++11 -fno-exceptions -fno-rtti $HALI \
+            -Ifirmware/third_party/mi -c "$src" -o "$obj" || return 1
+        MARBLES_OBJS+=("$obj")
+    done
+}
+build_marbles_objects "$OUT/marbles_obj" -O1
+$CC -Ibuild/gen -Ifirmware/src -c tests/signed_audio_scaling_test.c -o "$OUT/signed_audio_scaling_test.o"
+$CXX_BIN -o "$OUT/signed_audio_scaling_test" "$OUT/signed_audio_scaling_test.o" "${MARBLES_OBJS[@]}" -lm
+run "DSP signed arithmetic and Marbles mixer bridge: fixed DC/lowcut/FM6 vectors and phase wrap" "$OUT/signed_audio_scaling_test"
 
 $CC -Ibuild/gen -Ifirmware/src -o "$OUT/phys_signed_test" tests/phys_signed_test.c -lm
 run "PHYS: signed output and frozen baseline render" "$OUT/phys_signed_test"
@@ -560,7 +591,10 @@ else
     export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}"
     # This regression uses strict ASan/UBSan, without the broad DSP exclusions.
     STRICT_CC="${CC%% *} -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -w $HALI -Ibuild/gen -Ifirmware/src"
-    $STRICT_CC -o "$A/signed_audio_scaling_test_strict" tests/signed_audio_scaling_test.c -lm
+    build_marbles_objects "$A/marbles_obj" -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+    $STRICT_CC -c -o "$A/signed_audio_scaling_test_strict.o" tests/signed_audio_scaling_test.c
+    $CXX_BIN -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer \
+        -o "$A/signed_audio_scaling_test_strict" "$A/signed_audio_scaling_test_strict.o" "${MARBLES_OBJS[@]}" -lm
     run "Strict ASan/UBSan (no exclusions): signed_audio_scaling_test" "$A/signed_audio_scaling_test_strict"
     $STRICT_CC -o "$A/phys_signed_test_strict" tests/phys_signed_test.c -lm
     run "Strict ASan/UBSan (no exclusions): phys_signed_test" "$A/phys_signed_test_strict"
