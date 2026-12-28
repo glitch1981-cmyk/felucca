@@ -1975,8 +1975,15 @@ static int test_menu_tabs(void)
         uint32_t f = mtab_first(t);
         n = mtab_rows(t);
         ok &= n >= 1u && n <= MTAB_ROWS && f < MI_COUNT;
-        for (i = 0; i < MI_COUNT; i++)                  /* its rows in one run */
-            ok &= (MI_TAB[i] == t) == (i >= f && i < f + n);
+        {
+            uint32_t visible = 0;
+            for (i = 0; i < MI_COUNT; i++)
+                if (MI_TAB[i] == t) {
+                    ok &= mtab_row(t, visible) == i;
+                    visible++;
+                }
+            ok &= visible == n;                          /* reserved IDs may leave gaps in the protocol enum */
+        }
         ui.menu_sel = (uint8_t)f;
         ui_prefs = 0;
         ok &= mr_y(n) - mr_gap() + MP_PAD <= MK_Y - 6;
