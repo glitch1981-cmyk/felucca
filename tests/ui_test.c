@@ -7619,12 +7619,10 @@ static int test_layer_lock(void)
         track_t *t;
         ui_power_on();
         t = TSEL;
-        my_steps(t);
-        go_page(GR_ROLL); frame();
-        ui.cursor = 0;
-        press(B_EDIT); press(B_EDIT); frames(100);
-        bad += check("  EDIT on a live page remains an editor-page tap, not a step-clear action",
-                     !ui.lock && !ui.layer && cur_page()->fam == FAM_EDIT);
+        go_title("ENV"); frame();
+        press(B_EDIT); frames(100);
+        bad += check("  EDIT on a live sound page opens the sound editor, not a step action",
+                     !ui.lock && !ui.layer && cur_page()->fam == FAM_EDIT && page_visible(ui.page));
     }
     return bad;
 }
