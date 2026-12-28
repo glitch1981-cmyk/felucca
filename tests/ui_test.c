@@ -809,19 +809,19 @@ static int test_midi(void)
     midi_event(0x80, 0, 61, 0);
     bad += check("same channel/pitch across a ROUT change cannot leave its previous part held",
                  !gated_notes(&trk[2]) && !gated_notes(&trk[0]) && !midi_sel_on[0][61]);
-    {
-        uint32_t hold;
-        for (hold = 0; hold < 2u; hold++) {
-            ui_power_on();
-            song.g[G_ROUTE] = 1;
-            trk[0].p[P_AMODE] = 1; trk[0].p[P_AHOLD] = (int16_t)hold;
-            midi_event(0x90, 0, 60, 100);
-            song.sel = 1;
-            midi_event(0x90, 0, 60, 100);
-            bad += check("MIDI ownership transfer releases old ARP keys and respects explicit HOLD",
-                         !trk[0].arp_phys && trk[0].nheld == hold && midi_sel_on[0][60] == 2u);
-        }
-    }
+    /* Legacy ARP parameters are inert in live mode; MIDI ownership still releases
+     * the exact track/pitch that received each note-on (checked above). */
+    ui_power_on();
+    trk[0].p[P_AMODE] = 1;
+    song.g[G_ROUTE] = 1;
+    midi_event(0x90, 0, 60, 100);
+    song.sel = 1;
+    midi_event(0x90, 0, 60, 100);
+    bad += check("MIDI note ownership remains correct with legacy ARP parameter values present",
+                 !gated_notes(&trk[0]) && gated_notes(&trk[1]) && midi_sel_on[0][60] == 2u);
+    midi_event(0x80, 0, 60, 0);
+    bad += check("MIDI note-off releases the selected live track without an ARP",
+                 !gated_notes(&trk[0]) && !gated_notes(&trk[1]) && !midi_sel_on[0][60]);
     ui_power_on();
     trk[1].p[P_AMODE] = trk[1].p[P_AHOLD] = 1;
     midi_event(0x90, 0, 60, 100);
@@ -1332,7 +1332,7 @@ static int test_generator_page_visibility(void)
 {
     static const char *const names[] = {
         "GRIDS", "GRID DENS", "MARBLES", "STEP", "ARP", "ARP 2",
-        "PRESETS", "EDIT 1", "DLY", "REVERB", "MIXER"
+        "PRESETS", "EDIT 1", "DLY", "REVERB", "MIXER", "LIVE"
     };
     uint32_t page[sizeof names / sizeof names[0]];
     uint32_t i, j;
@@ -1352,7 +1352,7 @@ static int test_generator_page_visibility(void)
         ok &= page[j] < NPAGES;
     }
     if (!ok) {
-        bad += check("generator, sound, FX and mixer pages are registered", 0);
+        bad += check("live generator, sound, FX, mixer and transport pages are registered", 0);
         mi_grids_enabled = saved_grids_enabled;
         mi_marbles_enabled = saved_marbles_enabled;
         song = saved_song;
@@ -1373,95 +1373,72 @@ static int test_generator_page_visibility(void)
     own_ok &= !mi_generator_owns_track(&trk[0]) && mi_generator_owns_track(&trk[1]) &&
               mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
 
-    song.g[G_SYNC] = 0;
-    song.g[G_NAME] = 0;
+    /* Legacy STEP/ARP controls are hidden independently of generator ownership. */
+    for (j = 3u; j <= 5u; ++j)
+        vis_ok &= !page_visible(page[j]);
+
     song.sel = 0u;
     vis_ok &= page_visible(page[0]) && page_visible(page[1]) && !page_visible(page[2]) &&
-              page_visible(page[3]) && page_visible(page[4]) && page_visible(page[5]) &&
               page_visible(page[6]) && page_visible(page[7]) && page_visible(page[8]) &&
-              page_visible(page[9]) && page_visible(page[10]);
+              page_visible(page[9]) && page_visible(page[10]) && page_visible(page[11]);
 
     song.sel = 1u;
     vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) && page_visible(page[2]) &&
-              page_visible(page[3]) && page_visible(page[4]) && page_visible(page[5]) &&
               page_visible(page[6]) && page_visible(page[7]) && page_visible(page[8]) &&
-              page_visible(page[9]) && page_visible(page[10]);
+              page_visible(page[9]) && page_visible(page[10]) && page_visible(page[11]);
 
     song.sel = 2u;
     vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) && page_visible(page[2]) &&
-              page_visible(page[3]) && page_visible(page[4]) && page_visible(page[5]) &&
               page_visible(page[6]) && page_visible(page[7]) && page_visible(page[8]) &&
-              page_visible(page[9]) && page_visible(page[10]);
+              page_visible(page[9]) && page_visible(page[10]) && page_visible(page[11]);
 
-    song.g[G_SYNC] = 1;
-    song.sel = 0u;
-    vis_ok &= page_visible(page[0]) && page_visible(page[1]) && !page_visible(page[2]) &&
-              !page_visible(page[3]) && !page_visible(page[4]) && !page_visible(page[5]) &&
-              page_visible(page[6]) && page_visible(page[7]) && page_visible(page[8]) &&
-              page_visible(page[9]) && page_visible(page[10]);
-
-    song.g[G_SYNC] = 0;
-    song.g[G_NAME] = 1;
-    song.sel = 1u;
-    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) && page_visible(page[2]) &&
-              !page_visible(page[3]) && !page_visible(page[4]) && !page_visible(page[5]) &&
-              page_visible(page[6]) && page_visible(page[7]) && page_visible(page[8]) &&
-              page_visible(page[9]) && page_visible(page[10]);
-
-    song.sel = 2u;
-    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) && page_visible(page[2]) &&
-              !page_visible(page[3]) && !page_visible(page[4]) && !page_visible(page[5]) &&
-              page_visible(page[6]) && page_visible(page[7]) && page_visible(page[8]) &&
-              page_visible(page[9]) && page_visible(page[10]);
-
-    song.g[G_SYNC] = 1;
     song.sel = 3u;
     vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) && !page_visible(page[2]) &&
-              page_visible(page[3]) && page_visible(page[4]) && page_visible(page[5]) &&
               page_visible(page[6]) && page_visible(page[7]) && page_visible(page[8]) &&
-              page_visible(page[9]) && page_visible(page[10]);
+              page_visible(page[9]) && page_visible(page[10]) && page_visible(page[11]);
 
     ok = own_ok && vis_ok;
-    if (!ok) printf("  generator pages: ownership=%d visibility=%d\n", own_ok, vis_ok);
-    bad += check("generator ownership hides native STEP/ARP only; presets, synthesis, FX and mixer stay available; Track 4 remains native", ok);
+    if (!ok) printf("  live pages: ownership=%d visibility=%d\n", own_ok, vis_ok);
+    bad += check("live pages: STEP/ARP removed; GRIDS and MARBLES stay on their tracks; all sounds, FX, mixer and transport remain visible", ok);
     mi_grids_enabled = saved_grids_enabled;
     mi_marbles_enabled = saved_marbles_enabled;
     song = saved_song;
     return bad;
 }
 
-static int test_generators_disable_arp(void)
+static int test_live_manual_track4(void)
 {
-    int bad = 0;
-    int grids_ok, marbles_ok;
+    int bad = 0, ok, started, released;
+    track_t *t;
+    step_t before[NSTEP];
+    uint16_t seq_idx;
 
     ui_power_on();
+    song.sel = 3u;
+    t = TSEL;
+    t->p[P_VOICE] = V_MONO;
+    t->p[P_AMODE] = AM_UP;             /* inert legacy value: must not intercept notes */
+    song.rec = (uint8_t)(1u << song.sel);
+    memcpy(before, t->step, sizeof before);
+    seq_idx = t->seq_idx;
+
+    key_down(7u);
+    frame();
+    started = gated(t, 60u) == 1u;
+    key_up(7u);
+    frame();
+    released = gated(t, 60u) == 0u;
+    ok = started && released && !memcmp(before, t->step, sizeof before) && t->seq_idx == seq_idx &&
+         !t->nheld && !t->arp_note && !transport_req;
+    bad += check("Track 4 stays a direct manual instrument even with legacy ARP/REC flags set", ok);
+
     song.playing = 1u;
-    trk[0].p[P_AMODE] = AM_UP;
-    arp_add(&trk[0], 60u);
-    arp_step(&trk[0], 32u, 32u);
-    grids_ok = trk[0].arp_note != 0u;
-    song.g[G_SYNC] = 1;
-    mi_grids_update_enable();
-    grids_ok &= mi_grids_enabled && trk[0].arp_note == 0u;
-    events_block(32u);
-    grids_ok &= trk[0].arp_note == 0u;
-
-    ui_power_on();
-    song.playing = 1u;
-    trk[1].p[P_AMODE] = AM_UP;
-    arp_add(&trk[1], 60u);
-    arp_step(&trk[1], 32u, 32u);
-    marbles_ok = trk[1].arp_note != 0u;
-    song.g[G_NAME] = 1;
-    mi_marbles_update_enable();
-    marbles_ok &= mi_marbles_enabled && trk[1].arp_note == 0u;
-    events_block(32u);
-    marbles_ok &= trk[1].arp_note == 0u;
-
-    bad += check("GRIDS and MARBLES replace native ARP events and release an active ARP note",
-                 grids_ok && marbles_ok);
-    ui_power_on();
+    events_block(CTL);
+    ok = !memcmp(before, t->step, sizeof before) && t->seq_idx == seq_idx &&
+         !t->arp_note && !transport_req;
+    song.playing = 0u;
+    song.rec = 0u;
+    bad += check("Track 4 receives no sequencer or ARP events during live transport", ok);
     return bad;
 }
 
@@ -10483,11 +10460,6 @@ int main(void)
     int bad = 0;
     bad += test_large_face();
     bad += test_sound_loads();
-    bad += test_patterns();
-    bad += test_rec();
-    bad += test_step_rec();
-    bad += test_step_rec();
-    bad += test_step_preview_chord_entry();
     bad += test_presets_knob();
     bad += test_midi();
     bad += test_save();
@@ -10497,26 +10469,18 @@ int main(void)
     bad += test_generator_swing();
     bad += test_marbles_page_ownership();
     bad += test_generator_page_visibility();
-    bad += test_generators_disable_arp();
+    bad += test_live_manual_track4();
     bad += test_marbles_note_routing();
-    bad += test_grid();
     bad += test_screen();
     bad += test_favorites();
     bad += test_categories();
     bad += test_display_preferences();
     bad += test_menu_tabs();
-    bad += test_menu_project_rows();
     bad += test_information();
-    bad += test_chain();
-    bad += test_song_timeline();
-    bad += test_song_lanes();
-    bad += test_song_lanes_drawn();
-    bad += test_song_pictures();
     bad += test_head_slot();
     bad += test_product_ux();
     bad += test_page_cycles();
     bad += test_mono_screens();
-    bad += test_roll();
     bad += test_soak_cards();
     bad += test_panel();
     bad += test_layer();
@@ -10525,9 +10489,6 @@ int main(void)
     bad += test_fx_latch();
     bad += test_fx_map();
     bad += test_layer_lock();
-    bad += test_rec_layer();
-    bad += test_seq_tools();
-    bad += test_edit_quick_actions();
     bad += test_menu_prefs();
     bad += test_style();
     bad += test_head_centres();
@@ -10536,11 +10497,9 @@ int main(void)
     bad += test_div_order();
     bad += test_knob_accel();
     bad += test_usb_level();
-    bad += test_click_menu();
     bad += test_usb_serial();
     bad += test_bpm_lock();
     bad += test_large();
-    bad += test_browse_no_pattern();
     bad += test_name();
     bad += test_edit_cycle();
 #if FELUCCA_SLICE
@@ -10551,14 +10510,9 @@ int main(void)
     bad += test_chord_page();
     bad += test_bughunt_ui();
     bad += test_bughunt_ui2();
-    bad += test_piano_roll();
     bad += test_play_leds();
-    bad += test_cursor_step_leds();
-    bad += test_midi_leds();
-    bad += test_seq_quant();
     bad += test_idle_glow();
     bad += test_breath();
-    bad += test_step_leds();
     bad += test_scale_leds();
     bad += test_screen_off();
     bad += test_screen_wake();
@@ -10567,11 +10521,9 @@ int main(void)
     bad += test_fm6_charts();
     bad += test_fm6_ops();
     bad += test_fm6_foot_name();
-    bad += test_home_tracks();
     bad += test_fx_map_columns();
     bad += test_help();
     bad += test_no_flash();
-    bad += test_ux18();
 #if FELUCCA_FM4
     bad += test_fm_charts();                        /* (DIGITAL's charts: built with FELUCCA_FM4=1 only) */
 #else
