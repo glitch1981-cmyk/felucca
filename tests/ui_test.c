@@ -6755,16 +6755,24 @@ static int test_scale_leds(void)
     sc = scale_leds(&root);
     ui_leds();
     ok &= !sc && !root && lit_keys(fm1_led_dim) == ALL && !lit_keys(fm1_led_mid);
+    mi_grids_enabled = 1u;
+    mi_grids_gate_mask = 1u;
     open_family(FAM_SEQ);
     frame();
-    for (k = 0; k < NPAGES && cur_page()->graph != GR_ROLL; k++) {
-        open_family(FAM_SEQ);
-        frame();
+    {
+        uint32_t hit = 0u;
+        for (k = 0; k < 27u; ++k)
+            if (kb_map(t, k) == MI_GRIDS_NOTE[0]) {
+                hit = 1u << k;
+                break;
+            }
+        ui_leds();
+        ok &= str_eq(cur_page()->title, "GRIDS") && hit &&
+              key_leds(0) == hit && lit_keys(fm1_led) == hit;
     }
-    ui_leds();
-    ok &= grid_on() && lit_keys(fm1_led_dim) == grid_glow() &&
-          lit_keys(fm1_led_mid) == (grid_beats() & ~key_leds(0));
-    bad += check("#127 a layer, a DRUM track (its keys as before) and the DRUM grid keep their own LEDs", ok);
+    mi_grids_enabled = 0u;
+    mi_grids_gate_mask = 0u;
+    bad += check("#127 the SCL layer and live GRIDS BD gate keep their mapped keyboard LEDs on a DRUM track", ok);
     menu_put(MI_SCLLED, 0);
     ok = !(ui_rec_prefs & 0x40u) && !scale_leds(&root);
     bad += check("#127 SCALE LEDS OFF again: the bit clears", ok);
