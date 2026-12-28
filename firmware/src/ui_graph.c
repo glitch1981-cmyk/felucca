@@ -1157,7 +1157,7 @@ static void page_title(char *ti)
                 k = n;
         }
     str_cpy(ti, pt ? pt : grid_on() && !detail_on() ? "GRID" : pg->title, 12);
-    if (n > 1) {
+    if (n > 1 && !(pg->fam == FAM_SEQ && (pg->id[0] == G_SYNC || pg->id[0] == P_GRIDS_BD))) {
         str_cpy(ti + str_len(ti), " ", 4);
         fmt_int(ti + str_len(ti), (int32_t)k);
         str_cpy(ti + str_len(ti), "/", 4);
