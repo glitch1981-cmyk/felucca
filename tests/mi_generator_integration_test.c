@@ -1,0 +1,212 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* End-to-end host test: original MI generator output -> Felucca track events.
+ * Uses the real Marbles C++ implementation, not hostsim's inert test stub. */
+#define FELUCCA_HOSTSIM_REAL_MARBLES 1
+#define main hostsim_main
+#include "hostsim.c"
+#undef main
+
+static uint32_t failures;
+
+static void expect(const char *name, int ok)
+{
+    printf("MI generator integration: %-68s %s\n", name, ok ? "PASS" : "FAIL");
+    failures += !ok;
+}
+
+static void reset_generator_runtime(void)
+{
+    mi_grids_release();
+    mi_marbles_release();
+    mi_grids_initialized = mi_grids_enabled = mi_grids_gate_mask = 0u;
+    mi_marbles_initialized = mi_marbles_enabled = mi_marbles_reset_pending = 0u;
+    memset(&mi_grids, 0, sizeof mi_grids);
+    memset(mi_marbles_gate_active, 0, sizeof mi_marbles_gate_active);
+    memset(mi_marbles_gate_release_pending, 0, sizeof mi_marbles_gate_release_pending);
+    memset(mi_marbles_clock, 0, sizeof mi_marbles_clock);
+    memset(mi_marbles_gate, 0, sizeof mi_marbles_gate);
+    memset(mi_marbles_cv, 0, sizeof mi_marbles_cv);
+    mi_marbles_note[0] = mi_marbles_note[1] = 60u;
+    mi_generators_was_active = mi_generators_step_index = mi_generators_pulse_in_step = 0u;
+    mi_marbles_clock_fall_pending = 0u;
+    memset(&mi_grids_clock_grid, 0, sizeof mi_grids_clock_grid);
+    memset(&midi_clock, 0, sizeof midi_clock);
+    midi_clock.mode = 0u;
+    memset(midi_arp_grid, 0, sizeof midi_arp_grid);
+    memset(&midi_beat_grid, 0, sizeof midi_beat_grid);
+    transport_req = aud_req = panic_req = 0u;
+    mi_r = mi_w = 0u;
+}
+
+static void setup_tracks(void)
+{
+    uint32_t i;
+    host_tracks_init();
+    for (i = 0; i < NTRK; ++i) {
+        host_preset(&trk[i], ENGI_ANALOG, 0u);
+        trk[i].p[P_VOICE] = V_MONO;
+        mi_gen[i][0] = mi_gen[i][1] = mi_gen[i][2] = 64;
+    }
+    song.g[G_BPM] = 240;
+    song.g[G_CLOCK] = 0;
+    song.playing = 1u;
+}
+
+static int test_grids_track_routing(uint32_t lane, uint8_t expected_note)
+{
+    uint32_t i, blocks, before_seq;
+    uint8_t saw = 0u, wrong = 0u;
+    step_t sentinel;
+    reset_generator_runtime();
+    setup_tracks();
+
+    song.g[G_SYNC] = 1;
+    song.g[G_NAME] = 0;
+    song.g[G_DRLVL] = 64;
+    song.g[G_DRREV] = 64;
+    song.g[G_INFO] = 0;
+    mi_gen[0][0] = lane == 0u ? 127 : 0;
+    mi_gen[0][1] = lane == 1u ? 127 : 0;
+    mi_gen[0][2] = lane == 2u ? 127 : 0;
+
+    /* A sentinel STEP must remain untouched while GRIDS owns Track 1. */
+    {
+        const uint8_t sentinel_note = 126u;
+        put_step(&trk[0], 0u, 1u, &sentinel_note, ST_NOTE, 0u);
+        trk[0].p[P_SLEN] = 7;
+        trk[0].seq_idx = 3u;
+        sentinel = trk[0].step[0];
+        before_seq = trk[0].seq_idx;
+    }
+
+    mi_grids_update_enable();
+    mi_grids.random_state = 0x68BEu;
+    blocks = (beat_samples() * 4u + CTL - 1u) / CTL; /* all 32 Grids steps */
+    for (i = 0; i < blocks; ++i) {
+        events_block(CTL);
+        if (trk[0].mono_note == expected_note)
+            saw = 1u;
+        if (trk[0].mono_note && trk[0].mono_note != expected_note)
+            wrong = 1u;
+    }
+
+    expect(lane == 0u ? "GRIDS BD events reach Track 1 as MIDI 36" :
+           lane == 1u ? "GRIDS SD events reach Track 1 as MIDI 38" :
+                        "GRIDS HH events reach Track 1 as MIDI 42",
+           saw && !wrong);
+    expect("GRIDS does not run or rewrite Track 1 STEP", trk[0].seq_idx == before_seq &&
+           !memcmp(&trk[0].step[0], &sentinel, sizeof sentinel));
+    expect("GRIDS sends no events to Tracks 2, 3 or 4",
+           trk[1].mono_note == 0u && trk[2].mono_note == 0u && trk[3].mono_note == 0u);
+    return saw && !wrong && trk[0].seq_idx == before_seq &&
+           !memcmp(&trk[0].step[0], &sentinel, sizeof sentinel) &&
+           trk[1].mono_note == 0u && trk[2].mono_note == 0u && trk[3].mono_note == 0u;
+}
+
+static int test_marbles_tracks_and_native_track4(void)
+{
+    static const uint8_t track4_note = 60u;
+    static const uint8_t t_step_note = 126u;
+    static const uint8_t x_step_note = 127u;
+    uint32_t i, blocks, t2_seq, t3_seq, sound2, sound3;
+    uint8_t saw_t1 = 0u, saw_t2 = 0u, saw_t4 = 0u;
+    uint8_t wrong_t1 = 0u, wrong_t2 = 0u;
+    int ok;
+
+    reset_generator_runtime();
+    setup_tracks();
+    song.g[G_NAME] = 1;
+    song.g[G_SYNC] = 0;
+    song.g[G_MIDI] = 2; /* original bipolar +/-5 V Y range */
+
+    /* T1/X1 -> Track 2, T2/X3 -> Track 3. Sentinel STEP notes must not play. */
+    trk[1].p[P_M_TMODEL] = 0;   /* original complementary Bernoulli */
+    trk[1].p[P_M_TRANGE] = 1;
+    trk[1].p[P_M_TDEJA] = 0;
+    trk[1].p[P_M_TLEN] = 74;    /* all 75 original LENGTH detents; index 74 = 16 */
+    trk[1].p[P_M_TPW] = 127;
+    trk[1].p[P_M_TPWS] = 0;
+    trk[1].p[P_M_DV] = 0;
+    mi_gen[1][0] = 64; /* T rate */
+    mi_gen[1][1] = 64; /* T bias: both complementary outputs occur */
+    mi_gen[1][2] = 0;  /* T jitter */
+
+    trk[2].p[P_M_XMODE] = 0;
+    trk[2].p[P_M_XRANGE] = 2;
+    trk[2].p[P_M_XSCALE] = 0;
+    trk[2].p[P_M_YSPREAD] = 64;
+    trk[2].p[P_M_YBIAS] = 64;
+    trk[2].p[P_M_YSTEPS] = 0;
+    trk[2].p[P_ED_FX] = 6;
+    mi_gen[2][0] = mi_gen[2][1] = mi_gen[2][2] = 64;
+
+    trk[1].p[P_SLEN] = 7;
+    trk[2].p[P_SLEN] = 7;
+    trk[3].p[P_SLEN] = 7;
+    put_step(&trk[1], 0u, 1u, &t_step_note, ST_NOTE, 0u);
+    put_step(&trk[2], 0u, 1u, &x_step_note, ST_NOTE, 0u);
+    for (i = 0; i < 7u; ++i)
+        put_step(&trk[3], i, 1u, &track4_note, ST_NOTE, 0u);
+    trk[1].seq_idx = 2u;
+    trk[2].seq_idx = 3u;
+    trk[3].seq_idx = 0u;
+    t2_seq = trk[1].seq_idx;
+    t3_seq = trk[2].seq_idx;
+    sound2 = (uint32_t)trk[1].p[P_E0];
+    sound3 = (uint32_t)trk[2].p[P_E0];
+
+    mi_marbles_init(0x13579BDFu, 44100u);
+    mi_marbles_initialized = 1u;
+    mi_marbles_update_enable();
+
+    /* Sixteen quarter notes give the original T ramp extractor time to lock
+     * and let both complementary T outputs trigger their assigned tracks. */
+    blocks = (beat_samples() * 16u + CTL - 1u) / CTL;
+    for (i = 0; i < blocks; ++i) {
+        events_block(CTL);
+        if (trk[1].mono_note && trk[1].mono_note != t_step_note)
+            saw_t1 = 1u;
+        if (trk[2].mono_note && trk[2].mono_note != x_step_note)
+            saw_t2 = 1u;
+        if (trk[1].mono_note == t_step_note)
+            wrong_t1 = 1u;
+        if (trk[2].mono_note == x_step_note)
+            wrong_t2 = 1u;
+        if (trk[3].mono_note == track4_note)
+            saw_t4 = 1u;
+    }
+
+    expect("real Marbles T1/X1 output generates notes on Track 2", saw_t1 && !wrong_t1);
+    expect("real Marbles T2/X3 output generates notes on Track 3", saw_t2 && !wrong_t2);
+    expect("Marbles owns Tracks 2/3 but their native STEP data and cursors stay isolated",
+           trk[1].seq_idx == t2_seq && trk[2].seq_idx == t3_seq &&
+           trk[1].step[0].note[0] == t_step_note && trk[2].step[0].note[0] == x_step_note);
+    expect("native Felucca STEP continues on Track 4 while Marbles runs",
+           saw_t4 && trk[3].seq_idx != 0u);
+    expect("Marbles leaves Track 1 and all manually editable sound parameters alone",
+           trk[0].mono_note == 0u && (uint32_t)trk[1].p[P_E0] == sound2 &&
+           (uint32_t)trk[2].p[P_E0] == sound3);
+
+    song.g[G_NAME] = 0;
+    mi_marbles_update_enable();
+    ok = !mi_marbles_enabled && !mi_marbles_gate_active[0] &&
+         !mi_marbles_gate_active[1] && !mi_marbles_gate_release_pending[0] &&
+         !mi_marbles_gate_release_pending[1] && trk[1].mono_note == 0u &&
+         trk[2].mono_note == 0u;
+    expect("disabling Marbles releases both generated track notes", ok);
+    return saw_t1 && saw_t2 && saw_t4 && !wrong_t1 && !wrong_t2 &&
+           trk[1].seq_idx == t2_seq && trk[2].seq_idx == t3_seq &&
+           trk[3].seq_idx != 0u && ok;
+}
+
+int main(void)
+{
+    int ok = 1;
+    setvbuf(stdout, NULL, _IONBF, 0);
+    ok &= test_grids_track_routing(0u, 36u);
+    ok &= test_grids_track_routing(1u, 38u);
+    ok &= test_grids_track_routing(2u, 42u);
+    ok &= test_marbles_tracks_and_native_track4();
+    puts(ok ? "MI GENERATOR INTEGRATION PASSED" : "MI GENERATOR INTEGRATION FAILED");
+    return ok ? 0 : 1;
+}
