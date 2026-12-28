@@ -2417,7 +2417,7 @@ async function readDevicePreferences(rq, info, names, previous = null) {
 function aliasOf(names, i) {
   if (!names || names[i] == null) return i;
   /* Marbles LENGTH repeats numeric labels intentionally: each index is one of its 75 weighted loop positions. */
-  if (names.length > 32 && names.every((name) => /^\\d+$/.test(name))) return i;
+  if (names.length > 32 && names.every((name) => /^\d+$/.test(name))) return i;
   const k = names[0] === names[i] ? 0 : names.lastIndexOf(names[i]);
   return k >= 0 ? k : i;
 }
