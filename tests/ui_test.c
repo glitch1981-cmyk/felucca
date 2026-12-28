@@ -6263,17 +6263,17 @@ static int test_idle_leds(void)
     ok = host_idle;
     song.playing = 1; frame(); ui_leds();
     ok &= !host_idle;
-    song.playing = 0; song.rec = 1; frame(); ui_leds();
+    song.playing = 0; transport_req = 1; frame(); ui_leds();
+    ok &= !host_idle;                               /* pending live start is active, no REC arming exists */
+    transport_req = 0; ui.menu = 1; frame(); ui_leds();
     ok &= !host_idle;
-    song.rec = 0; ui.menu = 1; frame(); ui_leds();
-    ok &= !host_idle;
-    ui.menu = 0; ui.confirm = CF_CLEAR_SEQ; frame(); ui_leds();
+    ui.menu = 0; ui.confirm = CF_CLEAN_SOUND; frame(); ui_leds();
     ok &= !host_idle;
     ui.confirm = 0; ui.lock = LAYER_GLO; ui.layer = LAYER_GLO; ui_leds();
     ok &= !host_idle;
-    ui.lock = 0; ui.layer = 0; fm1_ms += IDLE_LEDS_MS; ui_leds();   /* (a dialog counts as input, as for SCREEN OFF) */
+    ui.lock = 0; ui.layer = 0; fm1_ms += IDLE_LEDS_MS; ui_leds();   /* dialog / layer ended */
     ok &= host_idle;
-    bad += check("  never while playing, armed, in the menu, a dialog or a layer; back when they end", ok);
+    bad += check("  never while playing, starting transport, in the menu, a dialog or a layer; back when they end", ok);
     menu_put(MI_ANIM, 0); ui_leds();
     ok = !host_idle;
     menu_put(MI_ANIM, 1); ui_leds();
