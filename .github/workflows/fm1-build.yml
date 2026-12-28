@@ -78,7 +78,7 @@ jobs:
           retention-days: 7
 
       - name: Upload flashable package
-        if: always() && steps.build.outcome == 'success'
+        if: success() && steps.build.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: fm1-fwsc-${{ github.sha }}
