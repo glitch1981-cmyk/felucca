@@ -3030,6 +3030,7 @@ static int test_page_cycles(void)
     int16_t p0[P_COUNT];
     uint16_t rw[EV_ROWS];
     /* the cycles: each button's taps, in order */
+    song.sel = 0; song.g[G_SYNC] = 0; song.g[G_NAME] = 0;
     ui_power_on();
     for (i = 0; i < 6u; i++) {
         press(B_SAVE); frames(320);
@@ -6850,6 +6851,9 @@ static int test_layer_knob_leak(void)
     static const uint8_t LL[4] = {LAYER_FX, LAYER_GLO, LAYER_SCL, LAYER_EDIT};
     uint32_t b, sc, pg, fails = 0, arp_fx = 0;
     int bad = 0, ok;
+    perf_latch_on = 0;
+    perf_k[0] = perf_k[1] = perf_k[2] = perf_k[3] = 0;
+    song.sel = 0; song.g[G_SYNC] = 0; song.g[G_NAME] = 0;
     for (b = 0; b < 4u; b++)
         for (sc = 0; sc < 4u; sc++)
             for (pg = 0; pg <= NPAGES; pg++) {          /* every page, HOME last */
@@ -6892,9 +6896,12 @@ static int test_layer_knob_leak(void)
     /* a tap of FX with a knob turned in that frame: a combo, no FX page */
     ui_power_on();
     go_page(GR_ARP);
-    btn_down(B_FX); frame(); lk_turn(1); btn_up(B_FX); frame(); frames(100);
-    bad += check("  FX tapped while a knob turns: no FX page, no ARP change", str_eq(cur_page()->title, "ARP") &&
-                 TSEL->p[P_AMODE] == 0);
+    {
+        int16_t m = TSEL->p[P_AMODE];
+        btn_down(B_FX); frame(); lk_turn(1); btn_up(B_FX); frame(); frames(100);
+        bad += check("  FX tapped while a knob turns: no FX page, no ARP change", str_eq(cur_page()->title, "ARP") &&
+                     TSEL->p[P_AMODE] == m);
+    }
     return bad;
 }
 
@@ -8018,6 +8025,7 @@ static int test_div_order(void)
     int bad = 0, ok = 1;
     uint32_t id, c, k, found = 0;
     static const param_desc_t *const LISTS[] = {&TP[P_SDIV], &TP[P_ARATE], &GP[G_DTIME], &TP[P_SLRATE]};
+    song.sel = 0; song.g[G_SYNC] = 0; song.g[G_NAME] = 0;
     ui_power_on();
     for (k = 0; k < NELEM(LISTS); k++) {           /* left end -> right end: each one shorter than the one before */
         const param_desc_t *d = LISTS[k];
