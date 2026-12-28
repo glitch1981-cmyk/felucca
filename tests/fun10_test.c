@@ -508,21 +508,22 @@ static int formats(void)
      * load by count: SPREAD 0, the INSERT OFF (its defaults), TYPE LP, ENV SYNC OFF, the rest as written */
     for (uint32_t from = P_SPRD; from <= P_ITYPE; from += P_ITYPE - P_SPRD) {
         static project_store_t so;
-        uint32_t pi = 68u, po = 68u, tr, m0, drop = PROJ_BASE_E0 - from;
+        uint32_t src = 68u, dst = 68u, tr, m0, drop = PROJ_BASE_E0 - from;
+        uint32_t old_np = PROJ_BASE_NP - drop;
         memset(&so, 0, sizeof so);
         ok = proj_pack(&st, &a) && !a.t[0].p[P_SPRD] && !a.t[0].p[P_ITYPE] && !a.t[0].p[P_FTYPE] && !a.t[0].p[P_ESYNC];
         memcpy(so.raw, st.raw, 68u);
-        so.raw[66] = (uint8_t)(PROJ_BASE_NP - drop);
+        so.raw[66] = (uint8_t)old_np;
         for (tr = 0; tr < NTRK; tr++) {
-            for (i = 0; i < PROJ_BASE_NP; i++, pi++)
-                if (i < from || i >= PROJ_BASE_E0)
-                    so.raw[po++] = st.raw[pi];
-            memcpy(so.raw + po, st.raw + pi, 2u + NSTEP * 9u);
-            pi += 2u + NSTEP * 9u;
-            po += 2u + NSTEP * 9u;
+            memcpy(so.raw + dst, st.raw + src, from);                                  /* retained common parameters */
+            memcpy(so.raw + dst + from, st.raw + src + PROJ_BASE_E0, 2u);              /* engine and preset */
+            memcpy(so.raw + dst + from + 2u, st.raw + src + PROJ_BASE_E0 + 2u, 8u);    /* E0..E7 */
+            memcpy(so.raw + dst + old_np + 2u, st.raw + src + PROJ_BASE_NP + 2u, NSTEP * 9u);
+            src += PROJ_BASE_NP + 2u + NSTEP * 9u;
+            dst += old_np + 2u + NSTEP * 9u;
         }
-        memcpy(so.raw + po, st.raw + pi, sizeof(chain_config_t) + sizeof(motion_store_t));
-        m0 = po + sizeof(chain_config_t);
+        memcpy(so.raw + dst, st.raw + src, sizeof(chain_config_t) + sizeof(motion_store_t));
+        m0 = dst + sizeof(chain_config_t);
         for (i = 0; i < so.raw[m0]; i++) {
             uint8_t *id = &so.raw[m0 + 4u + 3u * i + 1u];
             if ((*id & 0x7Fu) >= PROJ_BASE_E0)
