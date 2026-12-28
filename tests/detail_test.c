@@ -106,8 +106,12 @@ static int page_cycle(void)
     press(B_SEQ); frames(320);
     ok &= cur_page()->graph == GR_EVENTS && !detail_on();
     press(B_SEQ); frames(320);
+    ok &= str_eq(cur_page()->title, "GRIDS") && !detail_on();
+    press(B_SEQ); frames(320);
+    ok &= str_eq(cur_page()->title, "GRID DENS") && !detail_on();
+    press(B_SEQ); frames(320);
     ok &= str_eq(cur_page()->title, "STEP") && !detail_on();
-    bad += check("SEQ: STEP -> DETAIL (the same cursor) -> AUTOMATION -> STEP", ok);
+    bad += check("SEQ: STEP -> DETAIL -> AUTOMATION -> GRIDS -> GRID DENS -> STEP", ok);
     go_detail();
     {
         char ti[20];
