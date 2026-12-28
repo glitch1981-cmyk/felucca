@@ -243,7 +243,7 @@ build_marbles_objects() {
     done
 }
 build_marbles_objects "$OUT/marbles_obj" -O1
-$CC -Ibuild/gen -Ifirmware/src -c tests/signed_audio_scaling_test.c -o "$OUT/signed_audio_scaling_test.o"
+$CC -DFELUCCA_HOSTSIM_REAL_MARBLES=1 -Ibuild/gen -Ifirmware/src -c tests/signed_audio_scaling_test.c -o "$OUT/signed_audio_scaling_test.o"
 $CXX_BIN -o "$OUT/signed_audio_scaling_test" "$OUT/signed_audio_scaling_test.o" "${MARBLES_OBJS[@]}" -lm
 run "DSP signed arithmetic and Marbles mixer bridge: fixed DC/lowcut/FM6 vectors and phase wrap" "$OUT/signed_audio_scaling_test"
 
@@ -592,7 +592,7 @@ else
     # This regression uses strict ASan/UBSan, without the broad DSP exclusions.
     STRICT_CC="${CC%% *} -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -w $HALI -Ibuild/gen -Ifirmware/src"
     build_marbles_objects "$A/marbles_obj" -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
-    $STRICT_CC -c -o "$A/signed_audio_scaling_test_strict.o" tests/signed_audio_scaling_test.c
+    $STRICT_CC -DFELUCCA_HOSTSIM_REAL_MARBLES=1 -c -o "$A/signed_audio_scaling_test_strict.o" tests/signed_audio_scaling_test.c
     $CXX_BIN -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer \
         -o "$A/signed_audio_scaling_test_strict" "$A/signed_audio_scaling_test_strict.o" "${MARBLES_OBJS[@]}" -lm
     run "Strict ASan/UBSan (no exclusions): signed_audio_scaling_test" "$A/signed_audio_scaling_test_strict"
