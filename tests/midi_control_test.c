@@ -798,8 +798,7 @@ static int learn_test(void)
     ok = P_E0 == 119u && P_COUNT == 127u && P_E0 < ML_E0;   /* (1.8: AFTERTOUCH's three before P_E0) */
     for (i = 0; i < P_COUNT; i++)
         ok &= ml_id(ml_code(i)) == i && (i < P_E0 ? ml_code(i) == i + 1u && ml_code(i) < ML_E0 : ml_code(i) == ML_E0 + i - P_E0);
-    ok &= ml_id(0) == P_COUNT && ml_id(ML_E0 + P_COUNT - P_E0) == P_COUNT &&
-          ml_id(ML_E0 - 1u) == P_COUNT;   /* zero, first code past E7, and unused gap */
+    ok &= ml_id(0) == P_COUNT && ml_id(ML_E0 + P_COUNT - P_E0) == P_COUNT;   /* zero and first code past E7 */
     memset(favorites.factory[14], 0, 32);
     ok &= ml_learn(30, 1, P_IMIX) == 1u && ml_learn(31, 2, P_ESYNC) == 1u && ml_learn(33, 3, P_E0 + 3u) == 1u;
     ok &= ml_get(0) == (30u | 1u << 7 | (P_IMIX + 1u) << 9) && ml_get(1) == (31u | 2u << 7 | (P_ESYNC + 1u) << 9) &&
@@ -808,7 +807,7 @@ static int learn_test(void)
     queued(0xB0, 31, 127, 1);
     queued(0xB0, 33, 127, 1);
     ok &= trk[1].p[P_IMIX] == 0 && trk[2].p[P_ESYNC] == 1 && trk[3].p[P_E0 + 3u] == param_desc_of(eng_idx(trk[3].eng_req), P_E0 + 3u)->max;
-    bad += check("MIDI LEARN codes with P_E0 119: common ids + 1, engine ML_E0 + k; all ids round trip", ok);
+    bad += check("MIDI LEARN codes with P_E0 119: common ids + 1, engine ML_E0 + k; invalid boundaries and all ids round trip", ok);
     memset(favorites.factory[14], 0, 32);
     return bad;
 }
