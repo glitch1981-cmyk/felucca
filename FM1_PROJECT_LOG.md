@@ -6,7 +6,7 @@ Last updated: 2026-12-28
 
 - Repository: `glitch1981-cmyk/felucca`
 - Active working branch: `restart/fm1-grids-marbles`
-- Current verified source commit before this journal update: `688e21444f100e167b2a7cc0af4e231855ee63b2`
+- Current implementation/build checkpoint: `5e7a31d6cf1b3b30f366d05fce6f74a5d539b3e9` (latest CI workflow fixes follow this checkpoint).
 - The repository `main` branch is not the working branch and must not be changed without the user's explicit instruction.
 - This journal is the single current reference for scope, decisions, and verified status. Do not resume superseded branches or architectures.
 
@@ -65,19 +65,21 @@ Both runs are on commit `688e21444f100e167b2a7cc0af4e231855ee63b2`.
 - MARBLES host integration tests: passed.
 - Generator timing tests: passed.
 - FM-1 toolchain and pinned SDK setup: passed.
-- FM-1 firmware/FWSC build: failed at link stage.
-- Current blocking symbol: undefined reference to `__floatsisf` from Mutable Instruments Marbles `BetaDistributionSample(float, float, float)`. This is the signed-integer-to-float compiler runtime helper. The previously added `__floatunsisf` is a different unsigned conversion and does not satisfy this reference.
-- Full host regression and FWSC artifact upload were skipped because the firmware link failed.
-- No flashable FWSC has been produced by this run.
-- The previously observed XIP overrun was 544 bytes before the latest successful host/timing changes and before the current link could complete. The current XIP usage is not yet known; measure it after resolving the linker error. Do not optimize or remove generator features before then.
+- FM-1 firmware/FWSC build: **passed** on `5e7a31d6cf1b3b30f366d05fce6f74a5d539b3e9`.
+- Added the signed conversion helper `__floatsisf` and a host test covering signed edge cases plus 200,000 randomized signed/unsigned conversion pairs; the conversion test passed.
+- Build produced `build/felucca.fwsc` for identity `FM-1_900`, size **612,216 bytes**; application image **577,788 bytes**.
+- Memory report: RAM `.data + .bss` **64,068 / 73,728 bytes**; pool **337,580 / 368,640 bytes**; image/XIP and RAM checks passed. This build no longer reports the earlier 544-byte XIP overflow.
+- Artifact uploaded by build run `52265536652` as `fm1-fwsc-5e7a31d6cf1b3b30f366d05fce6f74a5d539b3e9` (artifact ID `18038735572`, retention through 2027-01-11).
+- Full host regression did not execute because the workflow invoked `tests/run_tests.sh` directly and the file lacks executable permission (`Permission denied`, exit 126). This is a CI invocation issue, not a firmware compile/link error.
+- Both build and validation workflows now invoke the regression script through `bash`; validation workflow is also configured to run on pushes to the active working branch. A fresh full run is required to verify the regression suite and produce a final passing CI result.
+- The package is a CI build artifact, not yet device-tested. Do not call it a verified device-ready release until physical FM-1 installation and testing.
 
 ## Next actions
 
-1. Implement and link the correct `__floatsisf` runtime helper, matching the target compiler ABI and correct signed conversion semantics. Avoid duplicate or incorrect compiler-runtime symbols.
-2. Rerun the GRIDS tests, MARBLES integration tests, timing tests, and complete FM-1 build.
-3. Once linking succeeds, inspect the actual XIP/Flash and RAM reports. Do not optimize yet; record the measured figures first.
-4. Run the full host regression suite and confirm the FWSC artifact is created and downloadable.
-5. Only after the build and tests pass, prepare for physical FM-1 installation and user testing.
+1. Rerun the full workflow after the CI invocation fix and confirm `tests/run_tests.sh` completes through `bash`.
+2. Inspect the full regression results and ensure the FWSC artifact is attached to the successful run.
+3. Keep the measured Flash/RAM report recorded; do not optimize or remove generator features unless the user later approves.
+4. After CI passes, prepare the FWSC for physical FM-1 installation and user testing.
 
 ## Working rule
 
