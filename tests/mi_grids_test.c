@@ -6,6 +6,91 @@
 #include "../firmware/src/mi_grids.h"
 
 static int failures;
+/* The 25 learned rhythm maps are copied from the pinned upstream resources.cc.
+ * Hash every byte so a partial/truncated table cannot hide behind one pattern. */
+extern const uint8_t node_0[], node_1[], node_2[], node_3[], node_4[];
+extern const uint8_t node_5[], node_6[], node_7[], node_8[], node_9[];
+extern const uint8_t node_10[], node_11[], node_12[], node_13[], node_14[];
+extern const uint8_t node_15[], node_16[], node_17[], node_18[], node_19[];
+extern const uint8_t node_20[], node_21[], node_22[], node_23[], node_24[];
+
+static uint32_t hash_bytes(const uint8_t *data, uint32_t n)
+{
+    uint32_t h = 2166136261u, i;
+    for (i = 0; i < n; ++i)
+        h = (h ^ data[i]) * 16777619u;
+    return h;
+}
+
+static void test_upstream_resources(void)
+{
+    static const uint32_t expected[25] = {
+        0x4e2772e1u, 0x8bc6080au, 0x49312dacu, 0x3a2afa03u, 0x2a0ccd0bu,
+        0x9eb0923eu, 0xefd64ab8u, 0x9408208bu, 0xd4e0dad3u, 0x34577bfcu,
+        0xbe6f3b5fu, 0xfa63e16cu, 0x5815b2a6u, 0xe1b42f11u, 0xed94aba9u,
+        0x809fbc26u, 0x00c87386u, 0xa4457666u, 0x98957db6u, 0x227bad8fu,
+        0x26153fa5u, 0xface8671u, 0xcd0ac409u, 0xf5edef06u, 0x42c16b4eu
+    };
+    static const uint8_t *const nodes[25] = {
+        node_0, node_1, node_2, node_3, node_4, node_5, node_6, node_7, node_8,
+        node_9, node_10, node_11, node_12, node_13, node_14, node_15, node_16,
+        node_17, node_18, node_19, node_20, node_21, node_22, node_23, node_24
+    };
+    uint32_t i;
+    int ok = 1;
+    for (i = 0; i < 25u; ++i) {
+        uint32_t got = hash_bytes(nodes[i], 96u);
+        if (got != expected[i]) {
+            printf("  node_%u hash: %08x != %08x\\n", (unsigned)i, got, expected[i]);
+            ok = 0;
+        }
+    }
+    check("all 25 x 96-byte rhythm maps match pinned upstream resources", ok);
+}
+
+/* Golden hashes generated from upstream PatternGenerator::ReadDrumMap and
+ * EvaluateDrums at a 9 x 9 X/Y grid. Randomness is zero here so these vectors
+ * isolate all map interpolation and the three independent density thresholds. */
+static void test_upstream_map_interpolation(void)
+{
+    static const uint8_t coords[9] = {0u, 32u, 64u, 96u, 128u, 160u, 192u, 224u, 255u};
+    static const uint8_t density[MI_GRIDS_PARTS] = {64u, 128u, 192u};
+    static const uint32_t expected[81] = {
+        0xb0d49bdbu, 0x2dcb9c35u, 0xd6a772f5u, 0xd663c311u, 0xd7ad0df5u, 0x1db86921u, 0xb1f06a21u, 0x60a36317u, 0x36bef748u,
+        0xc89f7005u, 0x28ed9981u, 0xe5c8c3bcu, 0xed804b55u, 0x8bba17c3u, 0x08530805u, 0xd9bbd371u, 0x45f2fb14u, 0x3c79ec9cu,
+        0xcafa1c27u, 0xffbf2ed5u, 0x248e0f7au, 0xa60b7b47u, 0xe0d0aca3u, 0xb0348c73u, 0x9b471201u, 0x90c2aceeu, 0xe308d9cbu,
+        0x459ed9ceu, 0x10f1f1eau, 0x754d6383u, 0xe1d3f8e7u, 0x6f117635u, 0x601f3327u, 0xb1685677u, 0x5a904395u, 0x3996b6fcu,
+        0xdfa426a1u, 0x0abe31ceu, 0x3925bc74u, 0x33f09185u, 0xdf68a067u, 0x1a47e8f7u, 0x5d51920eu, 0x6d034b05u, 0x73f07d53u,
+        0x877912c5u, 0xce860758u, 0x41ba6e8cu, 0x67647188u, 0x9507c993u, 0x809373d3u, 0xb35af785u, 0xc8d07f37u, 0xbb7113a3u,
+        0x3b371befu, 0x33eafe61u, 0xed50982fu, 0xb4f3f94du, 0x94a1f060u, 0x5058f177u, 0xafbd65bau, 0xe7d5c3beu, 0x227e0b77u,
+        0xead5ef83u, 0x27f98bb7u, 0xe37627e3u, 0x83b420c8u, 0xd0312523u, 0x1822eeacu, 0xd594688cu, 0xa48d1c1au, 0x2978035cu,
+        0x9895d6dcu, 0x5f4c96f8u, 0xc6ff6f75u, 0x48f0b131u, 0x907f74e6u, 0x47ca7d07u, 0xb4dd73f0u, 0x5cdb375bu, 0x33287e0bu
+    };
+    uint32_t yi, xi;
+    int ok = 1;
+    for (yi = 0; yi < 9u; ++yi) {
+        for (xi = 0; xi < 9u; ++xi) {
+            mi_grids_t g;
+            uint32_t step, h = 2166136261u;
+            mi_grids_init(&g, 0x68BEu);
+            mi_grids_set_drum_settings(&g, coords[xi], coords[yi], 0u, density);
+            mi_grids_set_options(&g, 0u, 0u, 0u);
+            for (step = 0; step < MI_GRIDS_STEPS; ++step) {
+                mi_grids_tick_clock(&g, 1u);
+                h = (h ^ (mi_grids_state(&g) & 0x3Fu)) * 16777619u;
+                mi_grids_tick_clock(&g, 1u);
+                mi_grids_tick_clock(&g, 1u);
+            }
+            if (h != expected[yi * 9u + xi]) {
+                printf("  map X=%u Y=%u hash: %08x != %08x\\n",
+                       coords[xi], coords[yi], h, expected[yi * 9u + xi]);
+                ok = 0;
+            }
+        }
+    }
+    check("81 upstream X/Y interpolation points preserve 32-step gates and accents", ok);
+}
+
 
 static void check(const char *name, int ok)
 {
@@ -56,6 +141,8 @@ int main(void)
     uint8_t any_hit = 0u;
 
     test_upstream_golden();
+    test_upstream_resources();
+    test_upstream_map_interpolation();
 
     mi_grids_init(&a, 0x1234u);
     mi_grids_init(&b, 0x1234u);
