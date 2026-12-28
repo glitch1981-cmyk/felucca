@@ -113,7 +113,8 @@ static uint32_t rp_get(uint32_t f)                     /* a field as the MENU st
 {
     uint32_t v = (ui_rec_prefs >> (2u * f)) & 3u;
     v = v == 3u ? 0u : v;
-    return f == RP_LEVEL ? (v == 0u ? 1u : v == 1u ? 0u : 2u) : v;   /* (LEVEL: LOW MID HIGH, MID stored as 0) */
+    return f == RP_CLICK ? (v == 2u ? 1u : 0u) :
+           f == RP_LEVEL ? (v == 0u ? 1u : v == 1u ? 0u : 2u) : v;   /* legacy CLICK REC (1) maps to OFF */
 }
 static void rp_apply(void)                             /* the settings into click.c / seq.c (every frame: ui_input) */
 {
