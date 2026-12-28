@@ -52,6 +52,18 @@ static const struct { const char *title, *hint; } HELP_PAGE[] = {
     {"STEP", "[REC]WRITE[K1]STEP[SEQ]DETAIL"},   /* (1.5.1: SEQ to DETAIL; 1.8: the keys write once armed) */
     {"DETAIL", "[PRESETS]STEP[K1]CHANCE, 1:4, FILL"},   /* (1.5.5: the conditions past 100 %) */
     {"AUTOMATION", "[K1]ROW[OCT+]DO[EDIT]DELETE"},
+    {"GRIDS", "[K1]ON/OFF[K2]MAP X[K3]MAP Y[K4]RAND"},
+    {"GRID DENS", "[K1]BD[K2]SD[K3]HH"},
+    {"MARBLES", "[K1]ON/OFF"},
+    {"MARBLES T", "[K1]RATE[K2]BIAS[K3]JITTER"},
+    {"MARBLES T2", "[K1]MODEL[K2]RANGE[K3]DEJA[K4]LENGTH"},
+    {"MARBLES T3", "[K1]PULSE[K2]PW STD"},
+    {"MARBLES T4", "[K1]DEJA VU"},
+    {"MARBLES X", "[K1]SPREAD[K2]BIAS[K3]STEPS"},
+    {"MARBLES X2", "[K1]MODE[K2]RANGE"},
+    {"MARBLES X3", "[K1]SCALE"},
+    {"MARBLES Y", "[K1]SPREAD[K2]BIAS[K3]STEPS[K4]DIV"},
+    {"MARBLES Y2", "[K1]VOLTAGE RANGE"},
     {"MIXER", "[K4]MUTE[ALGO]TRACK[HOME]CLOCK"},
     {"CLOCK", "[SELECT]TEMPO[GLO]HOLD: TAP"},
 };
