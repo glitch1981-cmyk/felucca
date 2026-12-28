@@ -1373,32 +1373,32 @@ static int test_generator_page_visibility(void)
     song.sel = 0u;
     vis_ok &= page_visible(page[0]) && page_visible(page[1]) &&
               !page_visible(page[2]) && page_visible(page[3]) &&
-              !!page_visible(page[4]) && page_visible(page[5]);
+              page_visible(page[4]) && page_visible(page[5]);
 
     song.sel = 1u;
     vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) &&
               page_visible(page[2]) && page_visible(page[3]) &&
-              !!page_visible(page[4]) && page_visible(page[5]);
+              page_visible(page[4]) && page_visible(page[5]);
 
     song.sel = 2u;
     vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) &&
               page_visible(page[2]) && page_visible(page[3]) &&
-              !!page_visible(page[4]) && page_visible(page[5]);
+              page_visible(page[4]) && page_visible(page[5]);
 
     song.g[G_SYNC] = 1;
     song.sel = 0u;
-    vis_ok &= !page_visible(page[3]) && !!page_visible(page[4]) && page_visible(page[5]);
+    vis_ok &= !page_visible(page[3]) && !page_visible(page[4]) && page_visible(page[5]);
     song.g[G_SYNC] = 0;
     song.g[G_NAME] = 1;
     song.sel = 1u;
-    vis_ok &= !page_visible(page[3]) && !!page_visible(page[4]) && page_visible(page[5]);
+    vis_ok &= !page_visible(page[3]) && !page_visible(page[4]) && page_visible(page[5]);
     song.sel = 2u;
-    vis_ok &= !page_visible(page[3]) && !!page_visible(page[4]) && page_visible(page[5]);
+    vis_ok &= !page_visible(page[3]) && !page_visible(page[4]) && page_visible(page[5]);
 
     ok = own_ok && vis_ok;
     if (!ok) printf("  generator page debug: ownership=%d visibility=%d grids=%u marbles=%u\n",
                     own_ok, vis_ok, (unsigned)mi_grids_enabled, (unsigned)mi_marbles_enabled);
-    bad += check("Grids owns only Track 1; Marbles owns only Tracks 2/3; pages hide STEP but keep ARP/MIXER", ok);
+    bad += check("Grids owns Track 1; Marbles owns Tracks 2/3; owned tracks hide native STEP/ARP but keep generator and mixer pages", ok);
     mi_grids_enabled = saved_grids_enabled;
     mi_marbles_enabled = saved_marbles_enabled;
     song = saved_song;
