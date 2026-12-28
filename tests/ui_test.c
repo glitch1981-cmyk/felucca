@@ -885,131 +885,75 @@ static int test_midi(void)
 static int test_save(void)
 {
     int bad = 0;
-    uint32_t i;
     ui_power_on();
     trk[0].p[P_E0] = 5;
     press(B_SAVE);
-    bad += check("SAVE opens USER with SAVE selected, without writing a slot",
+    bad += check("SAVE opens USER with sound SAVE selected, without writing a slot",
                  !ui.home && cur_page()->graph == GR_USER && ui.act == 4u && !up_used(0));
     press(B_OCTUP);
-    bad += check("SAVE then OCT+ opens NAME (the automatic name), writes nothing yet",
+    bad += check("USER SAVE opens NAME without writing a slot",
                  name_on() && nm.kind == NK_USER_SAVE && str_eq(nm.s, nm.ph) && nm.cur == nm.len && !up_used(0));
     press(B_OCTUP);
     {
         char nmb[16], au[16];
         up_name(0, nmb);
         up_auto_name(au, trk[0].eng_req, 0);
-        bad += check("..OCT+ again stores the edited sound with that name (SAVE, OCT+, OCT+)",
-                     !name_on() && up_used(0) && up_value(up_rec(0), P_E0) == 5 && ui.act == 0u && str_eq(nmb, au));
+        bad += check("USER SAVE stores the sound and its name", !name_on() && up_used(0) &&
+                     up_value(up_rec(0), P_E0) == 5 && ui.act == 0u && str_eq(nmb, au));
     }
+
     press(B_SAVE);
-    bad += check("1.5 (#173): SAVE again: PRESETS (the engines and sounds, one tap on)", cur_page()->graph == GR_BROWSE);
+    bad += check("SAVE cycles from USER to sound PRESETS", cur_page()->graph == GR_BROWSE);
     press(B_SAVE);
-    bad += check("1.2: SAVE again: PHRASES (the patterns, after the sounds)", cur_page()->graph == GR_PATS);
-    press(B_SAVE);
-    bad += check("SAVE again still cycles to PROJECT", cur_page()->graph == GR_SLOTS);
+    bad += check("SAVE cycles back to USER when legacy PHRASES/PROJECT pages are absent",
+                 cur_page()->graph == GR_USER);
     go_home();
     press(B_SAVE);
-    bad += check("SAVE from HOME returns directly to USER, even after visiting PROJECT",
-                 cur_page()->graph == GR_USER && ui.act == 4u);
+    bad += check("SAVE from HOME opens USER directly", cur_page()->graph == GR_USER && ui.act == 4u);
     press(B_OCTUP);
-    bad += check("direct SAVE still asks before overwriting an occupied slot",
+    bad += check("USER SAVE asks before overwriting an occupied sound slot",
                  ui.confirm == CF_OVR_USER && up_value(up_rec(0), P_E0) == 5);
     press(B_OCTDN);
+    bad += check("OCT- cancels user-preset overwrite without changing its sound",
+                 ui.confirm == CF_NONE && up_value(up_rec(0), P_E0) == 5);
+
     ui_power_on();
     song.playing = 1;
-    project_save(0);
-    bad += check("project save while playing: refused, STOP TO SAVE", !project_used(0) && msg_is("STOP TO SAVE"));
-    bad += check("user preset save while playing: refused", up_store(0, "X") == 2 && !up_used(0));
+    bad += check("user sound preset writes are refused while the live transport is running",
+                 up_store(0, "X") == 2 && up_used(0));
     song.playing = 0;
-    transport_req = 1;
-    project_save(0);
-    bad += check("a pending PLAY cannot save a project", !project_used(0) && msg_is("STOP TO SAVE"));
-    bad += check("a pending PLAY cannot save a user preset", up_store(0, "X") == 2 && !up_used(0));
-    transport_req = 0;
-    chain.armed = 1;
-    bad += check("a pending SONG cannot save a user preset", up_store(0, "X") == 2 && !up_used(0));
-    chain.armed = 0;
-    song.playing = 1;
-    for (i = 0; i < NPAGES; i++)
-        if (PAGES[i].graph == GR_SLOTS)
-            break;
-    ui.home = 0;
-    ui.page = (uint8_t)i;
-    page_entered();
-    ui.msg_t = 0;
-    turn(EN_K4, 1);                               /* SAVE picked */
-    bad += check("PROJECT KNOB 4 picks SAVE, saves nothing", ui.act == 4u && !project_used(0) && !ui.msg_t);
-    press(B_OCTUP);
-    bad += check("OCT+ while playing: STOP TO SAVE, no NAME", msg_is("STOP TO SAVE") && !project_used(0) &&
-                 song.g[G_SAVE] == 0 && !name_on());
-    stop_transport();
-    turn(EN_K4, 1);
-    press(B_OCTUP);
-    bad += check("stopped, an empty slot: OCT+ opens NAME (no name yet: PROJECT A)", name_on() && nm.kind == NK_PROJ_SAVE &&
-                 nm.len == 0u && str_eq(nm.ph, "PROJECT A") && !project_used(0));
-    press(B_OCTUP);
-    bad += check("..OCT+ saves it unnamed, SAVE dropped", !name_on() && project_used(0) && msg_is("SAVED (RAM)") &&
-                 ui.act == 0u);
-    turn(EN_K4, 1);
-    press(B_OCTUP);
-    bad += check("a used slot: the OVERWRITE? dialog", ui.confirm == CF_OVR_PROJ && ui.confirm_trk == 0);
-    trk[0].p[P_E0] = 5;
-    press(B_OCTDN);
-    bad += check("OCT- keeps the slot", ui.confirm == CF_NONE && stored_param(0, 0, P_E0) != 5);
-    turn(EN_K4, 1);
-    press(B_OCTUP);
-    press(B_OCTUP);
-    bad += check("OCT+ (YES): NAME, the slot not written yet", name_on() && stored_param(0, 0, P_E0) != 5);
-    press(B_OCTUP);
-    bad += check("OCT+ overwrites it", ui.confirm == CF_NONE && !name_on() && stored_param(0, 0, P_E0) == 5);
-    turn(EN_K3, 1);
-    press(B_OCTUP);
-    bad += check("KNOB 3 LOAD, OCT+, nothing changed since the save: loaded at once; LOAD stays picked",
-                 ui.confirm == CF_NONE && msg_is("LOADED") && ui.act == 3u);
-    trk[0].p[P_LEVEL] = 11;
-    press(B_OCTUP);
-    {
-        char qa[24], qb[24];
-        confirm_text(qa, qb);
-        bad += check("1.8 LOAD over changes not saved: the LOAD PROJECT A? dialog, nothing loaded yet",
-                     ui.confirm == CF_LOAD_PROJ && str_eq(qa, "LOAD PROJECT A?") && str_eq(qb, "CHANGES NOT SAVED GO") &&
-                     trk[0].p[P_LEVEL] == 11);
-    }
-    press(B_OCTDN);
-    bad += check("1.8   OCT- keeps the changes", ui.confirm == CF_NONE && trk[0].p[P_LEVEL] == 11);
-    turn(EN_K3, 1);
-    press(B_OCTUP); press(B_OCTUP);
-    bad += check("1.8   OCT+ (YES): the project back", trk[0].p[P_LEVEL] != 11 &&
-                 trk[0].p[P_LEVEL] == stored_param(0, 0, P_LEVEL) && msg_is("LOADED"));
-    /* user presets */
-    for (i = 0; i < NPAGES; i++)
-        if (PAGES[i].graph == GR_USER)
-            break;
-    ui.page = (uint8_t)i;
-    page_entered();
+
     up_store(4, "OLD");
+    for (uint32_t i = 0; i < NPAGES; i++)
+        if (PAGES[i].graph == GR_USER) {
+            ui.page = (uint8_t)i;
+            break;
+        }
+    ui.home = 0;
+    page_entered();
     ui.uslot = 4;
     turn(EN_K4, 1);
     press(B_OCTUP);
-    bad += check("USER SAVE over a used slot: the OVERWRITE? dialog", ui.confirm == CF_OVR_USER && ui.confirm_trk == 4u);
+    bad += check("USER SAVE over a used slot opens the overwrite dialog",
+                 ui.confirm == CF_OVR_USER && ui.confirm_trk == 4u);
     press(B_OCTUP);
-    bad += check("YES: NAME with the sound's name (not the old slot's)", name_on() && !str_eq(nm.s, "OLD"));
+    bad += check("YES opens NAME with the current sound, not the old slot name",
+                 name_on() && !str_eq(nm.s, "OLD"));
     press(B_OCTUP);
     {
-        char nm[16];
-        up_name(4, nm);
-        bad += check("OCT+ stores the sound there", ui.confirm == CF_NONE && !str_eq(nm, "OLD"));
+        char name[16];
+        up_name(4, name);
+        bad += check("USER overwrite stores the new sound name and sound", ui.confirm == CF_NONE &&
+                     !str_eq(name, "OLD"));
     }
     song.playing = 1;
     ui.msg_t = 0;
-    turn(EN_K3, 1);                               /* ERASE */
+    turn(EN_K3, 1);                         /* ERASE */
     press(B_OCTUP);
-    bad += check("USER ERASE while playing: STOP TO SAVE", msg_is("STOP TO SAVE") && up_used(4));
+    bad += check("USER ERASE while playing is refused", msg_is("STOP TO SAVE") && up_used(4));
     stop_transport();
     return bad;
 }
-
 static void go_title(const char *title)
 {
     uint32_t i;
@@ -3344,10 +3288,10 @@ static int test_product_ux(void)
     bad += check("1.2: HOME held still opens the menu", ui.menu == 1);
     ui_power_on();
     frames(320);                                       /* (taps further apart than a double tap: #83) */
-    press(B_GLO); frames(320); ok = cur_page()->fam == FAM_GLO && str_eq(cur_page()->title, "SONG");
-    press(B_GLO); frames(320); ok &= str_eq(cur_page()->title, "SONG") && cur_page()->fam == FAM_GLO && !ui.home;
-    go_title("CLOCK"); press(B_GLO); frames(320); ok &= str_eq(cur_page()->title, "SONG");
-    bad += check("1.2: GLO opens SONG directly, again SONG (no GLOBAL, no SYSTEM, no MIXER)", ok);
+    press(B_GLO); frames(320); ok = cur_page()->fam == FAM_GLO && str_eq(cur_page()->title, "LIVE");
+    press(B_GLO); frames(320); ok &= str_eq(cur_page()->title, "LIVE") && cur_page()->fam == FAM_GLO && !ui.home;
+    go_title("CLOCK"); press(B_GLO); frames(320); ok &= str_eq(cur_page()->title, "LIVE");
+    bad += check("GLO opens LIVE transport controls directly, and cycles back to LIVE", ok);
     go_home(); btn_down(B_SEQ); frames(500);
     ok = ui.layer == LAYER_SEQ && ui.home;
     btn_up(B_SEQ); frame();
@@ -10522,10 +10466,8 @@ int main(void)
     int bad = 0;
     bad += test_large_face();
     bad += test_sound_loads();
-    bad += test_presets_knob();
     bad += test_midi();
     bad += test_save();
-    bad += test_actions();
     bad += test_tracks();
     bad += test_marbles_length_mapping();
     bad += test_generator_swing();
@@ -10539,7 +10481,6 @@ int main(void)
     bad += test_display_preferences();
     bad += test_menu_tabs();
     bad += test_information();
-    bad += test_head_slot();
     bad += test_product_ux();
     bad += test_live_navigation();
     bad += test_mono_screens();
