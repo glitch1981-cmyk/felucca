@@ -1655,7 +1655,7 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
         uint8_t t_model = (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 5);
         uint8_t t_requested_range = (uint8_t)clamp(trk[1].p[P_M_TRANGE], 0, 2);
         uint8_t deja_modes = (uint8_t)clamp(trk[1].p[P_M_TDEJA], 0, 8);
-        uint16_t t_bpm = (uint16_t)clamp(song.g[G_BPM], 40, 240);
+        uint16_t t_bpm = mi_generator_bpm_from_beat_samples(beat);
         uint8_t t_range = mi_generator_marbles_range_limit(t_requested_range, t_bpm, t_model);
         uint8_t t_rate = mi_generator_marbles_rate_limit(
             (uint8_t)clamp(mi_gen[1][0], 0, 127),
@@ -1695,7 +1695,7 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
             trk[1].marbles_y = trk[2].marbles_y = y;
         }
         mi_marbles_emit_lane(0u, 0u, block_samples); /* T1 + X1 -> Track 2 */
-        mi_marbles_emit_lane(1u, 2u, block_samples); /* T3 + X3 -> Track 3 */
+        mi_marbles_emit_lane(1u, 2u, block_samples); /* T2 + X3 -> Track 3 */
     }
 }
 
