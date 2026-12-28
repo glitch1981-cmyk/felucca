@@ -29,6 +29,5 @@ static inline CMP_RESULT __geXf2__(fp_t a, fp_t b) {
 long __lesf2(fp_t a, fp_t b) { return __leXf2__(a,b); }
 long __gesf2(fp_t a, fp_t b) { return __geXf2__(a,b); }
 long __ltsf2(fp_t a, fp_t b) { return __leXf2__(a,b); }
-long __gtsf2(fp_t a, fp_t b) { return __geXf2__(a,b); }
 long __eqsf2(fp_t a, fp_t b) { return __leXf2__(a,b); }
 long __nesf2(fp_t a, fp_t b) { return __leXf2__(a,b); }
