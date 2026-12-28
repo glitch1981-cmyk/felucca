@@ -796,22 +796,41 @@ static void note_name(char *b, uint32_t n)
  * and SYSTEM in 1.2), or not shown for this track, gives the family's first */
 static void open_family(uint32_t fam)
 {
-    if (!ui.home && cur_page()->fam == fam) {          /* same button again: next page */
+    uint32_t target = NPAGES;
+    if (fam >= FAM_COUNT)
+        return;
+    if (!ui.home && cur_page()->fam == fam) {          /* same button again: next available page */
         uint32_t n, i = ui.page;
         for (n = 0; n < NPAGES; n++) {
             i = (i + 1u) % NPAGES;
-            if (PAGES[i].fam == fam && page_visible(i)) break;
+            if (PAGES[i].fam == fam && page_visible(i)) {
+                target = i;
+                break;
+            }
         }
-        ui.page = (uint8_t)i;
     } else if (fam == FAM_SAVE) {
         uint32_t i;
-        for (i = 0; i < NPAGES; i++)
-            if (PAGES[i].graph == GR_USER) break;
-        ui.page = (uint8_t)i;                         /* SAVE enters the sound save screen directly */
+        for (i = 0; i < NPAGES; i++) {
+            if (PAGES[i].graph == GR_USER && page_visible(i)) {
+                target = i;
+                break;
+            }
+        }
     } else {
         uint32_t i = ui.fam_last[fam];
-        ui.page = (uint8_t)(i && i < NPAGES && PAGES[i].fam == fam && page_visible(i) ? i : page_first(fam));
+        if (i && i < NPAGES && PAGES[i].fam == fam && page_visible(i)) {
+            target = i;
+        } else {
+            i = page_first(fam);
+            if (i < NPAGES && PAGES[i].fam == fam && page_visible(i))
+                target = i;
+        }
     }
+    if (target >= NPAGES) {
+        ui_message("NO SECTION");
+        return;
+    }
+    ui.page = (uint8_t)target;
     ui.fam_last[fam] = ui.page;
     ui.home = 0;
     page_entered();

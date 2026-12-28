@@ -10497,6 +10497,14 @@ static int test_live_navigation(void)
     open_family(FAM_TRK);
     ok &= str_eq(cur_page()->title, "CLOCK");
 
+    /* Families with no page for the selected track must not fall through to ENV (page 0). */
+    song.sel = 0u;
+    open_family(FAM_ARP);
+    ok &= str_eq(cur_page()->title, "CLOCK") && msg_is("NO SECTION");
+    song.sel = 3u;
+    open_family(FAM_SEQ);
+    ok &= str_eq(cur_page()->title, "CLOCK") && msg_is("NO SECTION");
+
     for (i = 0u; i < NPAGES; ++i) {
         uint8_t graph = PAGES[i].graph;
         if (graph == GR_ROLL || graph == GR_EVENTS || graph == GR_ARP ||
