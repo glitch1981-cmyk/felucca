@@ -410,26 +410,15 @@ static __attribute__((noinline)) uint32_t arp_pick(track_t *t, uint32_t *list, u
  * gate counts down by (real time when the external transport stops: a tapped or latched note still ends) */
 static volatile uint32_t beat_pos, beat_n;      /* samples into the beat, the beat of the bar (0..3) */
 
-/* the metronome (click.c) and the count-in (1.1, Discussion #131). The click follows the song tempo's quarter notes
- * (BPM, or the external clock's 24 pulses), 4 to the bar, the first accented, whatever a track's DIV or SWING: a beat is
- * four 1/16 steps as the sequencer counts them (click_beat_len: 4 x div_samples(1/16), which may be a few samples
- * shorter than beat_samples, so the click never drifts from the 1/16 tracks it is recorded against). clk_pos and
- * clk_step count the 1/16 steps as seq_tick counts a 1/16 track's (and midi_clock_pulse rescales clk_pos with them when
- * an external clock's tempo moves): CLK_START at seq_start clicks the first beat in the block step 0 starts in, and
- * beat k in the block a 1/16 track's step 4k starts in (every 4th step; step 0 of 16, the bar's first, accented).
- * The count-in: with MENU > COUNT-IN on, PLAY from stop with a track armed (REC while stopped starts PLAY too) on
- * the internal clock counts cin_total beats first (1 or 2 bars, clicked whatever CLICK is), then
- * starts the sequencer at step 1 exactly that many beats later (song.playing stays 0 until then: nothing plays or
- * records; the keys sound). A note into an armed track in the count-in's last eighth (the second half of its last
- * beat) is recorded onto step 1 when it starts (cin_keep, cin_flush), held on or let go as it was. An external clock
- * never counts in (its Start starts). STOP (seq_stop) cancels it. */
+/* The metronome follows the shared transport's quarter notes (BPM or 24-PPQN external clock),
+ * independently of track DIV and SWING. clk_pos tracks 1/16 subdivisions for the header indicator. */
 #define CLK_START 0xFFFFFFFFu
 static uint32_t clk_pos = CLK_START, clk_step;  /* samples into the 1/16 step, the step of the bar (0..15) */
 static volatile uint8_t cin_left, cin_total;    /* the count-in's beats still to come (0: none), of how many */
 static volatile uint32_t cin_pos;               /* samples into its beat playing */
 static uint8_t cin_flush;                       /* the count-in ended in this block: record what was kept */
 static uint8_t cin_note[NTRK][4], cin_vel[NTRK][4], cin_n[NTRK], cin_up[NTRK];   /* kept notes; cin_up bit k: let go */
-static int seq_counting(void) { return cin_left != 0u; }
+static int seq_counting(void) { return 0; }   /* count-in retired; compatibility shim until REC UI removal */
 static uint32_t click_beat_len(void) { return 4u * div_samples(2); }   /* DIV 2: 1/16 */
 static int click_wanted(void)                  /* metronome click is independent of recording */
 {
@@ -695,24 +684,6 @@ static void rec_release(track_t *t, uint32_t note)
     if (t->rh_ties && t->seq_idx == t->rh_last &&
         t->seq_pos < step_samples(t, div_samples((uint32_t)t->p[P_SDIV]), t->seq_idx) / 2u)
         t->step[t->rh_last] = t->rh_bak;            /* released early in it: not held into this step */
-}
-
-/* a note into armed track t in the count-in's last eighth: kept for step 1 (cin_flush); once each, 4 per track */
-static __attribute__((noinline)) void cin_keep(track_t *t, uint32_t note, uint32_t vel)
-{
-    uint32_t i = trk_index(t), k;
-    if (cin_left != 1u || cin_pos < click_beat_len() / 2u || !(((song.rec & ~step_record_mask) >> i) & 1u) || t->p[P_AMODE])
-        return;
-    for (k = 0; k < cin_n[i] && cin_note[i][k] != note; k++)
-        ;
-    if (k == cin_n[i]) {
-        if (k == 4u)
-            return;
-        cin_n[i]++;
-    }
-    cin_note[i][k] = (uint8_t)note;
-    cin_vel[i][k] = (uint8_t)vel;
-    cin_up[i] &= (uint8_t)~(1u << k);
 }
 
 /* Manual keys and MIDI always play the selected instrument directly. Generator ownership
@@ -987,9 +958,6 @@ static void seq_stop(void)
 {
     uint32_t i;
     live_transport_stop();
-    cin_left = 0;                                  /* (a count-in: cancelled, nothing recorded) */
-    cin_flush = 0;
-    memset(cin_n, 0, sizeof cin_n);
     if (song.g[G_CLOCK])                           /* external clock: the arp stops with the transport, */
         for (i = 0; i < NPART; i++)                /* its sounding note too (HOLD keeps the latched chord) */
             if (trk[i].arp_note)
@@ -1701,46 +1669,6 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
 }
 
 
-/* the count-in: its first beat now (accented) */
-static __attribute__((noinline)) void cin_begin(void)
-{
-    cin_total = cin_left = (uint8_t)(4u * cin_bars);
-    cin_pos = 0;
-    memset(cin_n, 0, sizeof cin_n);
-    click_req = 2;
-}
-/* n samples on: a beat ends; the last one starts the sequencer (in this block, before seq_tick: step 0 with it) */
-static __attribute__((noinline)) void cin_block(uint32_t n)
-{
-    uint32_t b = click_beat_len();
-    cin_pos += n;
-    if (cin_pos < b)
-        return;
-    cin_pos -= b;
-    cin_pos = cin_pos < b ? cin_pos : 0u;
-    if (--cin_left) {
-        click_req = (uint8_t)((cin_total - cin_left) % 4u ? 1u : 2u);
-        return;
-    }
-    seq_start();
-    cin_flush = 1;
-}
-/* the count-in's kept notes onto step 1, which has just started (events_block, after seq_tick): as if played now */
-static __attribute__((noinline)) void cin_record(void)
-{
-    uint32_t i, k;
-    cin_flush = 0;
-    for (i = 0; i < NTRK; i++) {
-        track_t *t = &trk[i];
-        for (k = 0; k < cin_n[i]; k++)
-            if (rec_on(t)) {
-                rec_note(t, cin_note[i][k], cin_vel[i][k]);
-                if ((cin_up[i] >> k) & 1u)
-                    rec_release(t, cin_note[i][k]);
-            }
-        cin_n[i] = 0;
-    }
-}
 /* the metronome's beat: adv samples on while the transport runs (click.c sounds it in this block) */
 static void click_tick(uint32_t adv)
 {
@@ -1762,13 +1690,9 @@ static void click_tick(uint32_t adv)
     if (beat && click_wanted())
         click_req = (uint8_t)beat;
 }
-/* the beat of the bar the click is on (0..3: 0 the accented first), -1 stopped: the count-in's, else the playing
- * transport's (clk_step, internal or external clock). It moves in the block a beat clicks in (the header's metronome,
- * ui_draw.c, swings on it; CLICK OFF it moves all the same) */
+/* The metronome's bar beat (0..3), or -1 when the transport is stopped. */
 static int32_t click_beat_now(void)
 {
-    if (cin_left)
-        return (int32_t)((uint32_t)(cin_total - cin_left) % 4u);
     if (!song.playing)
         return -1;
     return clk_pos == CLK_START ? 0 : (int32_t)(clk_step >> 2);

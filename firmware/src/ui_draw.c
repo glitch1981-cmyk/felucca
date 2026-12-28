@@ -329,12 +329,11 @@ static void draw_head(void)
     char b[16];
     head_geo_t g;
     int32_t beat = -1;                                 /* the metronome stands still (its swing removed in 1.1.5) */
-    uint32_t rec = (song.rec >> song.sel) & 1u ? 2u : song.rec != 0u;   /* 2 the selected track armed, 1 another */
     char sl[3];
     int slot = head_slot(sl);
-    uint32_t sig = (uint32_t)song.playing * 3u + rec * 5u + (uint32_t)(song.octave + 8) * 11u + song.sel * 13131u +
+    uint32_t sig = (uint32_t)song.playing * 3u + (uint32_t)(song.octave + 8) * 11u + song.sel * 13131u +
                    (ui.msg_t ? str_hash(7u, ui.msg) : ui.layer * 7919u + (uint32_t)layer_locked() * 3u) + (uint32_t)song.g[G_BPM] * 101u + (ui.bpm_t != 0) * 31u +
-                   (uint32_t)seq_counting() * 7u + (ui_prefs & PREF_BPM_LOCK) * 4099u +
+                   (ui_prefs & PREF_BPM_LOCK) * 4099u +
                    (uint32_t)batt_shown() * 7777u + (chain.running ? (chain.row + 1u) * 104729u : 0u) +
                    (slot ? str_hash(11u, sl) : 0u) + (uint32_t)midi_lit(song.sel) * 15485863u;   /* (1.5.5) */
     int msg = ui.msg_t || ui.layer;
@@ -384,11 +383,11 @@ static void draw_head(void)
     draw_rec_mark(rx, T_BG);
     if (centre) {
         int32_t ib[4], lx = g.bx + g.b[2];             /* lx: the right end of the BPM (and its lock) */
-        uint32_t id = song.playing ? (chain.running ? ICON_X_SONG : ICON_X_PLAY) : seq_counting() ? ICON_X_PLAY : ICON_X_STOP;
+        uint32_t id = song.playing ? (chain.running ? ICON_X_SONG : ICON_X_PLAY) : ICON_X_STOP;
         icon_ink(16, id, ib);                          /* the play state: the song's disc, play (counting in: the
                                                         * accent's, about to play), stop */
         cv_icon_mid(g.px1 - ib[2], H_HEAD / 2, 16, id, /* (right-aligned in its slot) */
-                    song.playing ? T_THEME : seq_counting() ? T_ACCENT : T_MID, T_BG);
+                    song.playing ? T_THEME : T_MID, T_BG);
         head_metro(g.mx0, beat);
         metro_x = (int16_t)g.mx0;
         metro_beat = (int8_t)beat;
@@ -1414,56 +1413,6 @@ static void draw_uboot(void)
     ui.force = 0;
 }
 
-/* the count-in (seq.c, MENU > COUNT-IN; 1.1, Discussion #131): over the page until the sequencer starts. Its bar's four
- * beats counted down, 4 3 2 1, in four cells (the beat now filled THEME, those gone dim), with 2 BARS which bar it is;
- * PLAY stops it. Drawn again on each beat (seq.c's state; the header stays live) */
-#define CI_Y 88                                       /* the cells: 4 x 48 px, 8 px apart, 72 tall */
-#define CI_H 72
-static void draw_countin(void)
-{
-    static uint32_t shown;
-    uint32_t total = cin_total, e = total - cin_left, j, sig = total * 64u + e + 1u;
-    char sub[16];
-    if (!ui.force && shown == sig)
-        return;
-    shown = sig;
-    lcd_fill(0, H_HEAD, 240, 240 - H_HEAD, T_BG);
-    ui.head_sig = ~0u;
-    draw_text_box(0, 44, 240, &AF_M, "COUNT-IN", T_TEXT, 1);
-    if (total > 4u) {
-        str_cpy(sub, "BAR 1 OF 2", sizeof sub);
-        sub[4] = (char)('1' + e / 4u % 9u);
-        sub[9] = (char)('0' + total / 4u % 10u);
-    } else
-        str_cpy(sub, "1 BAR", sizeof sub);
-    draw_text_box(0, 66, 240, &AF_S, sub, T_MID, 1);
-    cv_begin(216, CI_H, T_BG);
-    for (j = 0; j < 4u; j++) {
-        int32_t x = (int32_t)j * 56;
-        char d[2] = {(char)('4' - j), 0};
-        int now = j == e % 4u, gone = j < e % 4u;
-        uint16_t fill = now ? T_THEME : T_SURF;
-        if (ux.style && !now) {                       /* LINE: no SURF card, a 1 px rule round it */
-            cv_rrect(x, 0, 48, CI_H, 8, T_RULE, T_BG);
-            cv_rrect(x + 1, 1, 46, CI_H - 2, 7, T_BG, T_RULE);
-        } else
-            cv_rrect(x, 0, 48, CI_H, 8, fill, T_BG);
-        GFX_HOOK_ALIGN(x, 0, x + 48, CI_H, AL_HV, "count-in beat centred in its cell");
-        cv_text_in(x, CAP_IN(L, CI_H), 48, &AF_L, d, now ? T_INK : gone ? T_DIM : T_TEXT, fill);
-    }
-    cv_blit(12, CI_Y);
-    draw_text_box(0, CI_Y + CI_H + 14, 240, &AF_S, "RECORDING STARTS AFTER 1", T_MID, 1);
-    {   /* PLAY stops it */
-        int32_t x = HALF_UP(240 - kh_ink(KC_PLAY, "STOP"));
-        cv_begin(240, KC_H + 2, T_BG);
-        GFX_HOOK_ALIGN(0, 0, 240, 0, AL_H | AL_N(2), "count-in key centred");
-        cv_key_hint(x, 1, KC_PLAY, "STOP", 1, T_BG);
-        cv_blit(0, 206);
-        lcd_sync();
-    }
-    ui.force = 0;
-}
-
 /* the OCT- / OCT+ dialog: what it does (ui.confirm, ui.confirm_trk) on two lines, on a surface */
 #define DLG_X 16
 #define DLG_Y 62
@@ -1609,22 +1558,16 @@ static void style_apply(void)
     }
 }
 
-static void ui_draw_page(uint32_t counting);
 static void ui_draw(void)
 {
-    static uint8_t counting;
     style_apply();
     ui.frame++;
-    if (counting != (uint8_t)seq_counting()) {          /* a count-in began or ended: the page drawn again after it */
-        counting = (uint8_t)seq_counting();
-        ui.force = 1;
-    }
     if (!scr_frame())                                   /* MENU > SCREEN OFF: dark (or waking), nothing drawn */
         return;
-    ui_draw_page(counting);
+    ui_draw_page();
     scr_shown();
 }
-static void ui_draw_page(uint32_t counting)
+static void ui_draw_page(void)
 {
     if (ui.uboot) {
         draw_uboot();
@@ -1634,11 +1577,6 @@ static void ui_draw_page(uint32_t counting)
     if (ui.menu) {
         draw_menu();
         ui.force = 0;
-        return;
-    }
-    if (counting && !ui.confirm && !name_on()) {        /* the count-in: over the page (and a layer) */
-        draw_countin();
-        draw_head();
         return;
     }
     if (ui.confirm) {                                   /* the OCT- / OCT+ dialog */
