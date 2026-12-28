@@ -6223,13 +6223,15 @@ static int test_momentary(void)
         ok &= TSEL->p[id0] == after;
     }
     bad += check("  a sound load with LFO held: the values back first (the undo copy is the sound as it was), the load stays", ok);
-    /* STEP: the knobs edit the step as ever (no momentary) */
-    for (k = 0; k < NPAGES && cur_page()->graph != GR_ROLL; k++) { open_family(FAM_SEQ); frame(); }
-    btn_down(B_LFO); frame();
-    turn(EN_K2, 1);
-    ok = !mom.n;
-    btn_up(B_LFO); frame();
-    bad += check("  on STEP (and the action pages, the lists) the knobs act as ever", ok && cur_page()->graph == GR_ROLL);
+    /* The generator page is directly editable; it has no step/automation recording layer. */
+    song.sel = 0u;
+    open_family(FAM_SEQ); frame();
+    {
+        int16_t density = song.g[G_DRLVL];
+        turn(EN_K2, 1);
+        ok = !mom.n && song.g[G_DRLVL] != density && str_eq(cur_page()->title, "GRIDS");
+    }
+    bad += check("  GRIDS controls edit directly on the live generator page", ok);
     /* #195: MIXER's LEVEL PAN REV MUTE (the selected track's) are momentary too, as on HOME LEVELS and the FX page */
     go_page(GR_TRK); frame();
     {
