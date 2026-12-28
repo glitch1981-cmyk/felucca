@@ -447,6 +447,7 @@ static int page_visible(uint32_t i)
         return song.sel == 2u;                    /* Marbles Y voltage range belongs to Track 3 */
     if (PAGES[i].fam == FAM_ARP &&
         (PAGES[i].id[0] == P_GRIDS_BD || (PAGES[i].id[0] >= P_M_TMODEL && PAGES[i].id[0] <= P_M_TPWS) ||
+             PAGES[i].id[0] == P_M_DV ||
          PAGES[i].id[0] == P_M_DV))
         return song.sel == 1u;                    /* Marbles T settings */
     if (PAGES[i].fam == FAM_ARP &&
