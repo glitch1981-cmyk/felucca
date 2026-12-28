@@ -3030,6 +3030,7 @@ static int test_page_cycles(void)
     int16_t p0[P_COUNT];
     uint16_t rw[EV_ROWS];
     /* the cycles: each button's taps, in order */
+    fx_latch = 0; perf_latch_on = 0;
     song.sel = 0; song.g[G_SYNC] = 0; song.g[G_NAME] = 0;
     ui_power_on();
     for (i = 0; i < 6u; i++) {
@@ -6851,7 +6852,7 @@ static int test_layer_knob_leak(void)
     static const uint8_t LL[4] = {LAYER_FX, LAYER_GLO, LAYER_SCL, LAYER_EDIT};
     uint32_t b, sc, pg, fails = 0, arp_fx = 0;
     int bad = 0, ok;
-    perf_latch_on = 0;
+    fx_latch = 0; perf_latch_on = 0;
     perf_k[0] = perf_k[1] = perf_k[2] = perf_k[3] = 0;
     song.sel = 0; song.g[G_SYNC] = 0; song.g[G_NAME] = 0;
     for (b = 0; b < 4u; b++)
