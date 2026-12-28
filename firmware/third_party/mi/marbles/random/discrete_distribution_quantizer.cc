@@ -102,7 +102,7 @@ float DiscreteDistributionQuantizer::Process(float value, float amount) {
     } else if (r.token_id == num_cells_ - 1) {
       x = -r.fraction;
     } else {
-      x = 2.0f * (fabs(r.fraction - 0.5f) - 0.5f);
+      x = 2.0f * (fabsf(r.fraction - 0.5f) - 0.5f);
     }
     const float slope = amount / (1.01f - amount);
     const float y = max(x * slope + 1.0f, 0.0f);
