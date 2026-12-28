@@ -715,17 +715,12 @@ static __attribute__((noinline)) void cin_keep(track_t *t, uint32_t note, uint32
     cin_up[i] &= (uint8_t)~(1u << k);
 }
 
+/* Manual keys and MIDI always play the selected instrument directly. Generator ownership
+ * is deliberately independent: a live note never enters a pattern or an arpeggiator. */
 static void input_on(track_t *t, uint32_t note, uint32_t vel)
 {
     last_note = (uint8_t)note;
-    if (cin_left)
-        cin_keep(t, note, vel);
-    if (rec_on(t) && !t->p[P_AMODE])               /* (ARP on: arp_tick records its notes) */
-        rec_note(t, note, vel);
-    if (t->p[P_AMODE])
-        arp_add(t, note);
-    else
-        trk_note_on(t, note, vel);
+    trk_note_on(t, note, vel);
 }
 
 static int midi_note_held(const track_t *t, uint32_t note);
@@ -734,15 +729,7 @@ static void input_off(track_t *t, uint32_t note)
 {
     if (midi_note_held(t, note))
         return;
-    if (cin_left) {                                 /* a kept note let go before step 1: recorded, then let go */
-        uint32_t i = trk_index(t), k;
-        for (k = 0; k < cin_n[i]; k++)
-            if (cin_note[i][k] == note)
-                cin_up[i] |= (uint8_t)(1u << k);
-    }
-    rec_release(t, note);
-    arp_remove(t, note);                            /* both: the note may have started in the */
-    trk_note_off(t, note);                          /* other mode (ARP switched while held) */
+    trk_note_off(t, note);
 }
 
 /* the effect of key k in the FX layer (PF_N none): the white keys F3 .. G5 the map's (perf_map: the settings,
@@ -979,25 +966,10 @@ static void live_transport_stop(void)
     mi_grids_clock_reset();
 }
 
-/* Native step initialization remains isolated here during the staged migration. */
+/* Start the shared clock and generators only; no native pattern state is initialized. */
 static void seq_start(void)
 {
-    uint32_t i;
     live_transport_prepare();
-    motion_begin();
-    chain_start();
-    for (i = 0; i < NTRK; i++) {                   /* every track from its step 0, together */
-        track_t *t = &trk[i];
-        t->seq_idx = (uint16_t)(t->p[P_SLEN] - 1);
-        t->seq_pos = 0x7FFFFFFF;                   /* step 0 fires on the first block */
-        t->rskip_n = 0;
-        t->rh_n = 0;
-        t->rat_left = 0;
-        t->nd_late = t->nd_early = ND_NONE;
-        t->nd_fired = 0;
-        if (t->p[P_LTRIG] && t->p[P_LSYNC])
-            t->lfo_ph = (uint32_t)t->p[P_LPHASE] << 25;
-    }
     live_transport_start();
 }
 
@@ -1814,15 +1786,9 @@ static void events_block(uint32_t n)
         midi_clock.mode = (uint8_t)clock_mode;
         midi_beat_samples = 0;
     }
-    if (cin_left && !clock_mode)
-        cin_block(n);
     if (transport_req == 1u) {
         if (clock_mode)
             midi_clock_transport(0xFAu, fm1_ms);
-        else if (cin_left)
-            ;                                       /* counting in already (the UI's PLAY stops it: seq_counting) */
-        else if (cin_bars && (song.rec & ~step_record_mask) && !song.playing && !chain.armed)
-            cin_begin();                            /* recording from stop: the count-in first */
         else
             seq_start();
         transport_req = 0;
@@ -1863,21 +1829,8 @@ static void events_block(uint32_t n)
         if ((pr >> i) & 1u) {
             midi_forget_track(i);
             trk_all_off(t);
-            t->nheld = 0;
-            t->arp_phys = 0;
-            arp_forget(t);
         }
-        engine_block(t);                              /* engine switch: fade, then switch (voice.c) */
-        /* ARP turned off, or HOLD released with no key down: drop the latched chord */
-        if ((t->armp && !t->p[P_AMODE]) || (t->aholdp && !t->p[P_AHOLD] && !t->arp_phys)) {
-            t->nheld = 0;
-            if (!t->p[P_AMODE])
-                t->arp_phys = 0;
-            if (t->arp_note)
-                arp_silence(t);
-        }
-        t->armp = t->p[P_AMODE];
-        t->aholdp = t->p[P_AHOLD];
+        engine_block(t);                              /* keep live engine switching in the event loop */
     }
     mi_grids_update_enable();
     mi_marbles_update_enable();
@@ -1912,24 +1865,10 @@ static void events_block(uint32_t n)
                 seq_n = midi_clock_advance(fm1_ms);
         }
     }
-    if (aud_req)
-        seq_audition();                               /* (STEP PREVIEW: a step sounds, stopped) */
-    chain_tick(clock_mode && chain.running ? midi_seq_preview(&trk[chain.clk], seq_n) : seq_n);
     mi_generators_process(n, seq_n);
-    for (i = 0; i < NTRK; i++)
-        if (!mi_generator_owns_track(&trk[i]))
-            seq_tick(&trk[i], seq_n);
-    if (cin_flush)
-        cin_record();
     if (song.playing)
         click_tick(seq_n);
-    for (i = 0; i < NPART; i++) {
-        if (!mi_generator_owns_track(&trk[i])) {
-            uint32_t arp_n = clock_mode ? midi_grid_advance(&midi_arp_grid[i], seq_n, (uint32_t)trk[i].p[P_ARATE]) : n;
-            arp_step(&trk[i], arp_n, clock_mode && song.playing ? arp_n : n);
-        }
-    }
-    beat_pos += clock_mode ? midi_grid_advance(&midi_beat_grid, seq_n, 0u) : n; /* ARP LED beat */
+    beat_pos += clock_mode ? midi_grid_advance(&midi_beat_grid, seq_n, 0u) : n; /* shared beat phase */
     if (beat_pos >= beat_samples()) {
         beat_pos -= beat_samples();
         beat_pos = beat_pos < beat_samples() ? beat_pos : 0u;

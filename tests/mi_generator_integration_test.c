@@ -103,12 +103,12 @@ static int test_grids_track_routing(uint32_t lane, uint8_t expected_note)
            trk[1].mono_note == 0u && trk[2].mono_note == 0u && trk[3].mono_note == 0u;
 }
 
-static int test_marbles_tracks_and_native_track4(void)
+static int test_marbles_tracks_and_manual_track4(void)
 {
     static const uint8_t track4_note = 60u;
     static const uint8_t t_step_note = 126u;
     static const uint8_t x_step_note = 127u;
-    uint32_t i, blocks, t2_seq, t3_seq, sound2, sound3;
+    uint32_t i, blocks, t2_seq, t3_seq, t4_seq, sound2, sound3;
     uint8_t saw_t1 = 0u, saw_t2 = 0u, saw_t4 = 0u;
     uint8_t wrong_t1 = 0u, wrong_t2 = 0u;
     int ok;
@@ -152,6 +152,7 @@ static int test_marbles_tracks_and_native_track4(void)
     trk[3].seq_idx = 0u;
     t2_seq = trk[1].seq_idx;
     t3_seq = trk[2].seq_idx;
+    t4_seq = trk[3].seq_idx;
     sound2 = (uint32_t)trk[1].p[P_E0];
     sound3 = (uint32_t)trk[2].p[P_E0];
 
@@ -181,8 +182,8 @@ static int test_marbles_tracks_and_native_track4(void)
     expect("Marbles owns Tracks 2/3 but their native STEP data and cursors stay isolated",
            trk[1].seq_idx == t2_seq && trk[2].seq_idx == t3_seq &&
            trk[1].step[0].note[0] == t_step_note && trk[2].step[0].note[0] == x_step_note);
-    expect("native Felucca STEP continues on Track 4 while Marbles runs",
-           saw_t4 && trk[3].seq_idx != 0u);
+    expect("Track 4 pattern data stays dormant in live mode",
+           !saw_t4 && trk[3].seq_idx == t4_seq);
     expect("Marbles leaves Track 1 and all manually editable sound parameters alone",
            trk[0].mono_note == 0u && (uint32_t)trk[1].p[P_E0] == sound2 &&
            (uint32_t)trk[2].p[P_E0] == sound3);
@@ -194,9 +195,43 @@ static int test_marbles_tracks_and_native_track4(void)
          !mi_marbles_gate_release_pending[1] && trk[1].mono_note == 0u &&
          trk[2].mono_note == 0u;
     expect("disabling Marbles releases both generated track notes", ok);
-    return saw_t1 && saw_t2 && saw_t4 && !wrong_t1 && !wrong_t2 &&
+    return saw_t1 && saw_t2 && !saw_t4 && !wrong_t1 && !wrong_t2 &&
            trk[1].seq_idx == t2_seq && trk[2].seq_idx == t3_seq &&
-           trk[3].seq_idx != 0u && ok;
+           trk[3].seq_idx == t4_seq && ok;
+}
+
+static int test_manual_track4_bypasses_arp_and_recording(void)
+{
+    track_t *t;
+    step_t before;
+    uint32_t seq_idx;
+    int started, released, untouched;
+
+    reset_generator_runtime();
+    setup_tracks();
+    t = &trk[3];
+    memset(midi_notes, 0, sizeof midi_notes);
+    memset(mchord, 0, sizeof mchord);
+    memset(midi_owners, 0, sizeof midi_owners);
+    memset(midi_ch, 0, sizeof midi_ch);
+    t->p[P_AMODE] = 1;                 /* legacy ARP setting must not intercept live input */
+    song.rec = (uint8_t)(1u << 3);     /* legacy REC state must not record live input */
+    step_record_mask = 0u;
+    before = t->step[0];
+    seq_idx = t->seq_idx;
+
+    input_on(t, 60u, 100u);
+    started = t->mono_note == 60u && t->v[0].gate;
+    untouched = !memcmp(&before, &t->step[0], sizeof before) &&
+                t->seq_idx == seq_idx && t->nheld == 0u;
+    input_off(t, 60u);
+    released = t->mono_note == 0u;
+
+    expect("Track 4 manual key input sounds directly even with legacy ARP/REC flags", started);
+    expect("manual input never writes pattern data or advances a sequence", untouched);
+    expect("manual note-off releases the exact live note", released);
+    song.rec = 0u;
+    return started && untouched && released;
 }
 
 static int test_live_transport_preserves_sound_state(void)
@@ -262,7 +297,8 @@ int main(void)
     ok &= test_grids_track_routing(0u, 36u);
     ok &= test_grids_track_routing(1u, 38u);
     ok &= test_grids_track_routing(2u, 42u);
-    ok &= test_marbles_tracks_and_native_track4();
+    ok &= test_marbles_tracks_and_manual_track4();
+    ok &= test_manual_track4_bypasses_arp_and_recording();
     ok &= test_live_transport_preserves_sound_state();
     puts(ok ? "MI GENERATOR INTEGRATION PASSED" : "MI GENERATOR INTEGRATION FAILED");
     return ok ? 0 : 1;
