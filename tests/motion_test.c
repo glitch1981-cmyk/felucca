@@ -118,6 +118,13 @@ static int compact_project(void)
 static void pack_fun7_89(project_store_t *out, const project_t *q, const motion_store_t *m)
 {
     uint8_t *b = out->raw; uint32_t pos = 68u, t, i, magic = PROJ_MAGIC, size = PROJ_STORE_SIZE, sum;
+    chain_v9_t legacy_chain;
+    memset(&legacy_chain, 0, sizeof legacy_chain);
+    legacy_chain.count = q->chain.count;
+    for (i = 0; i < legacy_chain.count && i < CHAIN_ROWS; i++) {
+        legacy_chain.row[i].slot = q->chain.row[i].slot[0];
+        legacy_chain.row[i].repeat = q->chain.row[i].repeat;
+    }
     memset(out, 0, sizeof *out); memcpy(b, &magic, 4); memcpy(b + 4, &size, 4);
     memcpy(b + 8, q->g, sizeof q->g); b[62] = q->sel; b[63] = q->parts; b[64] = q->phys; b[66] = 89;
     for (t = 0; t < NTRK; t++) {
@@ -130,7 +137,7 @@ static void pack_fun7_89(project_store_t *out, const project_t *q, const motion_
             b[pos++] = s->vel; b[pos++] = s->hit; b[pos++] = s->acc; b[pos++] = s->probability;
         }
     }
-    memcpy(b + pos, &q->chain, sizeof q->chain); pos += sizeof q->chain;
+    memcpy(b + pos, &legacy_chain, sizeof legacy_chain); pos += sizeof legacy_chain;
     memcpy(b + pos, m, sizeof *m);
     sum = proj_hash(b, PROJ_STORE_SIZE - 4u); memcpy(b + PROJ_STORE_SIZE - 4u, &sum, 4);
 }
@@ -160,8 +167,6 @@ static int fun7_89(void)
     }
     bad += check("89 parameters: E0..E7 at P_E0.., the chord keys OFF / CLOSE, lanes 100 %, the rest in place", ok &&
         after.t[0].p[P_FM1_ATK] == 33 && !memcmp(after.t[0].step, before.t[0].step, sizeof before.t[0].step));
-    printf("DEBUG fun7_89 import=%d np=%u P_E0=%u P_M=%u FM1ATK=%u REV=%u\\n", ok, old.raw[66], P_E0, P_M_TMODEL, P_FM1_ATK, P_REV);
-    if (ok) printf("DEBUG fun7_89 values: e0=%d/%d e1=%d/%d fm1atk=%d/%d rev=%d/%d chrd=%d voic=%d lanes=%d,%d motion=%u [%u,%u,%u] pack?\\n", after.t[0].p[P_E0], before.t[0].p[P_E0], after.t[0].p[P_E1], before.t[0].p[P_E1], after.t[0].p[P_FM1_ATK], before.t[0].p[P_FM1_ATK], after.t[0].p[P_REV], before.t[0].p[P_REV], after.t[0].p[P_CHRD], after.t[0].p[P_VOIC], after.t[0].p[P_LN0], after.t[0].p[P_LN7], after.motion.count, after.motion.event[0].param, after.motion.event[1].param, after.motion.event[2].param);
     bad += check("  its motion: E0 (81) -> P_E0, REV and FM OP1 ATK (61) kept",
         after.motion.count == 3u && after.motion.event[0].param == P_REV && after.motion.event[1].param == P_E0 &&
         after.motion.event[1].value == 40 && after.motion.event[2].param == P_FM1_ATK);
