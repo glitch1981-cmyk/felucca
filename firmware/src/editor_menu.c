@@ -60,6 +60,24 @@ static uint32_t ed_menu_save(void)
 #endif
 }
 
+/* The editor protocol keeps the pre-live MENU values even when the panel menu has retired
+ * them. CLICK's REC slot is accepted as ON; COUNT-IN remains a reserved inert ID. */
+static const char *const ED_CLICK_N[3] = {"OFF", "REC", "ON"};
+static uint32_t ed_menu_n(uint32_t row)
+{
+    return row == MI_CLICK || row == MI_COUNTIN ? 3u : menu_n(row);
+}
+static uint32_t ed_menu_get(uint32_t row)
+{
+    return row == MI_CLICK ? (click_mode == CLICK_ON ? 2u : 0u) :
+           row == MI_COUNTIN ? 0u : menu_get(row);
+}
+static const char *ed_menu_vname(uint32_t row, uint32_t value)
+{
+    return row == MI_CLICK ? ED_CLICK_N[value] :
+           row == MI_COUNTIN ? COUNTIN_N[value] : menu_vname(row, value);
+}
+
 static int ed_menu_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
 {
     uint32_t i, row, k;
@@ -72,11 +90,11 @@ static int ed_menu_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
             return 1;
         }
         row = ED_MENU[a[0]][0];
-        k = menu_n(row);
+        k = ed_menu_n(row);
         lo = row == MI_TUNE ? TUNE_MIN : 0;            /* (a number: its values from min) */
         ed_b(ED_MENU[a[0]][1]);
         ed_b(row == MI_TUNE ? EDM_INT : EDM_ENUM);
-        ed_v((int32_t)menu_get(row) + lo);
+        ed_v((int32_t)ed_menu_get(row) + lo);
         ed_v(lo);
         ed_v((int32_t)k - 1 + lo);
         ed_str(MI_NAME[row], 12);
@@ -84,10 +102,8 @@ static int ed_menu_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
             ed_str("ct", 12);                          /* (EDM_INT: its unit) */
         else
             for (i = 0; i < k; i++)
-                ed_str(menu_vname(row, i), 12);
-        /* COUNT-IN keeps its append-only editor ID but is retired from the visible menu. Its
-         * MI_TAB entry is 0xFF so it does not consume a visible row; protocol clients still
-         * need a valid historical tab. It originally belonged to AUDIO. */
+                ed_str(ed_menu_vname(row, i), 12);
+        /* COUNT-IN keeps its append-only editor ID and its historical AUDIO tab. */
         {
             uint32_t tab = MI_TAB[row] < MTAB_COUNT ? MI_TAB[row] : MTAB_AUDIO;
             ed_b(tab);                                  /* (after the names: an older editor stops before it) */
@@ -107,12 +123,18 @@ static int ed_menu_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
     }
     row = ED_MENU[i][0];
     lo = row == MI_TUNE ? TUNE_MIN : 0;                /* (a number: from its min) */
-    menu_put(row, (uint32_t)(clamp(v, lo, lo + (int32_t)menu_n(row) - 1) - lo));
+    {
+        int32_t value = clamp(v, lo, lo + (int32_t)ed_menu_n(row) - 1) - lo;
+        if (row == MI_CLICK)
+            menu_put(row, value ? 1u : 0u);             /* legacy REC and ON both mean live click ON */
+        else if (row != MI_COUNTIN)
+            menu_put(row, (uint32_t)value);             /* COUNT-IN is a reserved, inert protocol ID */
+    }
     if (row == MI_SERIAL)
         menu_serial_at = fm1_ms | 1u;                  /* (applied 200 ms after this reply: usb_serial_apply) */
     ui.force = 1;                                      /* (the MENU page, if shown, redraws) */
     ed_b(MI_PROJECT(row) ? 0u : ed_menu_save());       /* (the project's: in the music, no settings to save) */
     ed_b(a[0]);
-    ed_v((int32_t)menu_get(row) + lo);
+    ed_v((int32_t)ed_menu_get(row) + lo);
     return 1;
 }
