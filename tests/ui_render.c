@@ -1048,10 +1048,10 @@ static void setup(int s)
         break;
     /* Retired REC / count-in render fixtures now exercise the live generator and shared transport views. */
     case S_REC_LAYER: go_home(); ui.layer = LAYER_GLO; break;
-    case S_REC_LAYER_SET: go_page(GR_GRID); ui.layer = LAYER_GLO; ui.hot_col = 1; ui.hot_t = 30; break;
-    case S_REC_LAYER_SONG: go_page(GR_GRID); ui.layer = LAYER_SCL; break;
+    case S_REC_LAYER_SET: go_title("GRIDS"); ui.layer = LAYER_GLO; ui.hot_col = 1; ui.hot_t = 30; break;
+    case S_REC_LAYER_SONG: go_title("MARBLES"); ui.layer = LAYER_SCL; break;
     case S_COUNTIN: song.playing = 1; go_home(); break;
-    case S_COUNTIN2: song.playing = 1; go_page(GR_CLOCK); break;
+    case S_COUNTIN2: song.playing = 1; go_title("CLOCK"); break;
     case S_MENU_AUDIO: ui.menu = 1; ui.menu_sel = MI_CLICK; rp_put(RP_CLICK, 1u); break;
     /* Shared transport header states: active playback, BPM edit / lock and downbeat indicators. */
     case S_HEAD_PLAY_REC: song.playing = 1; go_home(); break;
