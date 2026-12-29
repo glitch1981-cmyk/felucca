@@ -908,10 +908,18 @@ static void live_transport_prepare(void)
 
 static void live_transport_start(void)
 {
+    uint32_t i;
     song.tick = 0;
     beat_pos = 0;
     beat_n = 0;
     clk_pos = CLK_START;
+    /* A synchronized LFO starts on the shared transport's bar boundary.
+     * FREE LFOs retain their phase; Continue never comes through here. */
+    for (i = 0; i < NTRK; i++)
+        if (trk[i].p[P_LSYNC]) {
+            trk[i].lfo_ph = (uint32_t)trk[i].p[P_LPHASE] << 25;
+            trk[i].lfo_fade = 0;
+        }
     song.playing = 1;
     slicer_start();
     perf_start();
