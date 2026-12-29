@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* Parameter descriptors, formatting and the page table. */
+#include "mi_generator_timing.h"
 static const char *const N_LWAVE[] = {"SIN", "TRI", "SAW", "SQR", "S&H"};
 /* LFO 2 (1.2, #154). SYNC: OFF (RATE), or one cycle per note value of the tempo, longest first (LSYNC_DIV: its N_DIV);
  * TRIG: NOTE restarts it at PHS on a fresh phrase (as before), FREE never; POL: BI -1..+1 (as before), UNI 0..+1 */
@@ -17,6 +18,14 @@ static const char *const N_DTIME[] = {"1/4", "1/8", "1/16", "1/32", "8T", "16T",
                                       "1/8D", "1/16D", "1/4D"};
 static const char *const N_SCALE[] = {"CHR", "MAJ", "MIN", "DOR", "MIX", "PEN", "MPEN", "HARM",
                                     "PHRY", "LYD", "LOC", "MEL", "BLUES", "WHOLE", "DIMHW", "DIMWH"};
+static const char *const N_M_TMODEL[] = {"COMP", "CLUST", "DRUM", "INDEP", "DIV", "3STATE"};
+static const char *const N_M_TRANGE[] = {"1/4X", "1X", "4X"};
+static const char *const N_M_XYMODE[] = {"SAME", "BUMP", "TILT"};
+static const char *const N_M_XYRANGE[] = {"2V", "5V", "+/-5V"};
+static const char *const N_M_XYSCALE[] = {"C MAJ", "C MIN", "PENTA", "PELOG", "BHAIRAV", "SHRI"};
+static const char *const N_M_T_X_DEJA[] = {"T0X0", "T0X1", "T0X2", "T1X0", "T1X1", "T1X2", "T2X0", "T2X1", "T2X2"};
+static const char *const N_M_TLEN[] = {"1", "2", "2", "2", "2", "2", "2", "2", "2", "2", "2", "2", "3", "3", "3", "3", "3", "3", "3", "3", "3", "3", "3", "4", "4", "4", "4", "4", "4", "4", "4", "4", "4", "4", "4", "5", "5", "5", "5", "6", "6", "6", "6", "6", "6", "6", "6", "6", "6", "6", "6", "7", "7", "8", "8", "8", "8", "8", "8", "8", "8", "8", "10", "10", "10", "12", "12", "12", "12", "12", "12", "12", "14", "14", "16"};
+static const char *const N_M_YDIV[] = {"1/64", "1/48", "1/32", "1/24", "1/16", "1/12", "1/8", "1/6", "1/4", "1/3", "1/2", "1/1"};
 static const char *const N_ONOFF[] = {"OFF", "ON"};
 /* ANALOG's filter TYPE (1.5, #104; eng_analog.c): the SVF's low-pass (as always), band-pass, high-pass output */
 static const char *const N_FTYPE[] = {"LP", "BP", "HP"};
@@ -67,7 +76,7 @@ static const char *const N_IRATE[] = {"689", "919", "1.1k", "1.4k", "1.8k", "2.2
 /* modulation matrix (mod.c): sources, destinations (E1..E8 = P_E0..P_E7: shown with the engine's labels).
  * Append-only (stored values keep their meaning): S&H SLEW and DEPTH (#132) came after EXPR and E8; VEL and TIME
  * (1.5.6, #213: at the note) after DEPTH */
-static const char *const N_MSRC[] = {"OFF", "LFO", "ENV", "VEL", "KEY", "RAND", "MODW", "AT", "EXPR", "S&H", "SLEW"};
+static const char *const N_MSRC[] = {"OFF", "LFO", "ENV", "VEL", "KEY", "RAND", "MODW", "AT", "EXPR", "S&H", "SLEW", "MX2", "MY"};
 static const char *const N_MDST[] = {"OFF", "PITCH", "CUT", "SHP", "AMP", "PAN", "DIST", "CHO", "DLY", "REV", "RATE",
                                      "VIB", "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "DEPTH", "VEL", "TIME"};
 /* 1.8: AFTERTOUCH SENS, the keys' pressure (keytouch.c): OFF (the keys send none; the routing still takes MIDI's), 1 the
@@ -96,7 +105,7 @@ static const param_desc_t TP[P_COUNT] = {
     [P_ED_FLT] = PD("FLT", F_BIPCT, -64, 63, 0),
     [P_ED_PIT] = PD("PIT", F_BIPCT, -64, 63, 0),
     [P_ED_SHP] = PD("SHP", F_BIPCT, -64, 63, 0),
-    [P_ED_FX] = PD("FX", F_BIPCT, -64, 63, 0),
+    [P_ED_FX] = PE("Y DIV", N_M_YDIV, 6),
     [P_LRATE] = PD("RATE", F_LFOHZ, 0, 127, 60),
     [P_LWAVE] = PE("WAVE", N_LWAVE, 0),
     [P_LPHASE] = PD("PHS", F_INT, 0, 127, 0),
@@ -177,6 +186,19 @@ static const param_desc_t TP[P_COUNT] = {
     [P_ATSNS] = PE("AT", N_ATSNS, 0),
     [P_ATDST] = PE("ATDST", N_MDST, 0),
     [P_ATAMT] = PD("ATAMT", F_BIPCT, -64, 63, 0),
+    [P_M_TMODEL] = PE("MODEL", N_M_TMODEL, 0),
+    [P_M_TRANGE] = PE("RANGE", N_M_TRANGE, 1),
+    [P_M_TDEJA] = PE("T/X DV", N_M_T_X_DEJA, 0),
+    [P_M_TLEN] = PE("LENGTH", N_M_TLEN, 37),
+    [P_M_TPW] = PD("PULSE", F_PCT, 0, 127, 64),
+    [P_M_TPWS] = PD("PW STD", F_PCT, 0, 127, 0),
+    [P_M_XMODE] = PE("X MODE", N_M_XYMODE, 0),
+    [P_M_XRANGE] = PE("X RANGE", N_M_XYRANGE, 2),
+    [P_M_DV] = PD("DV AMT", F_PCT, 0, 127, 64),
+    [P_M_XSCALE] = PE("X SCALE", N_M_XYSCALE, 0),
+    [P_M_YSPREAD] = PD("Y SPRD", F_PCT, 0, 127, 64),
+    [P_M_YBIAS] = PD("Y BIAS", F_PCT, 0, 127, 64),
+    [P_M_YSTEPS] = PD("Y QUANT", F_PCT, 0, 127, 0),
 };
 
 /* the INSERT's A B C as its TYPE means them (TP's ranges and defaults): the drives DRIVE TONE LEVEL, CRUSH BITS RATE
@@ -208,17 +230,18 @@ static const param_desc_t GP[G_COUNT] = {
     [G_RDAMP] = PD("DAMP", F_PCT, 0, 127, 60),
     [G_CRATE] = PD("CRT", F_LFOHZ, 0, 127, 40),
     [G_CDEPTH] = PD("CDP", F_PCT, 0, 127, 60),
-    /* G_MIDI, G_SYNC, G_INFO: the old SYSTEM page's (gone in 1.2), on no page: MIDI's value was never read (its card
-     * showed the USB state), SYNC was a placeholder, CPU a reading; the USB state and the CPU load are MENU > SYSTEM >
-     * INFO's now (ui_menu.c). Kept: the ids and G_COUNT are fixed by the formats and the protocol */
-    [G_MIDI] = PE("MIDI", N_MIDI_INPUT, 0),
-    [G_SYNC] = PE("SYNC", N_DASH, 0),
+    /* Legacy global slots reused by Grids/Marbles: G_MIDI is Y range, G_SYNC is Grids enable,
+     * G_DRLVL / G_DRREV are Grids X/Y, G_INFO is randomness. These slots were inert before this feature. */
+    [G_MIDI] = PE("Y RNG", N_M_XYRANGE, 2),    /* Marbles Y voltage range; legacy global slot was inert */
+    [G_SYNC] = PE("GRID", N_ONOFF, 0),             /* Grids enable; legacy SYNC placeholder was never used */
+
     /* MIDI IN's routing, edited on MENU > MIDI > MIDI IN (1.2: menu_items.c MI_MIDIIN; up to 1.1.5 GLO > SYSTEM ROUT),
      * stored with the project as before. (was "--": stored 0 = CH1-4, as MIDI IN always was) */
     [G_ROUTE] = PE("ROUT", N_ROUTE, 0),
-    [G_INFO] = PD("CPU", F_INT, 0, 0, 0),
+    [G_INFO] = PD("RAND", F_PCT, 0, 127, 0),    /* Grids randomness; former INFO value was display-only */
+
     [G_SLOT] = {"SLOT", F_INT, 1, 4, 1, N_SLOT, 0},   /* 1.8: A..D as the list, the header and SONG (values 1..4) */
-    [G_NAME] = PE("NAME", N_DASH, 0),
+    [G_NAME] = PE("MARB", N_ONOFF, 0), /* Marbles generator enable; legacy NAME action was unused */
     [G_LOAD] = PE("LOAD", N_GO, 0),
     [G_SAVE] = PE("SAVE", N_GO, 0),
     [G_ENGSEL] = PE("ENG", N_ENGNAME, 0),
@@ -227,11 +250,10 @@ static const param_desc_t GP[G_COUNT] = {
     [G_INITSND] = PE("INIT", N_GO, 0),
     /* the reverb's model on the REVERB page: the id of the old GM drum channel (G_DRCH, inert since 1.0) */
     [G_RTYPE] = PE("TYPE", N_RTYPE, 2),         /* HALL at power-on since 1.2 (ROOM before; projects keep theirs) */
-    /* inert: they set the GM drum part (level, reverb send), which is gone (drums are the DRUM engine
-     * on any part). On no page; kept so the ids and G_COUNT, which the project format and the
-     * editor protocol depend on, do not move */
-    [G_DRLVL] = PD("-", F_INT, 0, 0, 0),
-    [G_DRREV] = PD("-", F_INT, 0, 0, 0),
+    /* The former GM drum part level/reverb controls were inert since 1.0; reused for Grids X/Y without moving IDs. */
+    [G_DRLVL] = PD("X", F_INT, 0, 127, 64),     /* Grids map X; legacy GM drum level was inert */
+    [G_DRREV] = PD("Y", F_INT, 0, 127, 64),     /* Grids map Y; legacy GM drum reverb was inert */
+
 };
 
 static const param_desc_t *track_desc(const track_t *t, uint32_t id)
@@ -456,8 +478,8 @@ typedef struct {
 
 static const page_t PAGES[] = {
     {"ENV", FAM_ENV, SC_TRACK, GR_ADSR, {P_ATK, P_DEC, P_SUS, P_REL}},
-    {"ENV DEST", FAM_ENV, SC_TRACK, GR_NONE, {P_ED_FLT, P_ED_PIT, P_ED_SHP, P_ESYNC}},   /* (P_ED_FX: nothing reads it);
-                                                                             * 1.5: ESYNC, ENV's times as note values */
+    {"ENV DEST", FAM_ENV, SC_TRACK, GR_NONE, {P_ED_FLT, P_ED_PIT, P_ED_SHP, P_ESYNC}},
+    /* 1.5: ESYNC, ENV's times as note values */
     {"LFO", FAM_LFO, SC_TRACK, GR_LFO, {P_LRATE, P_LWAVE, P_LPHASE, P_LFADE}},
     {"LFO 2", FAM_LFO, SC_TRACK, GR_LFO, {P_LSYNC, P_LTRIG, P_LPOL, 0xFF}},   /* 1.2: SYNC TRIG POL */
     {"LFO DEST", FAM_LFO, SC_TRACK, GR_NONE, {P_LD_PIT, P_LD_FLT, P_LD_SHP, P_LD_AMP}},
@@ -489,15 +511,13 @@ static const page_t PAGES[] = {
     {"VOICE 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_ALLOC, P_DETUNE, P_PAN, P_MUTE}},
     {"VOICE 3", FAM_EDIT, SC_TRACK, GR_NONE, {P_SPRD, P_ATSNS, P_ATDST, P_ATAMT}},   /* #148: SPREAD; 1.8: AFTERTOUCH */
     /* 1.2 (Discussion #153): a family's pages go round in this order, a tap of its button each (ui.c open_family) */
-    {"SONG", FAM_GLO, SC_GLOBAL, GR_SONG, {0xFF, 0xFF, 0xFF, 0xFF}},        /* GLO's only page (1.2; up to 1.1.5 SEQ's) */
-    /* SAVE's taps (1.5, #173): USER (SAVE from another page: the quick save, SAVE OCT+ OCT+), PRESETS (the engines and
-     * sounds one tap on; up to 1.4.1 the last), PHRASES, PROJECT, TOOLS */
-    {"USER", FAM_SAVE, SC_GLOBAL, GR_USER, {0xFF, 0xFF, 0xFF, 0xFF}},       /* user presets: SLOT LOAD ERASE SAVE */
-    {"PRESETS", FAM_SAVE, SC_GLOBAL, GR_BROWSE, {0xFF, 0xFF, 0xFF, 0xFF}},   /* browser: PRESETS knob / KNOB 1 */
-    {"PHRASES", FAM_SAVE, SC_GLOBAL, GR_PATS, {0xFF, 0xFF, 0xFF, 0xFF}},    /* pattern loader: PAT LOAD (ui.c pat_load);
-                                                                             * the tap after PRESETS (up to 1.1.5 SEQ's) */
+    {"LIVE", FAM_GLO, SC_GLOBAL, GR_NONE, {G_BPM, G_SWING, G_CLOCK, 0xFF}}, /* shared transport; GLO is the live control page */
+    /* SAVE cycles through sound presets, projects and sound INIT / CLEAN; legacy phrases and sequence tools are retired. */
+    {"USER", FAM_SAVE, SC_GLOBAL, GR_USER, {0xFF, 0xFF, 0xFF, 0xFF}},       /* user sound presets */
+    {"PRESETS", FAM_SAVE, SC_GLOBAL, GR_BROWSE, {0xFF, 0xFF, 0xFF, 0xFF}},   /* factory / user sound browser */
+    {"PHRASES", FAM_SAVE, SC_GLOBAL, GR_PATS, {0xFF, 0xFF, 0xFF, 0xFF}},    /* retired pattern loader; hidden */
     {"PROJECT", FAM_SAVE, SC_GLOBAL, GR_SLOTS, {G_SLOT, 0xFF, G_LOAD, G_SAVE}},
-    {"TOOLS", FAM_SAVE, SC_GLOBAL, GR_TOOLS, {G_CLRSEQ, G_INITSND, 0xFF, 0xFF}},
+    {"INIT", FAM_SAVE, SC_GLOBAL, GR_TOOLS, {0xFF, G_INITSND, 0xFF, 0xFF}},          /* sound-only initialize / clean */
     {"ARP", FAM_ARP, SC_TRACK, GR_ARP, {P_AMODE, P_ARATE, P_AOCT, P_AGATE}},
     {"ARP 2", FAM_ARP, SC_TRACK, GR_NONE, {P_ASWING, P_APROB, P_AHOLD, P_AORDER}},
     {"STEP", FAM_SEQ, SC_STEP, GR_ROLL, {0, 1, 2, 3}},
@@ -505,6 +525,16 @@ static const page_t PAGES[] = {
                                                              * (ui.c detail_on, ui_input.c sd_turn) */
     {"AUTOMATION", FAM_SEQ, SC_TRACK, GR_EVENTS, {0xFF, 0xFF, 0xFF, 0xFF}},  /* the locks, events, CHANCE and RATCH as a
                                                                              * list, PLAY and CLEAR (ui_events.c) */
+    {"GRIDS", FAM_SEQ, SC_GLOBAL, GR_NONE, {G_SYNC, G_DRLVL, G_DRREV, G_INFO}},
+    {"GRID DENS", FAM_SEQ, SC_TRACK, GR_NONE, {P_GRIDS_BD, P_GRIDS_SD, P_GRIDS_HH, 0xFF}},
+    {"GRIDS 2", FAM_SEQ, SC_GLOBAL, GR_NONE, {G_ENGGO, P_GRIDS2_X, P_GRIDS2_Y, P_GRIDS2_RAND}},
+    {"GRID2 DENS", FAM_SEQ, SC_GLOBAL, GR_NONE, {P_GRIDS2_CLAP, P_GRIDS2_TOM, P_GRIDS2_RIM, 0xFF}},
+    {"MARBLES", FAM_ARP, SC_GLOBAL, GR_NONE, {G_NAME, P_GRIDS_BD, P_GRIDS_SD, P_GRIDS_HH}},
+    {"MARBLES T2", FAM_ARP, SC_TRACK, GR_NONE, {P_M_TMODEL, P_M_TRANGE, P_M_TDEJA, P_M_TLEN}},
+    {"MARBLES T3", FAM_ARP, SC_TRACK, GR_NONE, {P_M_TPW, P_M_TPWS, P_M_DV, 0xFF}},
+    {"MARBLES X", FAM_ARP, SC_TRACK, GR_NONE, {P_GRIDS_HH, P_GRIDS_SD, P_GRIDS_BD, 0xFF}},
+    {"MARBLES X2", FAM_ARP, SC_TRACK, GR_NONE, {P_M_XMODE, P_M_XRANGE, P_M_XSCALE, P_M_YSPREAD}},
+    {"MARBLES Y", FAM_ARP, SC_TRACK, GR_NONE, {P_M_YBIAS, P_M_YSTEPS, P_ED_FX, G_MIDI}},
     /* HOME's pages (1.2): HOME tapped on HOME the MIXER (up to 1.1.5 GLO's; LEVEL PAN REV MUTE), again CLOCK (up to 1.1.5
      * GLO > GLOBAL; its TUNE is MENU > AUDIO's now), again HOME (ui.c home_tap) */
     {"MIXER", FAM_TRK, SC_TRK, GR_TRK, {0, 1, 2, 3}},
@@ -513,12 +543,111 @@ static const page_t PAGES[] = {
 #define NPAGES (sizeof(PAGES) / sizeof(PAGES[0]))
 static uint8_t mod_ui_slot;      /* the MOD page: the matrix slot (0..3) KNOB 2..4 edit */
 
+static const param_desc_t marbles_t_desc[3] = {
+    PD("RATE", F_PCT, 0, 127, 64), PD("BIAS", F_PCT, 0, 127, 64), PD("JIT", F_PCT, 0, 127, 64)
+};
+static const param_desc_t marbles_t_rate_limited_desc =
+    PD("RATE*", F_PCT, 0, 127, 64);
+static const param_desc_t marbles_t_range_limited_desc =
+    PE("RANGE*", N_M_TRANGE, 1);
+static const param_desc_t marbles_x_desc[3] = {
+    PD("SPRD", F_PCT, 0, 127, 64), PD("BIAS", F_PCT, 0, 127, 64), PD("STEPS", F_PCT, 0, 127, 64)
+};
+static const param_desc_t grids_density_desc[3] = {
+    PD("BD", F_PCT, 0, 127, 64), PD("SD", F_PCT, 0, 127, 64), PD("HH", F_PCT, 0, 127, 64)
+};
+static const param_desc_t grids2_desc[4] = {
+    PE("GRID", N_ONOFF, 0), PD("X", F_INT, 0, 127, 64),
+    PD("Y", F_INT, 0, 127, 64), PD("RAND", F_PCT, 0, 127, 0)
+};
+static const param_desc_t grids2_density_desc[3] = {
+    PD("CLAP", F_PCT, 0, 127, 64), PD("TOM", F_PCT, 0, 127, 64),
+    PD("RIM", F_PCT, 0, 127, 64)
+};
 static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **valp)
 {
     uint32_t id = pg->id[slot];
     if (id == 0xFFu) {
         *valp = 0;
         return 0;
+    }
+    if (pg->fam == FAM_SEQ && pg->id[0] == G_ENGGO) {
+        if (slot == 0u) {
+            *valp = &song.g[G_ENGGO];
+            return &grids2_desc[0];
+        }
+        *valp = &mi_grids2_params[slot - 1u];
+        return &grids2_desc[slot];
+    }
+    if (pg->fam == FAM_SEQ && pg->id[0] == P_GRIDS2_CLAP) {
+        *valp = &mi_gen[3][slot];
+        return &grids2_density_desc[slot];
+    }
+    if (pg->fam == FAM_SEQ && pg->id[0] == P_GRIDS_BD) {
+        *valp = &mi_gen[0][id - P_GRIDS_BD];
+        return &grids_density_desc[slot];
+    }
+    /* Marbles owns fixed lanes: T controls live on Track 2, X controls on
+     * Track 3. Bind their pages to those owners, not to the selected track. */
+    /* The first MARBLES page is the live quick-control surface: K1 enables
+     * the generator; K2-K4 edit the original T RATE / BIAS / JITTER controls. */
+    if (pg->fam == FAM_ARP && pg->scope == SC_GLOBAL && pg->id[0] == G_NAME) {
+        if (slot == 0u) {
+            *valp = &song.g[G_NAME];
+            return &GP[G_NAME];
+        }
+        *valp = &mi_gen[1][slot - 1u];
+        if (slot == 1u) {
+            uint8_t model = (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 5);
+            uint8_t range = (uint8_t)clamp(trk[1].p[P_M_TRANGE], 0, 2);
+            uint16_t bpm = (uint16_t)clamp(song.g[G_BPM], 40, 240);
+            uint8_t rate = (uint8_t)clamp(mi_gen[1][0], 0, 127);
+            if (mi_generator_marbles_rate_limit(rate, range, bpm, model) != rate)
+                return &marbles_t_rate_limited_desc;
+        }
+        return &marbles_t_desc[slot - 1u];
+    }
+    if (pg->fam == FAM_ARP && pg->id[0] == P_GRIDS_BD) {
+        *valp = &mi_gen[1][id - P_GRIDS_BD];
+        if (slot == 0u) {
+            uint8_t model = (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 5);
+            uint8_t range = (uint8_t)clamp(trk[1].p[P_M_TRANGE], 0, 2);
+            uint16_t bpm = (uint16_t)clamp(song.g[G_BPM], 40, 240);
+            uint8_t rate = (uint8_t)clamp(mi_gen[1][0], 0, 127);
+            if (mi_generator_marbles_rate_limit(rate, range, bpm, model) != rate)
+                return &marbles_t_rate_limited_desc;
+        }
+        return &marbles_t_desc[slot];
+    }
+    if (pg->fam == FAM_ARP && pg->id[0] == P_GRIDS_HH) {
+        *valp = &mi_gen[2][id - P_GRIDS_BD];
+        return &marbles_x_desc[slot];
+    }
+    if (pg->fam == FAM_ARP &&
+        (pg->id[0] == P_M_DV || (pg->id[0] >= P_M_TMODEL && pg->id[0] <= P_M_TPWS))) {
+        *valp = &trk[1].p[id];
+        if (pg->id[0] == P_M_TMODEL && slot == 1u) {
+            uint8_t model = (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 5);
+            uint8_t range = (uint8_t)clamp(trk[1].p[P_M_TRANGE], 0, 2);
+            uint16_t bpm = (uint16_t)clamp(song.g[G_BPM], 40, 240);
+            if (mi_generator_marbles_range_limit(range, bpm, model) != range)
+                return &marbles_t_range_limited_desc;
+        }
+        return track_desc(&trk[1], id);
+    }
+    /* The original Marbles Y voltage range stays global, not a Track 3 parameter. */
+    if (pg->fam == FAM_ARP && pg->id[0] == P_M_YBIAS && id == G_MIDI) {
+        *valp = &song.g[G_MIDI];
+        return &GP[G_MIDI];
+    }
+    /* Y DIV is shared with Track 3's existing envelope destination parameter. */
+    if (pg->fam == FAM_ARP && pg->id[0] == P_M_YBIAS && id == P_ED_FX) {
+        *valp = &trk[2].p[id];
+        return track_desc(&trk[2], id);
+    }
+    if (pg->fam == FAM_ARP && pg->id[0] >= P_M_XMODE && pg->id[0] <= P_M_YSTEPS) {
+        *valp = &trk[2].p[id];
+        return track_desc(&trk[2], id);
     }
     if (pg->scope == SC_STEP || pg->scope == SC_TRK) {
         *valp = 0;
@@ -528,7 +657,7 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
         *valp = &song.g[id];
         return &GP[id];
     }
-    if (pg->graph == GR_MOD)                          /* SRC DST AMT of the slot shown */
+    if (pg->graph == GR_MOD)
         id += 3u * mod_ui_slot;
     *valp = &TSEL->p[id];
     return track_desc(TSEL, id);

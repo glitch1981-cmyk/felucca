@@ -1017,7 +1017,9 @@ static uint32_t mix_split(void)
     for (i = 0; i < NPART; i++)
         all += part_cost[i];
     lo = all;
-    for (m = 1; m < (1u << NPART) - 1u; m++) {
+    /* A partition and its complement have the same max load. The lower half
+     * contains the first mask of each pair, preserving the original tie-break. */
+    for (m = 1; m < (1u << (NPART - 1u)); m++) {
         uint32_t a = 0, w;
         for (i = 0; i < NPART; i++)
             if (m >> i & 1u)
@@ -1032,7 +1034,7 @@ static uint32_t mix_split(void)
 }
 #endif
 
-static void mix_block(int32_t *out, uint32_t n)
+static __attribute__((noinline)) void mix_block(int32_t *out, uint32_t n)
 {
     uint32_t i;
     int perf;

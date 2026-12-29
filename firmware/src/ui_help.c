@@ -46,13 +46,28 @@ static const struct { const char *title, *hint; } HELP_PAGE[] = {
     {"PRESETS", "[K2]ENGINE[K3]FAV[K4]LIST"},
     {"PHRASES", "[K1]PHRASE[OCT+]LOAD[SAVE]PROJECT"},
     {"PROJECT", "[K2]ERASE[K3]LOAD[K4]SAVE"},   /* (1.5.5, #199: ERASE; 1.8: LOAD) */
-    {"TOOLS", "[K1]CLEAR[K2]INIT, CLEAN[OCT+]DO"},   /* (1.5.5, #190: KNOB 2 on, CLEAN INIT) */
+    {"INIT", "[K2]INIT, CLEAN[OCT+]DO"},   /* sound-only initialize / clean */
     {"ARP", "[K1]MODE[KEYS]CHORD[ARP]ARP 2"},
     {"ARP 2", "[K3]HOLD[K4]ORDER[ARP]ARP"},   /* (1.8: as its card) */
     {"STEP", "[REC]WRITE[K1]STEP[SEQ]DETAIL"},   /* (1.5.1: SEQ to DETAIL; 1.8: the keys write once armed) */
     {"DETAIL", "[PRESETS]STEP[K1]CHANCE, 1:4, FILL"},   /* (1.5.5: the conditions past 100 %) */
     {"AUTOMATION", "[K1]ROW[OCT+]DO[EDIT]DELETE"},
+    {"GRIDS", "[K1-4]GRID / X / Y / RAND[SEQ]PAGE"},
+    {"GRID DENS", "[K1]BD[K2]SD[K3]HH"},
+    {"GRIDS 2", "[K1]ON/OFF[K2]X/Y/RAND"},
+    {"GRID2 DENS", "[K1]CLAP[K2]TOM[K3]RIM"},
+    {"MARBLES", "[K1]ON/OFF[PRESETS]SOUND"},
+    {"MARBLES T", "[K1]RATE[K2]BIAS[K3]JITTER"},
+    {"MARBLES T2", "[K1-4]MODEL / RNG / DV / LEN[SEQ]PAGE"},
+    {"MARBLES T3", "[K1]PULSE[K2]PW STD"},
+    {"MARBLES T4", "[K1]DEJA VU[PRESETS]SOUND"},
+    {"MARBLES X", "[K1]SPREAD[K2]BIAS[K3]STEPS"},
+    {"MARBLES X2", "[K1]MODE[K2]RANGE"},
+    {"MARBLES X3", "[K1]SCALE[PRESETS]SOUND"},
+    {"MARBLES Y", "[K1-4]SPRD BIAS STEP DIV[SEQ]PAGE"},
+    {"MARBLES Y2", "[K1]VOLTAGE RANGE[PRESETS]SOUND"},
     {"MIXER", "[K4]MUTE[ALGO]TRACK[HOME]CLOCK"},
+    {"LIVE", "[K1]BPM[K2]SWING[K3]CLOCK"},
     {"CLOCK", "[SELECT]TEMPO[GLO]HOLD: TAP"},
 };
 #define H_HOME "[PRESETS]SOUND[HOME]HOLD: MENU"

@@ -39,7 +39,7 @@ APP_SLOT = fm1pkg_make.APP_SLOT
 LOADER_LOAD = 0x01C0A800
 LOADER_NAME = b"usb_hid_ota.bin"    # the file name the SPL looks for
 DOCKER_IMAGE = os.environ.get("JIELI_DOCKER_IMAGE", "debian:bookworm-slim")
-CFLAGS = ["-Os", "-ffunction-sections", "-fno-builtin", "-Wall", "-Wno-unused-function"]
+CFLAGS = ["-Os", "-ffunction-sections", "-fdata-sections", "-fno-builtin", "-Wall", "-Wno-unused-function"]
 LINE = re.compile(r"^\s*([0-9a-f]+):\s+((?:[0-9a-f]{2} )+)\s*\t(.*)$")
 
 # SDK files of AC79NN_SDK_V1.2.1_2023-12-13 (the tested version)
@@ -221,20 +221,92 @@ def build_app():
     cmain = (("cc", *flags, "-S", "-emit-llvm", "-Xclang", "-disable-llvm-optzns", "-c",
               FW / "src" / "felucca.c", "-o", OUT / "felucca.ll") if size else
              ("cc", *flags, "-c", FW / "src" / "felucca.c", "-o", OUT / "felucca.o"))
+
+    # Original Mutable Instruments Marbles control algorithms. Keep them as
+    # separate C++ objects; the Felucca host remains the existing C translation unit.
+    marbles_sources = [
+        FW / "src" / "mi_marbles.cpp",
+        FW / "third_party" / "mi" / "marbles" / "random" / "t_generator.cc",
+        FW / "third_party" / "mi" / "marbles" / "random" / "x_y_generator.cc",
+        FW / "third_party" / "mi" / "marbles" / "random" / "output_channel.cc",
+        FW / "third_party" / "mi" / "marbles" / "random" / "quantizer.cc",
+        FW / "third_party" / "mi" / "marbles" / "random" / "discrete_distribution_quantizer.cc",
+        FW / "third_party" / "mi" / "marbles" / "random" / "lag_processor.cc",
+        FW / "third_party" / "mi" / "marbles" / "ramp" / "ramp_extractor.cc",
+        FW / "third_party" / "mi" / "marbles" / "resources.cc",
+        # STMLib lookup tables and static RNG state used by the original Marbles code.
+        FW / "third_party" / "mi" / "stmlib" / "dsp" / "units.cc",
+        FW / "third_party" / "mi" / "stmlib" / "utils" / "random.cc",
+    ]
+    marbles_objects = [OUT / ("mi_" + src.stem + ".o") for src in marbles_sources]
+    marbles_flags = [f for f in flags if f != "-Os"] + ["-Oz", "-x", "c++", "-std=c++11",
+                     "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics",
+                     "-fno-use-cxa-atexit", "-fno-unwind-tables", "-fno-asynchronous-unwind-tables",
+                     "-nostdinc++", "-Ifirmware/third_party/mi", "-Ifirmware/third_party/mi/ministd"]
+    marbles_cmds = [("cc", *marbles_flags, "-c", src, "-o", obj)
+                    for src, obj in zip(marbles_sources, marbles_objects)]
     (OUT / "fm1_cpu1.o").unlink(missing_ok=True)
     tc_all(("cc", "-c", hal_file("crt0.S"), "-o", OUT / "crt0.o"),
            ("cc", "-c", hal_file("fm1_vec.S"), "-o", OUT / "fm1_vec.o"),
            ("cc", "-c", hal_file("fm1_isr.S"), "-o", OUT / "fm1_isr.o"),
            *([("cc", "-c", hal_file("fm1_cpu1.S"), "-o", OUT / "fm1_cpu1.o")] if CPU2 else []),
-           cmain)
+           cmain, *marbles_cmds)
     if size:
         subprocess.run([sys.executable, SRC / "tools" / "size_fns.py", OUT / "felucca.ll", OUT / "felucca_size.ll"],
                        check=True)
         tc("cc", *[f for f in flags if not f.startswith(("-I", "-D", "-W"))], "-c",
            OUT / "felucca_size.ll", "-o", OUT / "felucca.o")
     elf = OUT / "felucca.elf"
-    tc("pi32v2/bin/ld", "-T", FW / "app.ld", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
-       *([OUT / "fm1_cpu1.o"] if CPU2 else []), OUT / "felucca.o", "-o", elf)
+    for obj in [OUT / "felucca.o", *marbles_objects]:
+        hdr = tc("common/bin/objdump", "-h", obj)
+        totals = {"text": 0, "rodata": 0, "data": 0, "bss": 0}
+        for ln in hdr.splitlines():
+            p = ln.split()
+            if len(p) >= 3 and p[0].isdigit() and p[1].startswith("."):
+                size = int(p[2], 16)
+                if p[1].startswith(".text"):
+                    totals["text"] += size
+                elif p[1].startswith(".rodata"):
+                    totals["rodata"] += size
+                elif p[1].startswith((".data", ".sdata")):
+                    totals["data"] += size
+                elif p[1].startswith((".bss", ".sbss")):
+                    totals["bss"] += size
+        print(f"object {obj.name}: " + " ".join(f"{k}={v}" for k, v in totals.items()))
+    # The pi32v2 toolchain ships without compiler-rt/libgcc soft-float builtins.
+    # Vendor LLVM's IEEE-754 single-precision divider for the original Marbles DSP.
+    softfloat_obj = OUT / "compiler_rt_divsf3.o"
+    tc("cc", *flags, "-c", FW / "third_party/compiler_rt/divsf3.c",
+       "-o", softfloat_obj)
+    compare_obj = OUT / "compiler_rt_gtsf2.o"
+    tc("cc", *flags, "-c", FW / "third_party/compiler_rt/gtsf2.c",
+       "-o", compare_obj)
+    add_obj = OUT / "compiler_rt_addsf3.o"
+    tc("cc", *flags, "-c", FW / "third_party/compiler_rt/addsf3.c",
+       "-o", add_obj)
+    sub_obj = OUT / "compiler_rt_subsf3.o"
+    tc("cc", *flags, "-c", FW / "third_party/compiler_rt/subsf3.c",
+       "-o", sub_obj)
+    mul_obj = OUT / "compiler_rt_mulsf3.o"
+    tc("cc", *flags, "-c", FW / "third_party/compiler_rt/mulsf3.c",
+       "-o", mul_obj)
+    fix_obj = OUT / "compiler_rt_fixsfsi.o"
+    tc("cc", *flags, "-c", FW / "third_party/compiler_rt/fixsfsi.c",
+       "-o", fix_obj)
+    fixu_obj = OUT / "compiler_rt_fixunssfsi.o"
+    tc("cc", *flags, "-c", FW / "third_party/compiler_rt/fixunssfsi.c",
+       "-o", fixu_obj)
+    floatu_obj = OUT / "compiler_rt_floatunsisf.o"
+    tc("cc", *flags, "-c", FW / "third_party/compiler_rt/floatunsisf.c",
+       "-o", floatu_obj)
+    floats_obj = OUT / "compiler_rt_floatsisf.o"
+    tc("cc", *flags, "-c", FW / "third_party/compiler_rt/floatsisf.c",
+       "-o", floats_obj)
+    cmp_obj = OUT / "compiler_rt_comparesf2.o"
+    tc("cc", *flags, "-c", FW / "third_party/compiler_rt/comparesf2.c",
+       "-o", cmp_obj)
+    tc("pi32v2/bin/ld", "--gc-sections", "-Map", OUT / "felucca.map", "-T", FW / "app.ld", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
+       *([OUT / "fm1_cpu1.o"] if CPU2 else []), OUT / "felucca.o", *marbles_objects, softfloat_obj, compare_obj, add_obj, sub_obj, mul_obj, fix_obj, fixu_obj, floatu_obj, floats_obj, cmp_obj, "-o", elf)
     for sect in ("text.bin", "data.bin", "ramtext.bin", "c1text.bin"):   # (c1text.bin: before the BSP, its own section)
         (OUT / sect).unlink(missing_ok=True)
     *_, syms, dis, rt = tc_all(("common/bin/objcopy", "-O", "binary", "-j", ".text", elf, OUT / "text.bin"),

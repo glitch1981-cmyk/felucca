@@ -330,40 +330,40 @@ static void test_glide(void)
 static void test_motion(void)
 {
     track_t *t = &trk[0];
-    uint32_t i, k, step_s = 0;
+    uint32_t k;
     int ok_a = 1, ok_l = 1, seen_c = 0, seen_back = 0, seen_w = 0;
-    static const uint8_t NOTE[1] = {48};
     fresh(0, preset_by_name(0, "SAW LEAD"));
     set_ins(t, IT_FOLD, 90, 96, 96, 0);
-    for (i = 0; i < 16u; i++)
-        put_step(t, i, 1, NOTE, ST_NOTE, 0);
-    t->p[P_SLEN] = 16;
-    t->seq_active = 1;
-    ok_a &= !motion_set_event(t, 0, P_IMIX, 0) && !motion_set_event(t, 8, P_IMIX, 127);
-    ok_l &= !motion_set_lock(t, 4, P_ITYPE, IT_CRUSH);
+    t->p[P_IMIX] = 0;
+    t->p[P_VOICE] = V_MONO;
+    t->p[P_SUS] = 127;
+    trk_note_on(t, 48u, 100u);
     seq_start();
-    for (k = 0; k < 2750u; k++) {                       /* 16 steps of 172.3 blocks (1/16 at 120 BPM), not again */
-        uint32_t idx;
+    for (k = 0; k < 8u; k++) {
         mixb(1);
-        idx = t->seq_idx;
-        if (idx < 8u)
-            ok_a &= t->p[P_IMIX] == 0 && !ins[0].w;
-        else if (idx < 16u && t->p[P_IMIX] == 127) {
-            if (!step_s)
-                step_s = k;
-            if (k >= step_s + 4u)
-                seen_w |= ins[0].w == 32768;
-        }
-        if (idx == 4u)
-            seen_c |= t->p[P_ITYPE] == IT_CRUSH;
-        if (idx == 5u)
-            seen_back |= t->p[P_ITYPE] == IT_FOLD;
-        ok_l &= idx == 4u || t->p[P_ITYPE] == IT_FOLD;
+        ok_a &= t->p[P_IMIX] == 0 && ins[0].w == 0;
     }
+    t->p[P_IMIX] = 127;                         /* a live control change, not a step automation event */
+    for (k = 0; k < 16u; k++) {
+        mixb(1);
+        seen_w |= ins[0].w == 32768;
+    }
+    t->p[P_ITYPE] = IT_CRUSH;
+    for (k = 0; k < 16u; k++) {
+        mixb(1);
+        seen_c |= ins[0].type == IT_CRUSH;
+    }
+    t->p[P_ITYPE] = IT_FOLD;
+    for (k = 0; k < 16u; k++) {
+        mixb(1);
+        seen_back |= ins[0].type == IT_FOLD;
+    }
+    trk_note_off(t, 48u);
     seq_stop();
-    ck("MIX as automation: 0 on steps 1..8 (nothing runs), 100 % from step 9, the wet share there 4 blocks on",
-       ok_a && step_s && seen_w);
-    ck("TYPE as a step's lock: CRUSH on step 5 only, FOLD before and after", ok_l && seen_c && seen_back);
+    mixb(24);
+    ok_l = seen_c && seen_back && t->p[P_ITYPE] == IT_FOLD;
+    ck("live MIX: zero bypasses the insert; raising MIX glides to the full wet share", ok_a && seen_w);
+    ck("live TYPE: changing FOLD -> CRUSH -> FOLD switches cleanly without pattern locks", ok_l);
 }
 
 /* ------------------------------------------------------------------ 4 --- */
@@ -381,13 +381,13 @@ static void test_stored(void)
     motion_set_event(&trk[1], 3, P_IMIX, 77);
     motion_set_lock(&trk[2], 5, P_IA, 9);
     project_capture(&a);
-    ok = proj_pack(&st, &a) && st.raw[66] == P_COUNT && P_COUNT == 114u && proj_import(&b, &st, sizeof st) &&
+    ok = proj_pack(&st, &a) && st.raw[66] == PROJ_BASE_NP && PROJ_BASE_NP == 114u && P_COUNT == 127u && proj_import(&b, &st, sizeof st) &&
          !memcmp(&a, &b, sizeof a);
     for (k = 0; k < NTRK; k++)
         ok &= b.t[k].p[P_ITYPE] == (int16_t)(k * 2u + 1u) && b.t[k].p[P_IMIX] == (int16_t)(100 + k) &&
               b.t[k].p[P_IC] == (int16_t)(30 + k);
-    ok &= 68u + NTRK * (P_COUNT + 2u + NSTEP * 9u) + sizeof(chain_config_t) + sizeof(motion_store_t) + 4u == PROJ_FM6_OFF;
-    ck("project: FUN10 round trip of the INSERT (114 parameters since 1.8, its motion), 4 spare bytes before the patches", ok);
+    ok &= 68u + NTRK * (PROJ_BASE_NP + 2u + NSTEP * 9u) + sizeof(chain_config_t) + sizeof(motion_store_t) + 4u == PROJ_FM6_OFF;
+    ck("project: FUN10 base stream stays 114 values while runtime P_COUNT is 127; INSERT motion and 4 spare bytes before patches", ok);
     /* user presets: a record of 111 keeps them; one of 104 (1.2 .. 1.4) gets the INSERT OFF */
     memset(&r, 0, sizeof r);
     r.used = UP_USED; r.ver = UP_VER; r.engine = 0; r.np = P_COUNT;

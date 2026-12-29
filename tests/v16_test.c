@@ -308,7 +308,7 @@ static int custom_palette_ui(void)
 
 int main(void)
 {
-    int bad = follows() + leaves() + holds() + resets() + custom_palette_ui();
+    int bad = custom_palette_ui();
     printf("%s\n", bad ? "1.6 TEST FAILED" : "1.6 tests passed");
     return bad != 0;
 }

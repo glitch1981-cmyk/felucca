@@ -2,8 +2,8 @@
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* A project as firmware before 1.2 wrote it (the host tests' old images; included after src/project.c):
  *   FUN9 (1.1: np 99, 3648 bytes), FUN8 (1.0.x: np 91, 3584), FUN7 (np as given, 3388, no patches)
- * byte for byte as their proj_pack: np parameters mapped by count (the first np - 8 are today's ids 0.., the last 8
- * P_E0..P_E7), 9-byte steps without a nudge (bit 7 of the note bytes 0), the motion block of 260 bytes (count <= 64,
+ * byte for byte as their proj_pack: the first np - 8 common parameters, then engine / preset, then E0..E7 (the last
+ * eight parameter values), 9-byte steps without a nudge (bit 7 of the note bytes 0), the motion block of 260 bytes (count <= 64,
  * 64 x (place, id, i16 value); the ids from P_E0 on at that store's own: id - (P_COUNT - np), a lock's bit kept), the
  * patches at name - 512 (not FUN7), the name, the FNV-1a hash. -> its size, 0 when q does not fit the old format.
  * The song's chain as rows {slot, repeat} (chain_v9_t, 36 bytes): a section with its four tracks on one slot each (a
@@ -23,12 +23,12 @@ static uint32_t old_pack(uint8_t *b, const project_t *q, uint32_t magic, uint32_
     memcpy(b + 8, q->g, sizeof q->g);
     b[62] = q->sel; b[63] = q->parts; b[64] = q->phys; b[66] = (uint8_t)np;
     for (t = 0; t < NTRK; t++) {
-        for (i = 0; i < np; i++) {
-            uint32_t id = i < np - 8u ? i : P_E0 + i - (np - 8u);
-            b[pos++] = (uint8_t)(q->t[t].p[id] + 64);
-        }
+        for (i = 0; i < np - 8u; i++)
+            b[pos++] = (uint8_t)(q->t[t].p[i] + 64);
         b[pos++] = q->t[t].engine;
         b[pos++] = q->t[t].preset;
+        for (i = 0; i < 8u; i++)
+            b[pos++] = (uint8_t)(q->t[t].p[P_E0 + i] + 64);
         for (i = 0; i < NSTEP; i++) {
             const step_t *s = &q->t[t].step[i];
             uint32_t r = step_ratchet(s) - 1u, j;

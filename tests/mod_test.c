@@ -197,6 +197,16 @@ static void test_math(void)
     mod_begin(t);
     check("a negative AMT inverts it", MOD(t).shp > 16000);
     mod_end(t);
+    t->marbles_x2 = 32767;
+    slot(t, 0, MS_MX2, MD_PITCH, 63);
+    mod_begin(t);
+    check("Marbles X2 bipolar CV reaches the modulation matrix", MOD(t).pit == 188);
+    mod_end(t);
+    t->marbles_y = -32767;
+    slot(t, 0, MS_MY, MD_PITCH, 63);
+    mod_begin(t);
+    check("Marbles Y bipolar CV keeps its negative polarity", MOD(t).pit == -189);
+    mod_end(t);
     lfo_at(t, 0);
     slot(t, 0, MS_MODW, MD_AMP, 64 - 1);
     t->mw = 0;

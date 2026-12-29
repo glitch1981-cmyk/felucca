@@ -113,17 +113,18 @@ static uint32_t rp_get(uint32_t f)                     /* a field as the MENU st
 {
     uint32_t v = (ui_rec_prefs >> (2u * f)) & 3u;
     v = v == 3u ? 0u : v;
-    return f == RP_LEVEL ? (v == 0u ? 1u : v == 1u ? 0u : 2u) : v;   /* (LEVEL: LOW MID HIGH, MID stored as 0) */
+    return f == RP_CLICK ? (v == 2u ? 1u : 0u) :
+           f == RP_LEVEL ? (v == 0u ? 1u : v == 1u ? 0u : 2u) : v;   /* legacy CLICK REC (1) maps to OFF */
 }
 static void rp_apply(void)                             /* the settings into click.c / seq.c (every frame: ui_input) */
 {
     click_mode = (uint8_t)rp_get(RP_CLICK);
     click_lvl = (uint8_t)rp_get(RP_LEVEL);
-    cin_bars = (uint8_t)rp_get(RP_COUNTIN);
 }
 static void rp_put(uint32_t f, uint32_t v)
 {
-    uint32_t st = f == RP_LEVEL ? (v == 1u ? 0u : v == 0u ? 1u : 2u) : v % 3u;
+    uint32_t st = f == RP_LEVEL ? (v == 1u ? 0u : v == 0u ? 1u : 2u) :
+                  f == RP_CLICK ? (v ? 2u : 0u) : v % 3u;
     ui_rec_prefs = (uint8_t)((ui_rec_prefs & ~(3u << (2u * f))) | st << (2u * f));
     rp_apply();
 }
@@ -182,7 +183,6 @@ static struct {
     uint8_t bpm_t;               /* frames the BPM stays highlighted after a SELECT turn */
     uint8_t act;                 /* action pages: the column whose action OCT+ does, + 1; 0 = none (act_col) */
     uint8_t tl_clean;            /* SAVE > TOOLS: KNOB 2 turned on past INIT, CLEAN INIT picked (1.5.5, #190) */
-    uint32_t rec_t0;             /* REC press time: a tap arms (btn_hold, no hold: held, REC opens its layer) */
     uint32_t save_t0;           /* SAVE press time (btn_hold: held = UNDO) */
     uint8_t confirm;             /* the OCT- / OCT+ dialog: CF_*, 0 = none */
     uint8_t confirm_trk;         /* the track it clears, the slot it overwrites */
@@ -324,7 +324,7 @@ static int scr_input(uint32_t pressed, uint32_t notes)
 static int scr_frame(void)
 {
     uint32_t lim = SCR_MIN[scr_get()] * 60000u;
-    if (ui.confirm || ui.uboot || seq_counting()) {    /* (never dark under these) */
+    if (ui.confirm || ui.uboot) {                        /* dialogs and UPDATE MODE keep the display awake */
         scrn.idle = fm1_ms;
         if (scrn.st == SCR_OFF)
             scr_wake();
@@ -417,7 +417,7 @@ static int32_t ink_w(const aafont_t *f, const char *s)
 }
 
 /* the quick layers (ui_layer.c): a button held, the keys and KNOB 1..4 are its shortcuts, its map over the page */
-enum { LAYER_NONE, LAYER_FX, LAYER_GLO, LAYER_SCL, LAYER_EDIT, LAYER_SEQ, LAYER_REC, LAYER_N };
+enum { LAYER_NONE, LAYER_FX, LAYER_GLO, LAYER_SCL, LAYER_EDIT, LAYER_SEQ, LAYER_N };
 static void draw_layer(void);
 static const char *layer_head(void);
 static int layer_locked(void);
@@ -429,6 +429,35 @@ static uint32_t layer_btn(void);
  * track's (its patch's operators, ui_fm6op.c) */
 static int page_visible(uint32_t i)
 {
+    /* This product has no native pattern playback, step editor, ARP or Song Chain.
+     * Hide their pages on every track, not only while a generator owns that track.
+     * The generator control pages remain separate from the Felucca sound editors. */
+    if (PAGES[i].graph == GR_ROLL || PAGES[i].graph == GR_EVENTS ||
+        PAGES[i].graph == GR_ARP || PAGES[i].graph == GR_PATS ||
+        PAGES[i].graph == GR_SONG)
+        return 0;
+    if (PAGES[i].fam == FAM_ARP && PAGES[i].id[0] == P_ASWING)
+        return 0;
+    /* Match generator controls by page family and scope as well as parameter id.
+     * STEP pages use small step-field ids (0..3), which can numerically collide
+     * with global generator ids such as G_SYNC. */
+    if ((PAGES[i].fam == FAM_SEQ && PAGES[i].scope == SC_GLOBAL &&
+         (PAGES[i].id[0] == G_SYNC || PAGES[i].id[0] == G_ENGGO || PAGES[i].id[0] == P_GRIDS2_CLAP)) ||
+        (PAGES[i].fam == FAM_SEQ && PAGES[i].scope == SC_TRACK &&
+         PAGES[i].id[0] >= P_GRIDS_BD && PAGES[i].id[0] <= P_GRIDS_HH))
+        return song.sel == 0u;                    /* Grids controls belong to Track 1 only */
+    if (PAGES[i].fam == FAM_ARP && PAGES[i].scope == SC_GLOBAL && PAGES[i].id[0] == G_NAME)
+        return song.sel == 1u || song.sel == 2u;   /* Marbles enable belongs to Tracks 2/3 */
+    if (PAGES[i].fam == FAM_ARP && PAGES[i].scope == SC_GLOBAL && PAGES[i].id[0] == G_MIDI)
+        return song.sel == 2u;                    /* Marbles Y voltage range belongs to Track 3 */
+    if (PAGES[i].fam == FAM_ARP &&
+        (PAGES[i].id[0] == P_GRIDS_BD || (PAGES[i].id[0] >= P_M_TMODEL && PAGES[i].id[0] <= P_M_TPWS) ||
+         PAGES[i].id[0] == P_M_DV))
+        return song.sel == 1u;                    /* Marbles T settings */
+    if (PAGES[i].fam == FAM_ARP &&
+        (PAGES[i].id[0] == P_GRIDS_HH ||
+         (PAGES[i].id[0] >= P_M_XMODE && PAGES[i].id[0] <= P_M_YSTEPS)))
+        return song.sel == 2u;                    /* Marbles X/Y settings */
     if (PAGES[i].scope == SC_TRACK && PAGES[i].id[0] >= P_LN0 && PAGES[i].id[0] <= P_LN7)
         return TSEL->eng_req % NENGINES == ENGI_DRUM;
     if (PAGES[i].id[0] == P_FTYPE)                    /* FILTER (1.5, #104): ANALOG's */
@@ -450,7 +479,7 @@ static uint32_t page_first(uint32_t fam)
 {
     uint32_t i;
     for (i = 0; i < NPAGES; i++)
-        if (PAGES[i].fam == fam)
+        if (PAGES[i].fam == fam && page_visible(i))
             return i;
     return 0;
 }
@@ -481,7 +510,7 @@ static int transport_busy(void)
 {
     int busy;
     fm1_irq_off();
-    busy = song.playing || chain_busy() || transport_req == 1u || seq_counting();   /* (a count-in: as playing) */
+    busy = song.playing || chain_busy() || transport_req == 1u;
     fm1_irq_on();
     return busy;
 }
@@ -767,22 +796,41 @@ static void note_name(char *b, uint32_t n)
  * and SYSTEM in 1.2), or not shown for this track, gives the family's first */
 static void open_family(uint32_t fam)
 {
-    if (!ui.home && cur_page()->fam == fam) {          /* same button again: next page */
+    uint32_t target = NPAGES;
+    if (fam >= FAM_COUNT)
+        return;
+    if (!ui.home && cur_page()->fam == fam) {          /* same button again: next available page */
         uint32_t n, i = ui.page;
         for (n = 0; n < NPAGES; n++) {
             i = (i + 1u) % NPAGES;
-            if (PAGES[i].fam == fam && page_visible(i)) break;
+            if (PAGES[i].fam == fam && page_visible(i)) {
+                target = i;
+                break;
+            }
         }
-        ui.page = (uint8_t)i;
     } else if (fam == FAM_SAVE) {
         uint32_t i;
-        for (i = 0; i < NPAGES; i++)
-            if (PAGES[i].graph == GR_USER) break;
-        ui.page = (uint8_t)i;                         /* SAVE enters the sound save screen directly */
+        for (i = 0; i < NPAGES; i++) {
+            if (PAGES[i].graph == GR_USER && page_visible(i)) {
+                target = i;
+                break;
+            }
+        }
     } else {
         uint32_t i = ui.fam_last[fam];
-        ui.page = (uint8_t)(i && i < NPAGES && PAGES[i].fam == fam && page_visible(i) ? i : page_first(fam));
+        if (i && i < NPAGES && PAGES[i].fam == fam && page_visible(i)) {
+            target = i;
+        } else {
+            i = page_first(fam);
+            if (i < NPAGES && PAGES[i].fam == fam && page_visible(i))
+                target = i;
+        }
     }
+    if (target >= NPAGES) {
+        ui_message("NO SECTION");
+        return;
+    }
+    ui.page = (uint8_t)target;
     ui.fam_last[fam] = ui.page;
     ui.home = 0;
     page_entered();
@@ -1266,14 +1314,14 @@ static void pat_load_ui(track_t *t, uint32_t n)
     ui_say("LOADED ", b);
 }
 
-/* the track's settings, not the sound's: what a sound load (factory or user preset, an engine jump,
- * TOOLS INIT) leaves alone. The mix (LEVEL, PAN, MUTE: the TRACKS faders), the arpeggiator (ARP, ARP 2),
- * the scale and key map (SCL), the pattern parameters (LEN, DIV, SWING, GATE; 1.2: QUANTIZE) and the SLICER
- * insert, which chops whatever the track plays in time with its sequencer */
+/* The track's settings, not the sound's: a sound/preset/engine load leaves these alone.
+ * Includes mix, ARP/SCL/STEP, SLICER, and generator controls: Grids/Marbles only own events,
+ * never the track's Felucca instrument or its editable sound. */
 static int param_kept(uint32_t i)
 {
     return i == P_LEVEL || i == P_PAN || i == P_MUTE || (i >= P_AMODE && i <= P_SGATE) ||
-           (i >= P_SLCR && i <= P_SLDEPTH) || i == P_CHRD || i == P_VOIC || i == P_SQNT;
+           (i >= P_SLCR && i <= P_SLDEPTH) || i == P_CHRD || i == P_VOIC || i == P_SQNT ||
+           i == P_ED_FX || (i >= P_M_TMODEL && i <= P_M_YSTEPS);
 }
 
 /* a retired preset kept as an alias, so stored preset numbers stay valid: SAMPLE 1, once TRANH, is PIANO
@@ -1748,9 +1796,12 @@ static const param_desc_t *home_param(uint32_t k, int16_t **vp)
 /* select track i (KNOB 1 on TRACKS, the editor): its sound, pages and pattern from now on */
 static void track_select(uint32_t i)
 {
+    uint32_t old_family;
     if (i >= NTRK || i == song.sel)
         return;
+    old_family = cur_page()->fam;                 /* the page may be a quick-layer overlay */
     song.sel = (uint8_t)i;
+    page_over = 0;                              /* discard a quick-layer page belonging to the old track */
     ui.entry_open = 0;
     ui.hot_t = 0;
     ui.ev_keep = 0;                              /* (AUTOMATION: a row kept at its default was the other track's) */
@@ -1759,6 +1810,19 @@ static void track_select(uint32_t i)
     follow.hold = 0;                             /* (1.6, #242: the roll follows the new track's playhead) */
     sync_reload = 1;
     ui.force = 1;
+    /* Track changes can make a generator page unavailable (GRIDS only on T1,
+     * MARBLES only on T2/T3). Never leave the editor showing a hidden page. */
+    if (!ui.home && !page_visible(ui.page)) {
+        /* Generator pages fall back to the track ENV page. FM operator pages
+         * fall back to that engine's EDIT page; preserve the expected family. */
+        uint32_t family = old_family == FAM_EDIT ? FAM_EDIT : FAM_ENV;
+        uint32_t first = page_first(family);
+        if (first < NPAGES && PAGES[first].fam == family && page_visible(first)) {
+            ui.page = (uint8_t)first;
+            ui.fam_last[family] = ui.page;
+            page_entered();
+        }
+    }
 }
 
 #include "ui_slice.c"                             /* EDIT > SLICES: SLICE's slices by hand (an action page too) */
@@ -1766,7 +1830,7 @@ static void track_select(uint32_t i)
 #include "midi_learn.c"                           /* MIDI LEARN (1.5): GLO + D4, a knob, a CC */
 
 /* ---------------------------------------------------- action pages --- */
-/* Pages whose purpose is an action (SAVE > USER, PHRASES, PROJECT, TOOLS, EDIT > SLICES, SEQ > AUTOMATION): the knobs pick,
+/* Pages whose purpose is an action (SAVE > USER / PRESETS / PROJECT / INIT): the knobs pick,
  * OCT+ does it, OCT- cancels the picked action or goes HOME (ui_input.c). There OCT- / OCT+ do not
  * shift the octave */
 static int go_id(uint32_t id) { return id == G_LOAD || id == G_SAVE || id == G_CLRSEQ || id == G_INITSND; }
@@ -1778,7 +1842,7 @@ static uint32_t act_cols(void)                   /* the columns that are actions
     if (ui.home)
         return 0;
     if (pg->graph == GR_EVENTS) return 16u;     /* AUTOMATION: no knob is an action; OCT+ by the row (ev_oct) */
-    if (pg->graph == GR_TOOLS) return 15u;
+    if (pg->graph == GR_TOOLS) return 2u;          /* EDIT > INIT / CLEAN: the sound-only action */
     if (pg->graph == GR_SONG)
         return 1u;                               /* PLAY / STOP (also the PLAY button) */
     if (pg->graph == GR_PATS)
@@ -1809,10 +1873,8 @@ static const char *act_name(uint32_t c)          /* column c's action (the foote
     static const char *const UP_GO[3] = {"LOAD", "ERASE", "SAVE"};
     uint32_t id = cur_page()->id[c & 3u];
     if (cur_page()->graph == GR_EVENTS) return ev_act_name();
-    if (cur_page()->graph == GR_TOOLS) {
-        static const char *const actions[] = {"CLEAR", "INIT", "DELETE", "CLEAR"};
-        return (c & 3u) == 1u && ui.tl_clean ? "CLEAN" : actions[c & 3u];   /* (1.5.5: KNOB 2 on: CLEAN INIT) */
-    }
+    if (cur_page()->graph == GR_TOOLS)
+        return (c & 3u) == 1u ? (ui.tl_clean ? "CLEAN" : "INIT") : "";
     if (cur_page()->graph == GR_SONG)
         return song.playing || chain_busy() ? "STOP" : "PLAY";
     if (cur_page()->graph == GR_PATS)
@@ -1834,9 +1896,8 @@ static int act_ready(void)
     if (!c--)
         return 0;
     if (cur_page()->graph == GR_EVENTS) return ev_act_ready();
-    if (cur_page()->graph == GR_TOOLS)                  /* one case per column: CLEAR PAT, INIT, DELETE ROW, CLEAR SONG */
-        return !chain_busy() && (c == 0u ? !seq_is_empty(TSEL) || motion_count(TSEL) : c == 1u ? 1 :
-                                 c == 2u ? ui.song_row < chain_config.count : chain_config.count != 0u);
+    if (cur_page()->graph == GR_TOOLS)                  /* sound initialization is the only remaining TOOLS action */
+        return !chain_busy() && c == 1u;
     if (cur_page()->graph == GR_SONG)
         return song.playing || chain_busy() || chain_config.count;
     if (cur_page()->graph == GR_PATS)

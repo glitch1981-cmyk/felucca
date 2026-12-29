@@ -102,6 +102,8 @@ static __attribute__((noinline)) int c1_wait(void) { return fm1_cpu1_wait(); }  
 #include "midi_uart.c"
 #endif
 #include "song_chain.c"
+#include "mi_grids_resources.c"   /* Mutable Instruments Grids maps / Euclidean lookup (GPL-3.0-or-later) */
+#include "mi_grids.c"              /* C adaptation of the original Grids algorithm */
 #include "seq.c"
 #include "audio.c"
 

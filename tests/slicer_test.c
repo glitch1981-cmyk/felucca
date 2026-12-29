@@ -170,71 +170,95 @@ static int test_timing(void)
 /* ------------------------------------------------------------ the song --- */
 static void song_setup(void)
 {
-    static const uint8_t ACID[16] = {45, 45, 57, 45, 0, 48, 45, 55, 45, 0, 57, 52, 45, 48, 0, 50};
-    static const uint8_t ACIDF[16] = {1, 0, 2, 0, 0, 0, 1, 2, 0, 0, 1, 0, 0, 2, 0, 1};
-    static const uint8_t AM[4] = {57, 60, 64, 67}, FMI[4] = {53, 57, 60, 64};
-    static const uint8_t LEAD[12] = {76, 0, 0, 79, 0, 0, 81, 0, 79, 0, 76, 0};
-    track_t *t1 = &trk[0], *t2 = &trk[1], *t3 = &trk[2], *td = &trk[3];
-    uint32_t i;
+    memset(trk, 0, sizeof trk);
     host_tracks_init();
+    memset(&midi_clock, 0, sizeof midi_clock);
+    midi_clock.mode = 0u;
+    midi_beat_samples = 0u;
+    transport_req = 0u;
+    song.playing = 0u;
+    song.g[G_CLOCK] = 0;
     memset(sl, 0, sizeof sl);
     song.g[G_BPM] = 120;
-    host_preset(t1, 0, 4);
-    host_preset(t2, 1, 5);
-    host_preset(t3, 3, 0);
-    host_drums(td);                                /* DRUM KIT (SAMPLE PERC until 1.0.2) */
-    for (i = 0; i < 16u; i++) {
-        uint8_t n = ACID[i];
-        put_step(t1, i, n ? 1u : 0u, &n, n ? ST_NOTE : ST_REST, ACIDF[i]);
-    }
-    t2->p[P_SLEN] = 32;
-    t2->p[P_SGATE] = 120;
-    for (i = 0; i < 32u; i++)
-        put_step(t2, i, i % 16u == 0u ? 4u : 0u, i < 16u ? AM : FMI, i % 16u == 0u ? ST_NOTE : i % 16u < 14u ? ST_TIE : ST_REST, 0);
-    t3->p[P_SLEN] = 12;
-    for (i = 0; i < 12u; i++) {
-        uint8_t n = LEAD[i];
-        put_step(t3, i, n ? 1u : 0u, &n, n ? ST_NOTE : ST_REST, i == 0u ? SF_ACCENT : 0u);
-    }
-    for (i = 0; i < 16u; i++) {
-        uint8_t n[4];
-        uint32_t k = 0;
-        if (i % 4u == 0u)
-            n[k++] = 36;
-        if (i == 4u || i == 12u)
-            n[k++] = 38;
-        if (i % 2u == 0u)
-            n[k++] = i == 14u ? 46 : 42;
-        put_step(td, i, k, n, k ? ST_NOTE : ST_REST, i % 4u == 0u ? SF_ACCENT : 0u);
-    }
+    host_preset(&trk[0], 0u, 4u);                 /* ANALOG ACID */
+    host_preset(&trk[1], TRK_DEF[1][0], TRK_DEF[1][1]); /* power-on pad */
+    host_preset(&trk[2], 3u, 0u);                 /* LOFI lead */
+    host_drums(&trk[3]);
+    trk[0].p[P_PAN] = -40;
+    trk[1].p[P_PAN] = 40;
+    trk[1].p[P_VOICE] = V_POLY;
+    trk[1].p[P_SUS] = 127;
+    trk[2].p[P_AMODE] = 0;
 }
 
 /* ------------------------------------------------------------ 3. sync --- */
 static int test_sync(void)
 {
-    uint32_t f, k, blocks = 0, miss = 0;
+    uint32_t f, k, blocks = 0, miss = 0, first_block = UINT32_MAX, first_track = 0;
+    uint32_t first_got_pos = 0, first_exp_pos = 0;
+    uint8_t first_got_idx = 0, first_exp_idx = 0;
+    uint32_t base[NTRK], expected_idx[NTRK] = {0u}, expected_pos[NTRK] = {0u};
     char what[160];
     song_setup();
+    song.g[G_BPM] = 131;
+    song.g[G_CLOCK] = 0;
     song.g[G_SWING] = 15;
     for (k = 0; k < NTRK; k++) {
-        trk[k].p[P_SSWING] = (int16_t)(10 * k);
-        trk[k].p[P_SLEN] = 16;                    /* 16 steps of 1/16: the SLICER's bar */
+        trk[k].p[P_SSWING] = (int16_t)(10u * k);
         set_slicer(&trk[k], k & 1u ? SL_STUT : SL_GATE, (int)(3u + k), 1, 127);
+        base[k] = ((uint32_t)FS * 60u / 131u) / SL_DEN[1];
     }
-    song.g[G_BPM] = 131;
-    transport_req = 1;
+    transport_req = 0;
+    seq_start();                                      /* all four slicers restart at the same live transport edge */
     for (f = 0; f < 12u * FS; f += CTL) {
         int32_t o[2 * CTL];
         mix_block(o, CTL);
         blocks++;
-        for (k = 0; k < NTRK; k++) {              /* the SLICER step that holds the block's first sample */
-            uint32_t idx = sl[k].pos >= CTL ? sl[k].idx : (sl[k].idx + 15u) & 15u;
-            miss += idx != trk[k].seq_idx % 16u;
+        for (k = 0; k < NTRK; k++) {
+            uint32_t remaining = CTL;
+            while (remaining) {
+                uint32_t len = swing_step_len(&trk[k], base[k], expected_idx[k]);
+                uint32_t available = len - expected_pos[k];
+                if (remaining >= available) {
+                    remaining -= available;
+                    expected_pos[k] = 0u;
+                    expected_idx[k] = (expected_idx[k] + 1u) & 15u;
+                } else {
+                    expected_pos[k] += remaining;
+                    remaining = 0u;
+                }
+            }
+            /* slicer_track enters the next step lazily at the start of the next
+             * render segment. At an exact block boundary, pos == len still describes
+             * the step that just ended; normalize it to the next step for comparison. */
+            {
+                uint32_t got_idx = sl[k].idx, got_pos = sl[k].pos;
+                if (sl[k].len && got_pos >= sl[k].len) {
+                    got_idx = (got_idx + 1u) & 15u;
+                    got_pos = 0u;
+                }
+                if (got_idx != expected_idx[k] || got_pos != expected_pos[k]) {
+                    if (first_block == UINT32_MAX) {
+                        first_block = blocks;
+                        first_track = k;
+                        first_got_idx = (uint8_t)got_idx;
+                        first_got_pos = got_pos;
+                        first_exp_idx = (uint8_t)expected_idx[k];
+                        first_exp_pos = expected_pos[k];
+                    }
+                    miss++;
+                }
+            }
         }
     }
-    transport_req = 2;
-    snprintf(what, sizeof what, "sync: 4 tracks, 131 BPM, swing per track: the sequencer's step at %u blocks x 4", blocks);
-    return check(what, !miss);
+    seq_stop();
+    snprintf(what, sizeof what, "shared live transport: 4 independent SLICER clocks follow their own + global swing at %u blocks",
+             blocks);
+    if (miss || !song.tick)
+        printf("slicer sync diag: miss=%u first block=%u track=%u got=%u/%u expected=%u/%u playing=%u tick=%u beat=%u clock=%u bpm=%d swing=%d\\n",
+               miss, first_block, first_track, first_got_idx, first_got_pos, first_exp_idx, first_exp_pos,
+               song.playing, song.tick, beat_pos, midi_clock.mode, song.g[G_BPM], song.g[G_SWING]);
+    return check(what, !miss && blocks > 1000u && song.tick > 0u);
 }
 
 /* ------------------------------------------------------- 4. OFF / STUT --- */
@@ -298,13 +322,13 @@ static double cost_run(int on)
     song_setup();
     for (k = 0; k < NTRK; k++)
         set_slicer(&trk[k], on ? (k & 1u ? SL_GATE : SL_STUT) : 0, 4, 1, 100);
-    transport_req = 1;
+    seq_start();
     for (f = 0; f < FS; f += CTL)
         mix_block(o, CTL);
     i0 = instr_now();
     for (f = 0; f < 2u * FS; f += CTL)
         mix_block(o, CTL);
-    transport_req = 2;
+    seq_stop();
     return i0 ? (double)(instr_now() - i0) / (2.0 * FS) : 0;
 }
 
@@ -324,9 +348,19 @@ static int test_cost(void)
 /* ------------------------------------------------------------ demos --- */
 static void demo_song(const char *dir, const char *name, const int16_t (*s)[4], uint32_t solo)
 {
+    static const uint8_t ACID[16] = {45, 45, 57, 45, 0, 48, 45, 55, 45, 0, 57, 52, 45, 48, 0, 50};
+    static const uint8_t LEAD[12] = {76, 0, 0, 79, 0, 0, 81, 0, 79, 0, 76, 0};
+    static const uint8_t PAD[4] = {57, 60, 64, 67};
+    static const uint8_t DRUM[16][3] = {
+        {36, 0, 42}, {0, 0, 0}, {42, 0, 0}, {0, 0, 0},
+        {36, 38, 42}, {0, 0, 0}, {42, 0, 0}, {0, 0, 0},
+        {36, 0, 42}, {0, 0, 0}, {42, 0, 0}, {0, 0, 0},
+        {36, 38, 42}, {0, 0, 0}, {46, 0, 0}, {0, 0, 0}
+    };
     char path[512];
     FILE *w;
-    uint32_t f, k, frames = 8u * FS;
+    uint32_t f, k, step = 0, next_step = 0, step_samples, frames = 8u * FS;
+    uint8_t acid = 0, lead = 0, drums[3] = {0, 0, 0}, pad_on = 0;
     snprintf(path, sizeof path, "%s/%s", dir, name);
     if (!(w = fopen(path, "wb")))
         return;
@@ -336,17 +370,57 @@ static void demo_song(const char *dir, const char *name, const int16_t (*s)[4], 
         if (solo && k + 1u != solo)
             trk[k].p[P_LEVEL] = 0;
     }
-    transport_req = 1;
+    seq_start();
+    step_samples = div_samples(2);
     wav_hdr(w, frames);
     for (f = 0; f < frames; f += CTL) {
-        int32_t o[2 * CTL];
-        uint32_t i;
-        mix_block(o, CTL);
-        for (i = 0; i < CTL; i++)
-            wav_put(w, o[2 * i], o[2 * i + 1]);
+        while (step < 128u && f >= next_step) {
+            uint32_t bar_step = step & 15u, lead_step = step % 12u;
+            if (acid) trk_note_off(&trk[0], acid), acid = 0;
+            if (lead) trk_note_off(&trk[2], lead), lead = 0;
+            for (k = 0; k < 3u; k++)
+                if (drums[k]) trk_note_off(&trk[3], drums[k]), drums[k] = 0;
+            if (pad_on && (step & 31u) == 8u) {
+                for (k = 0; k < 4u; k++) trk_note_off(&trk[1], PAD[k]);
+                pad_on = 0;
+            }
+            if ((step & 31u) == 0u) {
+                for (k = 0; k < 4u; k++) trk_note_on(&trk[1], PAD[k], 84u + 4u * k);
+                pad_on = 1;
+            }
+            if (ACID[bar_step]) {
+                acid = ACID[bar_step];
+                trk_note_on(&trk[0], acid, bar_step % 4u == 0u ? 118u : 96u);
+            }
+            if (LEAD[lead_step]) {
+                lead = LEAD[lead_step];
+                trk_note_on(&trk[2], lead, lead_step == 0u ? 112u : 92u);
+            }
+            for (k = 0; k < 3u; k++)
+                if (DRUM[bar_step][k]) {
+                    drums[k] = DRUM[bar_step][k];
+                    trk_note_on(&trk[3], drums[k], k == 0u ? 120u : 100u);
+                }
+            step++;
+            next_step = ((step * step_samples + CTL - 1u) / CTL) * CTL;
+        }
+        {
+            int32_t o[2 * CTL];
+            uint32_t i;
+            mix_block(o, CTL);
+            for (i = 0; i < CTL; i++)
+                wav_put(w, o[2 * i], o[2 * i + 1]);
+        }
     }
-    transport_req = 2;
+    if (acid) trk_note_off(&trk[0], acid);
+    if (lead) trk_note_off(&trk[2], lead);
+    for (k = 0; k < 3u; k++)
+        if (drums[k]) trk_note_off(&trk[3], drums[k]);
+    if (pad_on)
+        for (k = 0; k < 4u; k++) trk_note_off(&trk[1], PAD[k]);
+    seq_stop();
     fclose(w);
+    printf("slicer: demo %s (live 4-track audio)\n", path);
 }
 
 static void demos(const char *dir)

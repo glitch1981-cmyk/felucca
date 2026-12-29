@@ -35,11 +35,79 @@ static struct { volatile uint32_t notes, buttons; } fm1_in;
 #include "../firmware/src/voice.c"
 #include "../firmware/src/slicer.c"
 #include "../firmware/src/fx.c"
+#include "../firmware/src/mi_grids_resources.c"
+#include "../firmware/src/mi_grids.c"
 static void fm1_delay_ms(uint32_t ms) { (void)ms; }
 #include "../firmware/bsp/chip/usb.c"
 #include "../firmware/src/midi_uart.c"                /* TRS MIDI IN: its parser (um_byte) feeds midi_in_q */
 #include "../firmware/src/song_chain.c"
 #include "../firmware/src/seq.c"
+
+#ifndef FELUCCA_HOSTSIM_REAL_MARBLES
+/* The standalone host renderer is a C-only DSP harness. Marbles' real C++
+ * algorithms are exercised by mi_marbles_test.cpp; keep this renderer's
+ * optional generator hooks inert so its ordinary synth/STEP goldens stay
+ * independent of the Marbles host implementation. */
+void mi_marbles_init(uint32_t seed, uint32_t sample_rate)
+{
+    (void)seed;
+    (void)sample_rate;
+}
+float mi_marbles_deja_vu(float amount)
+{
+    if (amount < 0.47f) amount *= 1.06382978723f;
+    else if (amount > 0.53f) amount = 0.5f + (amount - 0.53f) * 1.06382978723f;
+    else amount = 0.5f;
+    return amount < 0.0f ? 0.0f : amount > 1.0f ? 1.0f : amount;
+}
+int16_t mi_marbles_cv_to_bipolar(float voltage, uint8_t range)
+{
+    float bipolar = range == 0u ? voltage - 1.0f :
+                    range == 1u ? voltage * 0.4f - 1.0f : voltage * 0.2f;
+    bipolar = bipolar < -1.0f ? -1.0f : bipolar > 1.0f ? 1.0f : bipolar;
+    bipolar *= 32767.0f;
+    return (int16_t)(bipolar >= 0.0f ? bipolar + 0.5f : bipolar - 0.5f);
+}
+void mi_marbles_process(const uint8_t *clock_flags, uint32_t n, uint8_t reset,
+                        float t_rate, float t_bias, float t_jitter,
+                        uint8_t t_model, uint8_t t_range, uint8_t t_deja_mode,
+                        uint8_t t_length, float deja_vu_amount,
+                        float t_pulse_width_mean, float t_pulse_width_std,
+                        float x_spread, float x_bias, float x_steps,
+                        uint8_t x_mode, uint8_t x_range, uint8_t x_deja_mode,
+                        uint8_t x_scale, float y_spread, float y_bias,
+                        float y_steps, uint8_t y_divider, uint8_t y_range,
+                        uint8_t *gate_out, float *voltage_out)
+{
+    (void)clock_flags; (void)reset; (void)t_rate; (void)t_bias; (void)t_jitter;
+    (void)t_model; (void)t_range; (void)t_deja_mode; (void)t_length;
+    (void)deja_vu_amount; (void)t_pulse_width_mean; (void)t_pulse_width_std;
+    (void)x_spread; (void)x_bias; (void)x_steps; (void)x_mode; (void)x_range;
+    (void)x_deja_mode; (void)x_scale; (void)y_spread; (void)y_bias;
+    (void)y_steps; (void)y_divider; (void)y_range;
+    if (gate_out) memset(gate_out, 0, n * 2u);
+    if (voltage_out) memset(voltage_out, 0, n * 4u * sizeof(float));
+}
+void mi_marbles_process_u7(const uint8_t *clock_flags, uint32_t n, uint8_t reset,
+                             uint8_t t_rate, uint8_t t_bias, uint8_t t_jitter,
+                             uint8_t t_model, uint8_t t_range, uint8_t t_deja_mode,
+                             uint8_t t_length, uint8_t deja_vu,
+                             uint8_t t_pulse_width_mean, uint8_t t_pulse_width_std,
+                             uint8_t x_spread, uint8_t x_bias, uint8_t x_steps,
+                             uint8_t x_mode, uint8_t x_range, uint8_t x_deja_mode,
+                             uint8_t x_scale, uint8_t y_spread, uint8_t y_bias,
+                             uint8_t y_steps, uint8_t y_divider, uint8_t y_range,
+                             uint8_t *gate_out, float *voltage_out)
+{
+    (void)clock_flags; (void)reset; (void)t_rate; (void)t_bias; (void)t_jitter;
+    (void)t_model; (void)t_range; (void)t_deja_mode; (void)t_length; (void)deja_vu;
+    (void)t_pulse_width_mean; (void)t_pulse_width_std; (void)x_spread; (void)x_bias;
+    (void)x_steps; (void)x_mode; (void)x_range; (void)x_deja_mode; (void)x_scale;
+    (void)y_spread; (void)y_bias; (void)y_steps; (void)y_divider; (void)y_range;
+    if (gate_out) memset(gate_out, 0, n * 2u);
+    if (voltage_out) memset(voltage_out, 0, n * 4u * sizeof(float));
+}
+#endif /* FELUCCA_HOSTSIM_REAL_MARBLES */
 #define inst (trk[0])                   /* the single-part renders below: part 1 */
 
 static void wav_hdr(FILE *f, uint32_t frames)
@@ -71,6 +139,15 @@ static uint64_t now_ns(void)
 static void host_tracks_init(void)                /* as felucca_init: defaults, empty patterns */
 {
     uint32_t i, k;
+    /* Every host render/test is an isolated instrument boot. The live MIDI clock
+     * can retain a measured external tempo across transport stops on hardware;
+     * do not leak that tempo or phase into the next synthetic render. */
+    memset(&midi_clock, 0, sizeof midi_clock);
+    midi_clock.mode = 0u;
+    midi_beat_samples = 0u;
+    transport_req = 0u;
+    beat_pos = beat_n = 0u;
+    clk_pos = CLK_START;
     for (i = 0; i < G_COUNT; i++)
         song.g[i] = GP[i].def;
     song.g[G_RTYPE] = 0;                          /* ROOM, the power-on reverb until 1.2: the renders (goldens) as
@@ -679,7 +756,7 @@ static void trs_bytes(const uint8_t *b, uint32_t n)
 static int trs_test(void)
 {
     uint32_t i;
-    int ok_parts, ok_ch10, ok_sel, ok_off, ok_hang, ok_rec;
+    int ok_parts, ok_ch10, ok_sel, ok_off, ok_hang;
     host_tracks_init();
     for (i = 0; i < NPART; i++) {
         host_preset(&trk[i], 0, 1);
@@ -704,104 +781,54 @@ static int trs_test(void)
     song.sel = 2;                                   /* another track selected while ch 5's note is down */
     trs_bytes((const uint8_t[]){0x84, 67, 0}, 3);
     ok_hang = !trs_held(&trk[1], 67);
-    song.rec = 1u << 2;                             /* track 3 armed, transport on: ch 3 records */
-    transport_req = 1;
-    trs_bytes((const uint8_t[]){0xF8}, 1);
-    trs_bytes((const uint8_t[]){0x92, 72, 100}, 3);
-    trs_bytes((const uint8_t[]){0x92, 72, 0}, 3);
-    ok_rec = trk[2].step[0].n == 1u && trk[2].step[0].note[0] == 72u && trk[2].step[0].time == ST_NOTE && trk[1].step[0].n == 0u;
     printf("tracks: TRS MIDI IN: ch 1..4 -> parts %s, ch 10 and ch 5 ignored on CH1-4, the selected track on SEL %s %s; note-offs "
            "(running status, vel 0) %s\n", ok_parts ? "ok" : "FAIL", ok_ch10 ? "ok" : "FAIL", ok_sel ? "ok" : "FAIL",
            ok_off ? "ok" : "FAIL");
-    printf("tracks: TRS MIDI IN: note-off after another track was selected reaches the note's track %s; ch 3 records "
-           "into armed track 3 %s\n", ok_hang ? "ok" : "FAIL", ok_rec ? "ok" : "FAIL");
-    return !ok_parts + !ok_ch10 + !ok_sel + !ok_off + !ok_hang + !ok_rec;
+    printf("tracks: TRS MIDI IN: note-off after another track was selected reaches the note's track %s\n", ok_hang ? "ok" : "FAIL");
+    return !ok_parts + !ok_ch10 + !ok_sel + !ok_off + !ok_hang;
 }
 
 static int tracks_test(const char *dir)
 {
-    static const char *const SOLO[5] = {"tracks_demo.wav", "t1_bass.wav", "t2_pad.wav", "t3_lead.wav", "t4_drums.wav"};
-    uint32_t e, pi, s, worst_e = 0, worst_p = 0, heavy[NENGINES] = {0}, bm = 0;
+    uint32_t e, pi, worst_e = 0, worst_p = 0, heavy[NENGINES] = {0}, bm = 0;
     double worst = 0, best_e[NENGINES] = {0}, four, four_full;
     int fail = 0;
-    for (s = 0; s < 5u; s++) {
-        pid_t pid;
-        fflush(stdout);
-        pid = fork();
-        int st = 0;
-        if (!pid)
-            { int rc = tracks_demo(dir, SOLO[s], s); fflush(stdout); _exit(rc); }
-        waitpid(pid, &st, 0);
-        if (!WIFEXITED(st) || WEXITSTATUS(st))
-            fail++;
-    }
+    /* Live note ownership, voice stealing and engine crossfades remain covered;
+     * pattern playback and step recording are retired from the product. */
     {
         pid_t pid;
         int st = 0;
         fflush(stdout);
         pid = fork();
-        if (!pid) {
-            int rc = steal_test(dir);
-            fflush(stdout);
-            _exit(rc);
-        }
+        if (!pid) { int rc = steal_test(dir); fflush(stdout); _exit(rc); }
         waitpid(pid, &st, 0);
-        if (!WIFEXITED(st) || WEXITSTATUS(st))
-            fail++;
+        if (!WIFEXITED(st) || WEXITSTATUS(st)) fail++;
         fflush(stdout);
         pid = fork();
-        if (!pid) {
-            int rc = trs_test();
-            fflush(stdout);
-            _exit(rc);
-        }
+        if (!pid) { int rc = trs_test(); fflush(stdout); _exit(rc); }
         waitpid(pid, &st, 0);
-        if (!WIFEXITED(st) || WEXITSTATUS(st))
-            fail++;
+        if (!WIFEXITED(st) || WEXITSTATUS(st)) fail++;
         fflush(stdout);
         pid = fork();
-        if (!pid) {
-            int rc = rec_test();
-            fflush(stdout);
-            _exit(rc);
-        }
+        if (!pid) { int rc = xfade_test(dir); fflush(stdout); _exit(rc); }
         waitpid(pid, &st, 0);
-        if (!WIFEXITED(st) || WEXITSTATUS(st))
-            fail++;
-        fflush(stdout);
-        pid = fork();
-        if (!pid) {
-            int rc = xfade_test(dir);
-            fflush(stdout);
-            _exit(rc);
-        }
-        waitpid(pid, &st, 0);
-        if (!WIFEXITED(st) || WEXITSTATUS(st))
-            fail++;
+        if (!WIFEXITED(st) || WEXITSTATUS(st)) fail++;
     }
-    printf("tracks: WAVs in %s: %s (mix), %s, %s, %s, %s, steal.wav, engine_switch.wav\n", dir, SOLO[0], SOLO[1], SOLO[2], SOLO[3], SOLO[4]);
+    printf("tracks: live MIDI / voice stealing / engine crossfade diagnostics in %s\n", dir);
     /* one part: every preset with 8 held notes (the engine's cap: VOICE 4); the worst one */
     for (e = 0; e < NENGINES; e++)
         for (pi = 0; pi < ENGINES[e]->npresets; pi++) {
             uint8_t parts[NPART][3] = {{(uint8_t)e, (uint8_t)pi, 8}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
             double c = tracks_cost(parts, 0);
-            if (c > best_e[e]) {
-                best_e[e] = c;
-                heavy[e] = pi;
-            }
-            if (c > worst) {
-                worst = c;
-                worst_e = e;
-                worst_p = pi;
-            }
+            if (c > best_e[e]) { best_e[e] = c; heavy[e] = pi; }
+            if (c > worst) { worst = c; worst_e = e; worst_p = pi; }
         }
     printf("tracks: one part, 8 notes held (host -O2, ns per sample, heaviest preset per engine):");
     for (e = 0; e < NENGINES; e++)
         if (eng_ok(e))
             printf(" %s %s %.1f%s", ENGINES[e]->name, ENGINES[e]->presets[heavy[e]].name, best_e[e],
                    e + 1u < NENGINES ? "," : "\n");
-    {   /* FM (DIGITAL with FELUCCA_FM4, else FM6), PHASE, VOICE (their heaviest presets) and drums on part 4 at once:
-         * 3 + 3 + 2 notes and the hits in the budget of 8 */
+    {
         const uint8_t fm = FELUCCA_FM4 ? ENGI_DIGITAL : ENGI_FM6;
         uint8_t parts[NPART][3] = {{fm, (uint8_t)heavy[fm], 3}, {2, (uint8_t)heavy[2], 3}, {5, (uint8_t)heavy[5], 2},
                                    {ENGI_DRUM, 0, DRUM_HITS}};
@@ -816,14 +843,12 @@ static int tracks_test(const char *dir)
         two_voice = tracks_cost(vv, &bm3);
         none = tracks_cost(idle, 0);
         printf("tracks: worst single part: %s %s %.1f ns\n", ENGINES[worst_e]->name, ENGINES[worst_e]->presets[worst_p].name, worst);
-        printf("tracks: %s + PHASE + VOICE + drums, 3 + 3 + 2 notes: %.1f ns (%.2f x the worst single part), "
-               "%u voices\n", ENGINES[fm]->name, four, four / worst, bm);
-        printf("tracks: the same, 8 + 8 + 4 notes asked for (budget keeps %u): %.1f ns (%.2f x)\n", bm2, four_full,
-               four_full / worst);
-        printf("tracks: two VOICE parts, 4 + 4 voices (the heaviest 8 the budget allows): %.1f ns (%.2f x); "
-               "no notes but the drums (buses, 3 idle parts): %.1f ns\n", two_voice, two_voice / worst, none);
-        if (bm > NVOICE || bm2 > NVOICE || bm3 > NVOICE)
-            fail++;
+        printf("tracks: %s + PHASE + VOICE + drums, 3 + 3 + 2 notes: %.1f ns (%.2f x the worst single part), %u voices\n",
+               ENGINES[fm]->name, four, four / worst, bm);
+        printf("tracks: the same, 8 + 8 + 4 notes asked for (budget keeps %u): %.1f ns (%.2f x)\n", bm2, four_full, four_full / worst);
+        printf("tracks: two VOICE parts, 4 + 4 voices (the heaviest 8 the budget allows): %.1f ns (%.2f x); no notes but the drums: %.1f ns\n",
+               two_voice, two_voice / worst, none);
+        if (bm > NVOICE || bm2 > NVOICE || bm3 > NVOICE) fail++;
     }
     printf("tracks: %s\n", fail ? "FAILED" : "all checks ok");
     return fail;

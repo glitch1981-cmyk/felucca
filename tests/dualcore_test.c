@@ -18,6 +18,49 @@
 
 typedef struct { const char *name; uint8_t eng[NPART], pre[NPART]; uint8_t morph; } scen_t;
 
+#if FELUCCA_CPU2
+/* Keep the optimized half-space search bit-for-bit equivalent to the original
+ * exhaustive order, including its first-best tie-break. */
+static uint32_t mix_split_reference(void)
+{
+    uint32_t m, i, best = 0, all = 0, lo;
+    for (i = 0; i < NPART; i++)
+        all += part_cost[i];
+    lo = all;
+    for (m = 1; m < (1u << NPART) - 1u; m++) {
+        uint32_t a = 0, w;
+        for (i = 0; i < NPART; i++)
+            if (m >> i & 1u)
+                a += part_cost[i];
+        w = (a > all - a ? a : all - a) + C1_HAND;
+        if (w < lo) {
+            lo = w;
+            best = m;
+        }
+    }
+    return best;
+}
+
+static int test_mix_split_equivalence(void)
+{
+    uint32_t seed = 0x6D2B79F5u, n, i;
+    for (n = 0; n < 4096u; n++) {
+        for (i = 0; i < NPART; i++) {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            part_cost[i] = (uint16_t)(seed >> 16);
+        }
+        if (mix_split() != mix_split_reference()) {
+            printf("dualcore: optimized exact partition differs from exhaustive search (case %u) FAIL\n", n);
+            return 1;
+        }
+    }
+    puts("dualcore: optimized partition matches exhaustive masks and tie-breaks (4096 cost sets) ok");
+    return 0;
+}
+#endif
+
 static int32_t peak[NPART];                         /* each part's loudest (track_t.peak), for the check */
 
 static void part_setup(track_t *t, uint32_t k, uint32_t e)
@@ -124,6 +167,9 @@ int main(void)
     static char names[256][40];
     static const char *const MASKS[] = {"rot", "auto", "5", "10", "3", "12", "1"};
     uint32_t n = 0, e, i, k, g, fail = 0;
+#if FELUCCA_CPU2
+    fail += test_mix_split_equivalence();
+#endif
     for (e = 0; e < NENGINES; e++) {                    /* every preset: four parts at a time */
         if (!eng_ok(e))                                 /* (a retired number: DIGITAL without FELUCCA_FM4) */
             continue;

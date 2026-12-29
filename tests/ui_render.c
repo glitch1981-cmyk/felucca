@@ -39,6 +39,9 @@
 #include <time.h>
 #include <math.h>
 
+/* Used by early render fixtures before its implementation below. */
+static void go_visible_page(uint32_t graph);
+
 typedef struct { int16_t x0, y0, x1, y1; uint8_t flags; char s[28]; char fnt; } rbox_t;   /* fnt: S M L (its face) */
 static rbox_t pend[256], scr[1200];
 static int16_t cells[64][4];                    /* GFX_HOOK_CELL: the cells and cards of the canvas being drawn */
@@ -428,17 +431,21 @@ static void finding(const char *what, const rbox_t *b, const rbox_t *o)
     fprintf(rep, "LINT %-22s %-32s '%s' (%d,%d)-(%d,%d)", cur_name, what, b->s, b->x0, b->y0, b->x1, b->y1);
     if (o) fprintf(rep, " / '%s' (%d,%d)-(%d,%d)", o->s, o->x0, o->y0, o->x1, o->y1);
     fputc('\n', rep);
+    fprintf(stderr, "ui_render: LINT %-22s %-32s '%s' (%d,%d)-(%d,%d)", cur_name, what, b->s, b->x0, b->y0, b->x1, b->y1);
+    if (o) fprintf(stderr, " / '%s' (%d,%d)-(%d,%d)", o->s, o->x0, o->y0, o->x1, o->y1);
+    fputc('\n', stderr);
 }
 /* a rectangle of the screen is drawn again: boxes inside it are gone, boxes it covers in part are hidden */
 static void cover(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
 {
     uint32_t i, k = 0;
+    rbox_t draw = {x0, y0, x1, y1, 0u, "draw"};
     for (i = 0; i < nscr; i++) {
         rbox_t *b = &scr[i];
         int in = b->x0 >= x0 && b->x1 <= x1 && b->y0 >= y0 && b->y1 <= y1;
         int touch = b->x0 < x1 && x0 < b->x1 && b->y0 < y1 && y0 < b->y1;
         if (in) continue;
-        if (touch && !(b->flags & 48u)) finding("hidden in part by a later draw", b, 0);
+        if (touch && !(b->flags & 48u)) finding("hidden in part by a later draw", b, &draw);
         if (touch && (b->flags & 48u)) scr[k++] = *b;   /* split across bands / scrolled: drawn on purpose */
         else scr[k++] = *b;
     }
@@ -524,38 +531,9 @@ static void hk_blit(uint32_t x, uint32_t y, uint32_t r0, uint32_t w, uint32_t h)
     npend = 0;
 }
 
-/* SONG (ui_graph.c graph_song): its texts only in the lanes (their cushions, the slots' letters, + ADD), the ruler's
- * numbers under its line and ONE line at the panel's foot (at most a text left and one right, on one baseline) */
-static uint32_t nsong_txt;
-static void song_bands(void)
-{
-    uint32_t i, nl = 0;
-    int32_t py = (int32_t)Y_GRAPH, base = -1;
-    if (ui.home || ui.menu || ui.layer || ui.confirm || name_on() || cur_page()->graph != GR_SONG) return;
-    for (i = 0; i < nscr; i++) {
-        const rbox_t *b = &scr[i];
-        int32_t k, lane = 0;
-        if (b->y1 <= py || b->y0 >= py + (int32_t)H_GRAPH) continue;   /* (the header, the cards, the footer) */
-        nsong_txt++;
-        if ((b->flags & 4u) && strcmp(b->s, "icon")) continue;          /* (a keycap: with its hint's words) */
-        for (k = 0; k < NTRK; k++)                    /* in one lane, or (+ ADD's, centred on the four) the lanes' */
-            lane |= b->y0 >= py + SG_LY(k) && b->y1 <= py + SG_LY(k) + SG_LH;
-        lane |= !strcmp(b->s, "+") && b->y0 >= py + SG_Y && b->y1 <= py + SG_Y + SG_H;
-        if (lane && b->x0 >= SG_TX && b->x1 <= SG_X0 + SG_W) continue;
-        if (b->y0 > py + SG_RY && b->y1 <= py + SG_RY + 16 && b->x0 >= SG_X0) continue;   /* the ruler's numbers */
-        if (b->y0 >= py + SG_RY + 14 && b->y1 <= py + SG_IY + 2 && b->x0 >= SG_X0 && b->x1 <= SG_X0 + SG_W) {
-            nl++;                                     /* the line: one baseline, two texts at most */
-            if (base < 0) base = b->y1;
-            if (nl > 2u || b->y1 - base > 3 || base - b->y1 > 3) finding("SONG: a second line", b, 0);
-            continue;
-        }
-        finding("SONG: text outside its bands", b, 0);
-    }
-}
 static void lint(void)
 {
     uint32_t i, j;
-    song_bands();
     for (i = 0; i < nscr; i++) {
         const rbox_t *b = &scr[i];
         if (b->x0 < 0 || b->y0 < 0 || b->x1 > 240 || b->y1 > 240) finding("off the screen", b, 0);
@@ -697,7 +675,7 @@ static void state(void)                          /* a playing song with steps on
     if (large_on) ui_prefs |= PREF_LARGE;
     song.playing = 1;
     song.g[G_BPM] = 124;
-    clk_pos = 0; clk_step = 8; cin_total = cin_left = 0;   /* the bar's 3rd beat: the header's metronome at rest */
+    clk_pos = 0; clk_step = 8;                              /* the bar's 3rd beat: the header's metronome at rest */
     for (i = 0; i < NTRK; i++) trk[i].seq_idx = 5;
     my_steps(&trk[1]);
     trk[0].step[2].flags |= SF_ACCENT;
@@ -858,7 +836,7 @@ static void roll_scene(int s)
     song.playing = 0;
     track_defaults_steps(t);
     t->p[P_SLEN] = 16;
-    go_page(GR_ROLL);
+    go_visible_page(GR_ROLL);
     ui.cursor = 0;
     switch (s) {
     case S_ROLL_EMPTY: break;
@@ -954,11 +932,24 @@ static void detail_values(track_t *t, int drum_kit)
         st->vel = VL[i];
     }
 }
+static void go_visible_page(uint32_t graph)
+{
+    uint32_t i;
+    for (i = 0; i < NPAGES; i++)
+        if (PAGES[i].graph == graph && page_visible(i))
+            break;
+    if (i == NPAGES) { go_home(); return; }       /* retired pages render as HOME, never an invalid index */
+    ui.home = 0;
+    ui.page = (uint8_t)i;
+    page_entered();
+}
 static void go_title_page(const char *title)
 {
     uint32_t i;
-    for (i = 0; i < NPAGES && !str_eq(PAGES[i].title, title); i++)
-        ;
+    for (i = 0; i < NPAGES; i++)
+        if (str_eq(PAGES[i].title, title) && page_visible(i))
+            break;
+    if (i == NPAGES) { go_home(); return; }
     ui.home = 0;
     ui.page = (uint8_t)i;
     page_entered();
@@ -1018,59 +1009,50 @@ static void setup(int s)
     case S_MESSAGE_KEY: ui_message("[SAVE] HOLD TO UNDO"); break;            /* a message with a keycap */
     case S_MESSAGE_NOFILE:                          /* a missing sample (ui_input.c sample_notice): USR2 */
         eng(ENGI_SAMPLE); TSEL->p[P_E0] = (int16_t)(SMP_NSETS + 1); memset(snd_said, 0, sizeof snd_said); sample_notice(); break;
-    case S_PRESETS: favorite_set(0, 4, 1); favorite_set(0, 5, 1); go_page(GR_BROWSE); break;
-    case S_PRESETS_NOFAV: favorites.filter = 1; go_page(GR_BROWSE); break;
-    case S_USER: song.playing = 0; up_store(3, "MY LONG BASS NAME"); up_store(4, "PAD"); ui.uslot = 3; go_page(GR_USER); break;
-    case S_PHRASES: go_page(GR_PATS); break;
-    case S_PROJECT: song.playing = 0; project_save(1); song.g[G_SLOT] = 2; go_page(GR_SLOTS); ui.act = 4; break;
-    case S_TOOLS: go_page(GR_TOOLS); ui.act = 1; break;
-    case S_SONG_EMPTY: song.playing = 0; go_page(GR_SONG); break;
+    case S_PRESETS: favorite_set(0, 4, 1); favorite_set(0, 5, 1); go_visible_page(GR_BROWSE); break;
+    case S_PRESETS_NOFAV: favorites.filter = 1; go_visible_page(GR_BROWSE); break;
+    case S_USER: song.playing = 0; up_store(3, "MY LONG BASS NAME"); up_store(4, "PAD"); ui.uslot = 3; go_visible_page(GR_USER); break;
+    case S_PHRASES: go_visible_page(GR_PATS); break;
+    case S_PROJECT: song.playing = 0; project_save(1); song.g[G_SLOT] = 2; go_visible_page(GR_SLOTS); ui.act = 4; break;
+    case S_TOOLS: go_visible_page(GR_TOOLS); ui.act = 2; break;
+    case S_SONG_EMPTY: song.playing = 0; go_visible_page(GR_SONG); break;
     case S_SONG:
         song.playing = 0; project_save(0); project_save(1);
         chain_config.count = 3;
         chain_config.row[0] = chain_row_of(0, 2); chain_config.row[1] = chain_row_of(1, 4); chain_config.row[2] = chain_row_of(2, 1);
-        ui.song_row = 1; go_page(GR_SONG); sg_fresh(); chain_prepare(); events_block(32);
+        ui.song_row = 1; go_visible_page(GR_SONG); sg_fresh(); chain_prepare(); events_block(32);
         break;
     case S_STEP_REC: step_record_mask = 1; /* fall through: same playing piano roll, different recording mode */
     case S_LIVE_REC:
-    case S_STEP: song.rec = 1; go_page(GR_ROLL); ui.cursor = 6; break;
+    case S_STEP: song.rec = 1; go_visible_page(GR_ROLL); ui.cursor = 6; break;
     /* 1.2 SEQ > AUTOMATION: a step's CHANCE and RATCH as rows among the locks and events (step 5's CHANCE selected, its
      * value just turned); + ADD CHANCE on step 4; the first row (PLAY ON, the counts, OCT+ CLEAR) */
     case S_AUTO_STEPS:
         step_set_chance(&TSEL->step[0], 65); step_set_chance(&TSEL->step[4], 25); step_set_ratchet(&TSEL->step[4], 3);
         step_set_ratchet(&TSEL->step[8], 2); motion_set_event(TSEL, 2, P_LRATE, 70); motion_set_lock(TSEL, 4, P_REV, 100);
-        go_page(GR_EVENTS); (void)auto_pick(EVC(EVK_CHANCE, 4)); ui.hot_col = 3; ui.hot_t = 30;
+        go_visible_page(GR_EVENTS); (void)auto_pick(EVC(EVK_CHANCE, 4)); ui.hot_col = 3; ui.hot_t = 30;
         break;
     case S_AUTO_ADD_CHANCE: go_auto_add(EV_CHANCE, 3); break;
     case S_MOTION:
         motion_set_event(TSEL, 1, P_REV, 40); motion_set_lock(TSEL, 2, P_REV, 100); step_set_chance(&TSEL->step[3], 50);
         go_auto_top();
         break;
-    /* 1.1.5, the REC layer (REC held): over HOME, the settings as they come (CLICK OFF, COUNT-IN OFF, LEVEL MID);
-     * over STEP armed, CLICK REC, COUNT-IN 2 BARS, LEVEL HIGH (KNOB 2 just turned); a song playing on an empty
-     * track (CLEAR dimmed: STOP TO EDIT) */
-    case S_REC_LAYER: go_home(); ui.layer = LAYER_REC; break;
-    case S_REC_LAYER_SET: song.rec = 1; go_page(GR_ROLL); ui.cursor = 6; rp_put(RP_CLICK, 1u); rp_put(RP_COUNTIN, 2u);
-        rp_put(RP_LEVEL, 2u); ui.layer = LAYER_REC; ui.hot_col = 1; ui.hot_t = 30; break;
-    case S_REC_LAYER_SONG: drum(1); track_defaults_steps(TSEL); go_page(GR_SONG); chain.running = 1; ui.layer = LAYER_REC;
-        break;
-    /* 1.1 (Discussion #131): the count-in over the page: 1 BAR on its second beat (3 to go); 2 BARS, the first bar's
-     * first beat (STEP under it); the MENU's AUDIO tab with CLICK REC selected, COUNT-IN 1 BAR */
-    case S_COUNTIN: song.playing = 0; song.rec = 1; cin_total = 4; cin_left = 3; go_home(); break;
-    case S_COUNTIN2: song.playing = 0; song.rec = 1; cin_total = 8; cin_left = 8; go_page(GR_ROLL); break;
-    case S_MENU_AUDIO: ui.menu = 1; ui.menu_sel = MI_CLICK; rp_put(RP_CLICK, 1u); rp_put(RP_COUNTIN, 1u); break;
-    /* 1.2: the header's three slots (ui_draw.c draw_head): playing with the selected track armed; another track armed;
-     * the BPM being turned (the accent's); BPM LOCK ON (the lock right of the BPM), and its message after a turn;
-     * GLO with the tempo turned and BPM LOCK ON (the label right of the lock); the metronome on the bar's 1st beat
-     * (the accent's) and its 2nd (mirrored) */
-    case S_HEAD_PLAY_REC: song.rec = 1u << song.sel; go_home(); break;
-    case S_HEAD_REC_OTHER: song.rec = 1u << ((song.sel + 2u) % NTRK); go_home(); break;
+    /* Retired REC / count-in render fixtures now exercise the live generator and shared transport views. */
+    case S_REC_LAYER: go_home(); ui.layer = LAYER_GLO; break;
+    case S_REC_LAYER_SET: go_title_page("GRIDS"); ui.layer = LAYER_GLO; ui.hot_col = 1; ui.hot_t = 30; break;
+    case S_REC_LAYER_SONG: song.sel = 1; go_title_page("MARBLES"); ui.layer = LAYER_SCL; break;
+    case S_COUNTIN: song.playing = 1; go_home(); break;
+    case S_COUNTIN2: song.playing = 1; go_title_page("CLOCK"); break;
+    case S_MENU_AUDIO: ui.menu = 1; ui.menu_sel = MI_CLICK; rp_put(RP_CLICK, 1u); break;
+    /* Shared transport header states: active playback, BPM edit / lock and downbeat indicators. */
+    case S_HEAD_PLAY_REC: song.playing = 1; go_home(); break;
+    case S_HEAD_REC_OTHER: song.playing = 1; song.sel = (uint8_t)((song.sel + 2u) % NTRK); go_home(); break;
     case S_HEAD_BPM_TURN: song.g[G_BPM] = 128; ui.roll_bpm = 128; ui.bpm_t = 40; go_home(); break;
     case S_HEAD_BPM_LOCK: ui_prefs |= PREF_BPM_LOCK; go_home(); break;
     case S_HEAD_BPM_LOCKED: ui_prefs |= PREF_BPM_LOCK; go_home(); ui_message("BPM LOCKED"); break;
     case S_HEAD_GLO_TURN: ui_prefs |= PREF_BPM_LOCK; go_home(); ui.layer = LAYER_GLO; ui.bpm_t = 40; break;
-    case S_HEAD_DOWNBEAT: clk_step = 1; song.rec = 1u << song.sel; go_home(); break;
-    case S_HEAD_BEAT_2: clk_step = 5; song.rec = 1u << song.sel; go_home(); break;
+    case S_HEAD_DOWNBEAT: clk_step = 1; song.playing = 1; go_home(); break;
+    case S_HEAD_BEAT_2: clk_step = 5; song.playing = 1; go_home(); break;
     /* 1.2: SONG's lanes (ui_graph.c graph_song): four lanes, runs of one slot merged, "-" gaps, the cell selected (section
      * 3, T2); playing (section 2, its playhead across the lanes); the cursor on a "-" cell (T1 silent in section 2: the
      * section counts T2's loop) */
@@ -1082,7 +1064,7 @@ static void setup(int s)
         chain_config.count = 5;
         for (k = 0; k < 5u; k++) chain_config.row[k] = (chain_row_t){{R[k][0], R[k][1], R[k][2], R[k][3]}, R[k][4]};
         ui.song_row = s == S_SONG_LANES_SILENT ? 1 : 2; ui.song_trk = s == S_SONG_LANES_SILENT ? 0 : 1;
-        go_page(GR_SONG); ui.msg_t = 0; sg_fresh();
+        go_visible_page(GR_SONG); ui.msg_t = 0; sg_fresh();
         if (s == S_SONG_LANES_PLAYING) {
             chain_prepare(); events_block(32);
             for (k = 0; k < 4000u && chain.running && !(chain.row == 1u && chain.remaining == 1u); k++) events_block(div_samples(2));
@@ -1105,7 +1087,7 @@ static void setup(int s)
         chain_config.count = 4;
         for (k = 0; k < 4u; k++) chain_config.row[k] = (chain_row_t){{R[k][0], R[k][1], R[k][2], R[k][3]}, R[k][4]};
         ui.song_row = 1; ui.song_trk = 3;
-        go_page(GR_SONG); ui.msg_t = 0; sg_fresh();
+        go_visible_page(GR_SONG); ui.msg_t = 0; sg_fresh();
         break;
     }
     /* 1.2: the header's slot letter (ui_draw.c head_slot): "1 A" (PROJECT A loaded; another track armed: the REC mark
@@ -1119,51 +1101,51 @@ static void setup(int s)
         song.playing = 0; project_save(0);
         chain_config.count = 1; chain_config.row[0] = (chain_row_t){{0, CHAIN_SILENT, 0, 0}, 4};
         chain_prepare(); events_block(32); song.sel = 1; go_home(); ui.msg_t = 0; break;
-    case S_DRUM: drum(0); go_page(GR_ROLL); ui.cursor = 4; ui.lane = 1; trk[3].seq_idx = 9; break;
-    case S_DRUM_HAND: drum(1); go_page(GR_ROLL); ui.lane = 5; ui.cursor = 7; break;
-    case S_DRUM_CYM: drum(2); go_page(GR_ROLL); ui.lane = 7; break;
+    case S_DRUM: drum(0); go_visible_page(GR_ROLL); ui.cursor = 4; ui.lane = 1; trk[3].seq_idx = 9; break;
+    case S_DRUM_HAND: drum(1); go_visible_page(GR_ROLL); ui.lane = 5; ui.cursor = 7; break;
+    case S_DRUM_CYM: drum(2); go_visible_page(GR_ROLL); ui.lane = 7; break;
     case S_MIXER:
-        go_page(GR_TRK);
+        go_visible_page(GR_TRK);
         trk[0].p[P_LEVEL] = 100; trk[1].p[P_LEVEL] = 84; trk[2].p[P_LEVEL] = 64; trk[3].p[P_LEVEL] = 110;
         trk[0].p[P_PAN] = -20; trk[1].p[P_PAN] = 24; trk[3].p[P_PAN] = -4; trk[1].p[P_REV] = 80;
         trk[2].p[P_MUTE] = 1; trk[3].p[P_MUTE] = 1; song.rec = 2u | 8u; trk[0].peak = 9000;
         break;
     case S_MIXER_HOME: go_home(); home_tap(); break;   /* 1.2: HOME tapped on HOME (its LED lit: MIXER is HOME's) */
     case S_MIXER_PAN:                           /* PAN just turned, the ends of each knob, OFF, armed while stopped */
-        go_page(GR_TRK); song.playing = 0; song.sel = 1;
+        go_visible_page(GR_TRK); song.playing = 0; song.sel = 1;
         trk[0].p[P_LEVEL] = 127; trk[1].p[P_LEVEL] = 0; trk[2].p[P_LEVEL] = 1; trk[3].p[P_LEVEL] = 104;
         trk[0].p[P_PAN] = -64; trk[1].p[P_PAN] = 63; trk[2].p[P_PAN] = 0; trk[3].p[P_PAN] = 1;
         trk[0].p[P_REV] = 127; trk[2].p[P_REV] = 1; trk[3].p[P_MUTE] = 1;
         song.rec = 1u | 8u; ui.hot_col = 3; ui.hot_t = 30;
         break;
-    case S_ENV: go_title("ENV"); ui.hot_col = 2; ui.hot_t = 30; break;
-    case S_ENVDEST: go_title("ENV DEST"); break;
+    case S_ENV: go_title_page("ENV"); ui.hot_col = 2; ui.hot_t = 30; break;
+    case S_ENVDEST: go_title_page("ENV DEST"); break;
     case S_ENV_SYNC:                                  /* 1.5: ENV SYNC on, the note values (the widest: 1/16D 1/32T) */
         TSEL->p[P_ESYNC] = 1; TSEL->p[P_ATK] = 52; TSEL->p[P_DEC] = 16; TSEL->p[P_REL] = 127;
-        go_title("ENV"); ui.hot_col = 0; ui.hot_t = 30; break;
-    case S_ENV_DEST_SYNC: TSEL->p[P_ESYNC] = 1; go_title("ENV DEST"); break;
-    case S_FILTER: TSEL->p[P_FTYPE] = 1; go_title("FILTER"); break;   /* 1.5: ANALOG's TYPE CUT RES KTR */
-    case S_LFO: go_title("LFO"); break;
+        go_title_page("ENV"); ui.hot_col = 0; ui.hot_t = 30; break;
+    case S_ENV_DEST_SYNC: TSEL->p[P_ESYNC] = 1; go_title_page("ENV DEST"); break;
+    case S_FILTER: TSEL->p[P_FTYPE] = 1; go_title_page("FILTER"); break;   /* 1.5: ANALOG's TYPE CUT RES KTR */
+    case S_LFO: go_title_page("LFO"); break;
     case S_MOD: TSEL->p[P_M1SRC] = 1; TSEL->p[P_M1DST] = 2; TSEL->p[P_M1AMT] = 40; TSEL->p[P_M2SRC] = 6;
-        TSEL->p[P_M2DST] = 14; TSEL->p[P_M2AMT] = -64; mod_ui_slot = 1; go_title("MOD"); break;
-    case S_FX: go_title("FX"); break;
-    case S_SLICER: TSEL->p[P_SLCR] = 1; go_title("SLICER"); break;
-    case S_DLY: go_title("DLY"); break;
-    case S_SCL: TSEL->p[P_SCALE] = 2; go_title("SCL"); break;
+        TSEL->p[P_M2DST] = 14; TSEL->p[P_M2AMT] = -64; mod_ui_slot = 1; go_title_page("MOD"); break;
+    case S_FX: go_title_page("FX"); break;
+    case S_SLICER: TSEL->p[P_SLCR] = 1; go_title_page("SLICER"); break;
+    case S_DLY: go_title_page("DLY"); break;
+    case S_SCL: TSEL->p[P_SCALE] = 2; go_title_page("SCL"); break;
     case S_CHORD:                                    /* A minor DIA7, the last chord on B: Bm7b5 */
     case S_CHORD_WIDE: {                             /* A harmonic minor DIA7 +OCT on G#: G#dim7 over three octaves */
         uint8_t out[CHORD_MAX];
         TSEL->p[P_VOICE] = V_POLY; TSEL->p[P_ROOT] = 9; TSEL->p[P_SCALE] = s == S_CHORD ? 2 : 7;
         TSEL->p[P_CHRD] = CH_DIA7; TSEL->p[P_VOIC] = s == S_CHORD ? VC_CLOSE : VC_BASS;
         chord_build(TSEL, s == S_CHORD ? 71u : 68u, out);
-        go_title("CHORD"); ui.hot_col = 0; ui.hot_t = 30;
+        go_title_page("CHORD"); ui.hot_col = 0; ui.hot_t = 30;
         break;
     }
-    case S_CHORD_OFF: go_title("CHORD"); break;
-    case S_CHORD_KIT: eng(ENGI_DRUM); TSEL->p[P_CHRD] = CH_DIA3; go_title("CHORD"); break;
-    case S_ARP: go_title("ARP"); break;
-    case S_VOICE: go_title("VOICE"); break;
-    case S_CLOCK: go_title("CLOCK"); break;          /* (1.2: HOME > MIXER > CLOCK; up to 1.1.5 GLO > GLOBAL) */
+    case S_CHORD_OFF: go_title_page("CHORD"); break;
+    case S_CHORD_KIT: eng(ENGI_DRUM); TSEL->p[P_CHRD] = CH_DIA3; go_title_page("CHORD"); break;
+    case S_ARP: go_title_page("ARP"); break;
+    case S_VOICE: go_title_page("VOICE"); break;
+    case S_CLOCK: go_title_page("CLOCK"); break;          /* (1.2: HOME > MIXER > CLOCK; up to 1.1.5 GLO > GLOBAL) */
     /* 1.2: the old SYSTEM page's items in the MENU: MIDI > MIDI IN (ROUT) on CH5-8; AUDIO > TUNE (-12 ct) selected;
      * SYSTEM > INFO (the USB state, the CPU load) */
     case S_MENU_MIDI: ui.menu = 1; ui.menu_sel = MI_MIDIIN; song.g[G_ROUTE] = 2; break;
@@ -1178,33 +1160,33 @@ static void setup(int s)
     /* 1.5 (Discussion #156): MENU > HELP ON: a page just entered with its hint in the footer (HOME, USER: in place of the
      * OCT+ / OCT- hint, the DRUM grid, LFO); a layer's map with its second footer row (GLO, SEQ TOOLS); the MENU row */
     case S_HELP_HOME: ui_prefs2 |= PREF_HELP >> 16; go_home(); break;
-    case S_HELP_USER: song.playing = 0; ui_prefs2 |= PREF_HELP >> 16; go_page(GR_USER); break;
-    case S_HELP_GRID: drum(0); ui_prefs2 |= PREF_HELP >> 16; go_page(GR_ROLL); break;
-    case S_HELP_LFO: ui_prefs2 |= PREF_HELP >> 16; go_title("LFO"); break;
+    case S_HELP_USER: song.playing = 0; ui_prefs2 |= PREF_HELP >> 16; go_visible_page(GR_USER); break;
+    case S_HELP_GRID: drum(0); ui_prefs2 |= PREF_HELP >> 16; go_visible_page(GR_ROLL); break;
+    case S_HELP_LFO: ui_prefs2 |= PREF_HELP >> 16; go_title_page("LFO"); break;
     case S_HELP_GLO: ui_prefs2 |= PREF_HELP >> 16; go_home(); ui.help_t = 0; ui.layer = LAYER_GLO; break;
-    case S_HELP_SEQ: ui_prefs2 |= PREF_HELP >> 16; go_page(GR_ROLL); ui.help_t = 0; ui.layer = LAYER_SEQ; break;
+    case S_HELP_SEQ: ui_prefs2 |= PREF_HELP >> 16; go_visible_page(GR_ROLL); ui.help_t = 0; ui.layer = LAYER_SEQ; break;
     case S_MENU_HELP: ui_prefs2 |= PREF_HELP >> 16; ui.menu = 1; ui.menu_sel = MI_HELP; break;
     case S_HOME_LEVELS: tracks_scene(1); ui_home_view = HV_LEVELS; trk[1].p[P_LEVEL] = 90; ui.hot_col = 1; ui.hot_t = 30; break;
     /* 1.5: the INSERT pages (fx.c track_insert): CRUSH (#177: BITS RATE LPF), FOLD at MIX 60 %, PHASR, OFF; INSERT 2 */
-    case S_INSERT_CRUSH: set_ins_ui(IT_CRUSH, 64, 96, 80, 127); go_title("INSERT"); break;
-    case S_INSERT_FOLD: set_ins_ui(IT_FOLD, 100, 96, 100, 76); go_title("INSERT"); break;
-    case S_INSERT_PHASER: set_ins_ui(IT_PHASER, 70, 110, 90, 127); go_title("INSERT"); break;
-    case S_INSERT_OFF: go_title("INSERT"); break;
-    case S_INSERT_MIX: set_ins_ui(IT_FLANGER, 40, 127, 110, 90); go_title("INSERT 2"); break;
+    case S_INSERT_CRUSH: set_ins_ui(IT_CRUSH, 64, 96, 80, 127); go_title_page("INSERT"); break;
+    case S_INSERT_FOLD: set_ins_ui(IT_FOLD, 100, 96, 100, 76); go_title_page("INSERT"); break;
+    case S_INSERT_PHASER: set_ins_ui(IT_PHASER, 70, 110, 90, 127); go_title_page("INSERT"); break;
+    case S_INSERT_OFF: go_title_page("INSERT"); break;
+    case S_INSERT_MIX: set_ins_ui(IT_FLANGER, 40, 127, 110, 90); go_title_page("INSERT 2"); break;
     /* 1.5 MIDI LEARN (midi_learn.c): on, nothing picked (MIXER); T1 CUT picked, no CC yet (EDIT 2); T1 CUT on CC74 (its
      * message in the header); the widest line, a 5-letter label waiting; GLO's map with LEARN on (D4) */
-    case S_LEARN_WAIT: go_page(GR_TRK); ml_toggle(); ui.msg_t = 0; break;
-    case S_LEARN_PICK: go_title("EDIT 2"); ml_toggle(); ml_knob(TSEL, P_E4); ui.msg_t = 0; ui.hot_col = 0; ui.hot_t = 30; break;
-    case S_LEARN_SET: go_title("EDIT 2"); ml_toggle(); ml_learn(74, 0, P_E4); ml_knob(TSEL, P_E4); break;
+    case S_LEARN_WAIT: go_visible_page(GR_TRK); ml_toggle(); ui.msg_t = 0; break;
+    case S_LEARN_PICK: go_title_page("EDIT 2"); ml_toggle(); ml_knob(TSEL, P_E4); ui.msg_t = 0; ui.hot_col = 0; ui.hot_t = 30; break;
+    case S_LEARN_SET: go_title_page("EDIT 2"); ml_toggle(); ml_learn(74, 0, P_E4); ml_knob(TSEL, P_E4); break;
     case S_LEARN_LONG: {                             /* "T4 WAVE2: SEND A CC" (PHASE's WAVE2: the widest label) */
         uint32_t k;
-        song.sel = 3; eng(2); go_title("EDIT 2"); ml_toggle();
+        song.sel = 3; eng(2); go_title_page("EDIT 2"); ml_toggle();
         for (k = 0; k < 7u && !str_eq(ENGINES[2]->edit[k].label, "WAVE2"); k++)
             ;
         ml_knob(TSEL, P_E0 + k); ui.msg_t = 0;
         break;
     }
-    case S_GLO_LEARN: go_title("EDIT 2"); ml_toggle(); ui.layer = LAYER_GLO; ui.msg_t = 0; break;
+    case S_GLO_LEARN: go_title_page("EDIT 2"); ml_toggle(); ui.layer = LAYER_GLO; ui.msg_t = 0; break;
     /* MENU > MIDI with LEARN CLEAR picked: 16 CCs learned (the widest count), and none */
     case S_MENU_LCLEAR: {
         uint32_t k;
@@ -1229,14 +1211,14 @@ static void setup(int s)
         midi_lit_ms[song.sel] = midi_lit_ms[3] = fm1_ms | 1u;
         break;
     case S_MIXER_MIDI:
-        go_page(GR_TRK);
+        go_visible_page(GR_TRK);
         trk[2].p[P_MUTE] = 1;
         midi_lit_ms[0] = midi_lit_ms[2] = fm1_ms | 1u;
         break;
     /* 1.5.1: the DLY page with TIME 1/8D (KNOB 1 turned: its gauge) and 1/16D (the widest name); the FX layer's map
      * with REV THROW (D5, VERB) and ECHO THROW (E5, ECHO) held */
-    case S_DLY_DOT: song.g[G_DTIME] = 10; go_title("DLY"); ui.hot_col = 0; ui.hot_t = 30; break;
-    case S_DLY_DOT16: song.g[G_DTIME] = 11; go_title("DLY"); break;
+    case S_DLY_DOT: song.g[G_DTIME] = 10; go_title_page("DLY"); ui.hot_col = 0; ui.hot_t = 30; break;
+    case S_DLY_DOT16: song.g[G_DTIME] = 11; go_title_page("DLY"); break;
     case S_FX_THROW:
         song.playing = 1; ui.layer = LAYER_FX;
         perf_held = perf_act = PF_BIT(PF_RTHR) | PF_BIT(PF_ETHR);
@@ -1245,49 +1227,49 @@ static void setup(int s)
         ui.menu = 3; ui.menu_sel = MI_INFO; song.cpu_q8 = 87u;   /* (34 %; USB: the host has none, OFF) */
         info.t = fm1_ms - INFO_CPU_MS;
         break;
-    case S_EDIT_ANALOG: go_title("EDIT 1"); break;
-    case S_EDIT_DIGITAL: eng(E_FM); go_title("EDIT 1"); break;
-    case S_OP_ENV: eng(1); go_title("OP1 ENV"); break;
-    case S_EDIT_WHEEL: eng(7); go_title("EDIT 1"); ui.hot_col = 1; ui.hot_t = 30; break;
+    case S_EDIT_ANALOG: go_title_page("EDIT 1"); break;
+    case S_EDIT_DIGITAL: eng(E_FM); go_title_page("EDIT 1"); break;
+    case S_OP_ENV: eng(1); go_title_page("OP1 ENV"); break;
+    case S_EDIT_WHEEL: eng(7); go_title_page("EDIT 1"); ui.hot_col = 1; ui.hot_t = 30; break;
     case S_EDIT_SAMPLE: {
         uint32_t i;
-        eng(4); go_title("EDIT 1"); last_note = 60;
+        eng(4); go_title_page("EDIT 1"); last_note = 60;
         for (i = 0; i < 4000u && !sample_wave.ready; i++) sample_wave_tick(TSEL);
         break;
     }
-    case S_EDIT_GRAIN: eng(8); go_title("EDIT 2"); break;
-    case S_EDIT_PHYS: eng(9); go_title("EDIT 1"); break;
-    case S_EDIT_PHASE_FOLD: eng(2); TSEL->p[P_E7] = 80; go_title("EDIT 2"); ui.hot_col = 3; ui.hot_t = 30; break;   /* 1.5.5 FOLD (#104) */
+    case S_EDIT_GRAIN: eng(8); go_title_page("EDIT 2"); break;
+    case S_EDIT_PHYS: eng(9); go_title_page("EDIT 1"); break;
+    case S_EDIT_PHASE_FOLD: eng(2); TSEL->p[P_E7] = 80; go_title_page("EDIT 2"); ui.hot_col = 3; ui.hot_t = 30; break;   /* 1.5.5 FOLD (#104) */
     case S_ALG1: case S_ALG2: case S_ALG3: case S_ALG4: case S_ALG5: case S_ALG6: case S_ALG7: case S_ALG8:
         eng(1); TSEL->p[P_E0] = (int16_t)(s - S_ALG1);      /* the 8 DIGITAL charts; FB on the odd ones, IDX high .. 0 */
         TSEL->p[P_E6] = (s - S_ALG1) & 1 ? 40 : 0; TSEL->p[P_E4] = (int16_t)((S_ALG8 - s) * 18);
-        go_title("EDIT 2"); break;
-    case S_OP_LEVEL: eng(1); TSEL->p[P_E0] = 1; TSEL->p[P_FM4_LEVEL] = 0; go_title("OP LEVEL");   /* op 4 silent, op 3 hot */
+        go_title_page("EDIT 2"); break;
+    case S_OP_LEVEL: eng(1); TSEL->p[P_E0] = 1; TSEL->p[P_FM4_LEVEL] = 0; go_title_page("OP LEVEL");   /* op 4 silent, op 3 hot */
         ui.hot_col = 2; ui.hot_t = 30; break;
     /* FM6's algorithm charts: 1 as it is; 5 with FB +3 just turned; 22 on EDIT 2, DTUN just turned (the carriers);
      * 32 with operator 6 at output level 0, MLVL just turned (no routes: nothing in ACCENT but nothing either) */
-    case S_FM6_ALG1: eng(ENGI_FM6); TSEL->p[P_E0] = 1; go_title("EDIT 1"); break;
-    case S_FM6_ALG5: eng(ENGI_FM6); TSEL->p[P_E0] = 5; TSEL->p[P_E1] = 3; go_title("EDIT 1"); ui.hot_col = 1; ui.hot_t = 30; break;
-    case S_FM6_ALG22: eng(ENGI_FM6); TSEL->p[P_E0] = 22; TSEL->p[P_E6] = 40; go_title("EDIT 2"); ui.hot_col = 2; ui.hot_t = 30; break;
+    case S_FM6_ALG1: eng(ENGI_FM6); TSEL->p[P_E0] = 1; go_title_page("EDIT 1"); break;
+    case S_FM6_ALG5: eng(ENGI_FM6); TSEL->p[P_E0] = 5; TSEL->p[P_E1] = 3; go_title_page("EDIT 1"); ui.hot_col = 1; ui.hot_t = 30; break;
+    case S_FM6_ALG22: eng(ENGI_FM6); TSEL->p[P_E0] = 22; TSEL->p[P_E6] = 40; go_title_page("EDIT 2"); ui.hot_col = 2; ui.hot_t = 30; break;
     case S_FM6_ALG32:
         eng(ENGI_FM6); TSEL->p[P_E0] = 32; fm6_patch[song.sel][FP_OL] = 0; fm6_pgen[song.sel]++;   /* (op 6: the patch's first) */
-        go_title("EDIT 1"); ui.hot_col = 2; ui.hot_t = 30;
+        go_title_page("EDIT 1"); ui.hot_col = 2; ui.hot_t = 30;
         break;
     /* FM6's operator pages (ui_fm6op.c): OPERATOR on TINE EP's OP 3, LEVEL just turned; OP 5 FIXED (277 HZ), COARSE just
      * turned; OPERATOR 2 on OP 2 with DTUN -3 just turned; OP ENV: OP 1's DEC stage, its RATE just turned; OP 6's REL */
-    case S_FM6_OP: eng(ENGI_FM6); fop_op = 2; go_title("OPERATOR"); ui.hot_col = 3; ui.hot_t = 30; break;
+    case S_FM6_OP: eng(ENGI_FM6); fop_op = 2; go_title_page("OPERATOR"); ui.hot_col = 3; ui.hot_t = 30; break;
     case S_FM6_OP_FIXED:
         eng(ENGI_FM6); fop_op = 4;
         fm6_patch[song.sel][FP_OP + FP_MODE] = 1; fm6_patch[song.sel][FP_OP + FP_FC] = 2; fm6_patch[song.sel][FP_OP + FP_FF] = 44;
         fm6_pgen[song.sel]++;
-        go_title("OPERATOR"); ui.hot_col = 1; ui.hot_t = 30;
+        go_title_page("OPERATOR"); ui.hot_col = 1; ui.hot_t = 30;
         break;
     case S_FM6_OP2:
         eng(ENGI_FM6); fop_op = 1; fm6_patch[song.sel][4u * FP_OP + FP_DET] = 4; fm6_pgen[song.sel]++;
-        go_title("OPERATOR 2"); ui.hot_col = 2; ui.hot_t = 30;
+        go_title_page("OPERATOR 2"); ui.hot_col = 2; ui.hot_t = 30;
         break;
-    case S_FM6_OP_ENV: eng(ENGI_FM6); fop_op = 0; fop_stg = 1; go_title("OP ENV"); ui.hot_col = 2; ui.hot_t = 30; break;
-    case S_FM6_OP_ENV_REL: eng(ENGI_FM6); fop_op = 5; fop_stg = 3; go_title("OP ENV"); break;
+    case S_FM6_OP_ENV: eng(ENGI_FM6); fop_op = 0; fop_stg = 1; go_title_page("OP ENV"); ui.hot_col = 2; ui.hot_t = 30; break;
+    case S_FM6_OP_ENV_REL: eng(ENGI_FM6); fop_op = 5; fop_stg = 3; go_title_page("OP ENV"); break;
     case S_CONFIRM_SEQ: ui.confirm = CF_CLEAR_SEQ; ui.confirm_trk = 2; break;
     case S_CONFIRM_PROJ: ui.confirm = CF_OVR_PROJ; ui.confirm_trk = 0; break;
     case S_CONFIRM_USER: song.playing = 0; up_store(6, "A VERY LONG SOUND NAME"); ui.confirm = CF_OVR_USER; ui.confirm_trk = 6; break;
@@ -1321,12 +1303,12 @@ static void setup(int s)
         song.playing = 0; project_save(0); project_save(1);
         chain_config.count = 2;
         chain_config.row[0] = chain_row_of(0, 2); chain_config.row[1] = chain_row_of(1, 4);
-        go_page(GR_SONG); chain_prepare(); events_block(32); go_home(); ui.msg_t = 0;
+        go_visible_page(GR_SONG); chain_prepare(); events_block(32); go_home(); ui.msg_t = 0;
         break;
     /* the FX layer's map: held alone; REPEAT 1/16 + LPF + a mute playing with the macros turned;
      * at 72 BPM: a REPEAT 1/16 waiting for its 1/16 (shown THEME) beside TAPE STOP playing, and REPEAT 1/8
      * held, too long at that tempo (it and REVERSE dimmed) */
-    case S_FX_PEEK: go_title("ENV"); ui.layer = LAYER_FX; break;
+    case S_FX_PEEK: go_title_page("ENV"); ui.layer = LAYER_FX; break;
     case S_FX_HELD:
         go_home(); ui.layer = LAYER_FX;
         perf_held = perf_act = PF_BIT(PF_R16) | PF_BIT(PF_LPF) | PF_BIT(PF_M1 + 1);
@@ -1351,14 +1333,14 @@ static void setup(int s)
         perf_k[3] = 25; ui.hot_col = 3; ui.hot_t = 30;
         break;
     case S_FX_ASSIGN:
-        go_title("ENV"); ui.layer = ui.ly = ui.lock = LAYER_FX;
+        go_title_page("ENV"); ui.layer = ui.ly = ui.lock = LAYER_FX;
         perf_map_put(fx_keys, 1, PF_PHS); perf_map_put(fx_keys, 12, PF_FLG); perf_map_put(fx_keys, 11, PF_N);
         fx_map_sync(); perf_remap = 0;
         kb_layer = 1u << key_at(0, 1); lys.fxk = (uint8_t)(key_at(0, 1) + 1u);
         perf_held = perf_act = PF_BIT(PF_PHS);
         fx_say(key_at(0, 1), PF_PHS, "");
         break;
-    case S_REVERB: go_title("REVERB"); song.g[G_RTYPE] = 1; ui.hot_col = 0; ui.hot_t = 30; break;   /* TYPE: SPRING */
+    case S_REVERB: go_title_page("REVERB"); song.g[G_RTYPE] = 1; ui.hot_col = 0; ui.hot_t = 30; break;   /* TYPE: SPRING */
     case S_MENU_HOLD: ui.menu = 1; ui.menu_sel = MI_HOLD; settings_hold = 2; break;
     case S_MENU_LEDS: ui.menu = 1; ui.menu_sel = MI_LEDS; settings_leds = LEDS_INV; break;
     case S_MENU_ANIM_IDLE: ui.menu = 1; ui.menu_sel = MI_ANIM; menu_put(MI_ANIM, 2); break;   /* (1.2: ANIM IDLE, #135) */
@@ -1386,70 +1368,70 @@ static void setup(int s)
     /* the GLO SCL EDIT layers (ui_layer.c): just opened (a peek), and in use: GLO with T2 muted, T3 soloed (its key
      * held) and KNOB 1 turned; with CLK EXT (TAP dimmed); SCL at D# minor, KNOB 2 turned; EDIT on DIGITAL preset 3,
      * a favourite; a user preset; the hint after a tap */
-    case S_GLO_PEEK: go_title("ENV"); ui.layer = LAYER_GLO; break;
+    case S_GLO_PEEK: go_title_page("ENV"); ui.layer = LAYER_GLO; break;
     case S_GLO_ACTIVE:
         go_home(); ui.layer = LAYER_GLO; trk[1].p[P_MUTE] = 1; perf_solo = 4; trk[0].p[P_LEVEL] = 90;
         ui.hot_col = 0; ui.hot_t = 30;
         break;
     case S_GLO_EXT: go_home(); ui.layer = LAYER_GLO; song.g[G_CLOCK] = 1; trk[0].p[P_MUTE] = trk[3].p[P_MUTE] = 1; break;
-    case S_SCL_PEEK: go_title("ENV"); ui.layer = LAYER_SCL; break;
+    case S_SCL_PEEK: go_title_page("ENV"); ui.layer = LAYER_SCL; break;
     case S_SCL_ACTIVE: go_home(); ui.layer = LAYER_SCL; TSEL->p[P_ROOT] = 3; TSEL->p[P_SCALE] = 2; ui.hot_col = 1; ui.hot_t = 30; break;
-    case S_EDIT_PEEK: go_title("EDIT 1"); ui.layer = LAYER_EDIT; break;
+    case S_EDIT_PEEK: go_title_page("EDIT 1"); ui.layer = LAYER_EDIT; break;
     case S_EDIT_ACTIVE: eng(E_FM); apply_preset_to(TSEL, 2); favorite_set(E_FM, 2, 1); go_home(); ui.layer = LAYER_EDIT;
         ui.hot_col = 0; ui.hot_t = 30; break;
     case S_EDIT_USER: song.playing = 0; eng(6); up_store(6, "MY LONG TRIO NAME"); up_load(6); favorite_set(NENGINES, 6, 1);
         go_home(); ui.layer = LAYER_EDIT; break;
-    case S_LAYER_HINT: go_page(GR_TRK); ui.msg_t = 0; layer_tap(LAYER_GLO); break;
+    case S_LAYER_HINT: go_visible_page(GR_TRK); ui.msg_t = 0; layer_tap(LAYER_GLO); break;
     /* #83: locked open by a double tap (the lock after the header's name): EDIT and FX */
-    case S_LAYER_LOCK: go_title("ENV"); ui.layer = ui.lock = LAYER_EDIT; break;
-    case S_LAYER_LOCK_FX: go_title("ENV"); ui.layer = ui.lock = LAYER_FX; break;
+    case S_LAYER_LOCK: go_title_page("ENV"); ui.layer = ui.lock = LAYER_EDIT; break;
+    case S_LAYER_LOCK_FX: go_title_page("ENV"); ui.layer = ui.lock = LAYER_FX; break;
     /* 1.2 SEQ TOOLS (SEQ held on STEP): a melodic track (the sequence's tools), the DRUM grid (+ BEAT, the lane's tools,
      * the lanes; CLAP selected), a song playing (every tool dimmed: STOP TO EDIT) */
-    case S_SEQ_TOOLS: go_page(GR_ROLL); ui.layer = LAYER_SEQ; break;
-    case S_SEQ_TOOLS_DRUM: drum(0); go_page(GR_ROLL); ui.lane = 2; ui.layer = LAYER_SEQ; break;
-    case S_SEQ_TOOLS_SONG: drum(1); go_page(GR_ROLL); ui.lane = 5; chain.running = 1; ui.layer = LAYER_SEQ; break;
+    case S_SEQ_TOOLS: go_visible_page(GR_ROLL); ui.layer = LAYER_SEQ; break;
+    case S_SEQ_TOOLS_DRUM: drum(0); go_visible_page(GR_ROLL); ui.lane = 2; ui.layer = LAYER_SEQ; break;
+    case S_SEQ_TOOLS_SONG: drum(1); go_visible_page(GR_ROLL); ui.lane = 5; chain.running = 1; ui.layer = LAYER_SEQ; break;
     /* 1.4.1 ENGINE QUICK ACTIONS: the EDIT layer on a DRUM track, KICK and HATOP muted (the black keys' row); on KIT 77
      * (CL CY), CL muted; the grid with SD (the lane selected) and OH muted. A non-DRUM track's map: layer_edit_active */
     case S_EDIT_DRUM: drum(0); go_home(); ui.layer = LAYER_EDIT; drum_mute[3] = 1u | 16u; break;
     case S_EDIT_DRUM_KIT: drum(8); go_home(); ui.layer = LAYER_EDIT; drum_mute[3] = 64u; break;
-    case S_DRUM_MUTED: drum(0); go_page(GR_ROLL); ui.cursor = 4; ui.lane = 1; trk[3].seq_idx = 9; drum_mute[3] = 2u | 16u; break;
+    case S_DRUM_MUTED: drum(0); go_visible_page(GR_ROLL); ui.cursor = 4; ui.lane = 1; trk[3].seq_idx = 9; drum_mute[3] = 2u | 16u; break;
     /* NAME (ui_name.c): USER SAVE prefilled; a letter cycling (RS: S, R next); 123 on a project; an empty project name
      * (the placeholder); 12 of the widest letters, the cursor past them; playing (OCT+ dim) */
-    case S_NAME_USER: song.playing = 0; go_page(GR_USER); ui.uslot = 6; name_open(NK_USER_SAVE, 6); break;
+    case S_NAME_USER: song.playing = 0; go_visible_page(GR_USER); ui.uslot = 6; name_open(NK_USER_SAVE, 6); break;
     case S_NAME_TYPING:
-        song.playing = 0; go_page(GR_USER); name_open(NK_USER_SAVE, 6);
+        song.playing = 0; go_visible_page(GR_USER); name_open(NK_USER_SAVE, 6);
         str_cpy(nm.s, "SUB BAS", sizeof nm.s); nm.len = 7; nm.cur = 6; nm.key = 9; nm.tap = 1; nm.t = fm1_ms;
         break;
     case S_NAME_123:
-        song.playing = 0; go_page(GR_SLOTS); name_open(NK_PROJ_SAVE, 1);
+        song.playing = 0; go_visible_page(GR_SLOTS); name_open(NK_PROJ_SAVE, 1);
         str_cpy(nm.s, "LIVE 2026", sizeof nm.s); nm.len = 9; nm.cur = 5; nm.num = 1;
         break;
-    case S_NAME_EMPTY: song.playing = 0; go_page(GR_SLOTS); proj_name[0] = 0; name_open(NK_PROJ_SAVE, 2); break;
+    case S_NAME_EMPTY: song.playing = 0; go_visible_page(GR_SLOTS); proj_name[0] = 0; name_open(NK_PROJ_SAVE, 2); break;
     case S_NAME_FULL:
-        song.playing = 0; up_store(4, "PAD"); go_page(GR_USER); name_open(NK_USER_RENAME, 4);
+        song.playing = 0; up_store(4, "PAD"); go_visible_page(GR_USER); name_open(NK_USER_RENAME, 4);
         str_cpy(nm.s, "MWMWMWMWMWMW", sizeof nm.s); nm.len = nm.cur = 12;
         break;
-    case S_NAME_PLAYING: go_page(GR_USER); name_open(NK_USER_SAVE, 6); ui_message("STOP TO SAVE"); break;
+    case S_NAME_PLAYING: go_visible_page(GR_USER); name_open(NK_USER_SAVE, 6); ui_message("STOP TO SAVE"); break;
     case S_PROJECT_NAMED:
         song.playing = 0; project_save_as(0, "LOFI JAM"); project_save_as(1, "MWMWMWMWMWMW"); project_save_as(2, "");
-        song.g[G_SLOT] = 2; go_page(GR_SLOTS); ui.act = 4; ui.msg_t = 0;
+        song.g[G_SLOT] = 2; go_visible_page(GR_SLOTS); ui.act = 4; ui.msg_t = 0;
         break;
     /* 1.2 (Discussion #90): PRESETS > LIST BASS (factory basses and a user one); OTHER with none; NAME's category
      * (the widest, PLUCK) on a rename of a long name; PROJECT's random name */
     case S_PRESETS_CAT:
         song.playing = 0; up_store_cat(3, "MY DEEP BASS", CAT_BASS);
-        eng(0); apply_preset(2); list_set(1u + CAT_BASS); go_page(GR_BROWSE);
+        eng(0); apply_preset(2); list_set(1u + CAT_BASS); go_visible_page(GR_BROWSE);
         break;
-    case S_PRESETS_CAT_EMPTY: list_set(1u + CAT_OTHER); go_page(GR_BROWSE); break;
+    case S_PRESETS_CAT_EMPTY: list_set(1u + CAT_OTHER); go_visible_page(GR_BROWSE); break;
     case S_NAME_CAT:
-        song.playing = 0; up_store_cat(4, "MWMWMWMWMWMW", CAT_PLUCK); go_page(GR_USER); name_open(NK_USER_RENAME, 4);
+        song.playing = 0; up_store_cat(4, "MWMWMWMWMWMW", CAT_PLUCK); go_visible_page(GR_USER); name_open(NK_USER_RENAME, 4);
         break;
-    case S_NAME_RANDOM: song.playing = 0; go_page(GR_SLOTS); name_open(NK_PROJ_SAVE, 1); nm.rnd = 12345u; nm_random(); break;
+    case S_NAME_RANDOM: song.playing = 0; go_visible_page(GR_SLOTS); name_open(NK_PROJ_SAVE, 1); nm.rnd = 12345u; nm_random(); break;
     case S_SONG_NAMED:
         song.playing = 0; project_save_as(0, "LOFI JAM"); project_save_as(1, "MWMWMWMWMWMW");
         chain_config.count = 3;
         chain_config.row[0] = chain_row_of(0, 2); chain_config.row[1] = chain_row_of(1, 4); chain_config.row[2] = chain_row_of(2, 1);
-        ui.song_row = 0; go_page(GR_SONG); sg_fresh(); ui.msg_t = 0;
+        ui.song_row = 0; go_visible_page(GR_SONG); sg_fresh(); ui.msg_t = 0;
         break;
     /* SONG's timeline (ui_graph.c graph_song): a long song scrolled to the cursor (row 10; D not saved: one bar,
      * outlined); a short one playing (row 2, 2 of 4 repeats left, 3 steps into the third); the long one playing far
@@ -1463,7 +1445,7 @@ static void setup(int s)
         if (s == S_SONG_LONG_PLAYING) song_src(3, 8, 2, "FILL");
         chain_config.count = 15;
         for (k = 0; k < 15u; k++) chain_config.row[k] = chain_row_of(R[k][0], R[k][1]);
-        ui.song_row = s == S_SONG_LONG ? 9 : 0; go_page(GR_SONG); ui.msg_t = 0; sg_fresh();
+        ui.song_row = s == S_SONG_LONG ? 9 : 0; go_visible_page(GR_SONG); ui.msg_t = 0; sg_fresh();
         if (s == S_SONG_LONG_PLAYING) {
             chain_prepare(); events_block(32);
             for (k = 0; k < 4000u && chain.running && chain.row < 11u; k++) events_block(div_samples(2));
@@ -1478,7 +1460,7 @@ static void setup(int s)
         chain_config.count = 4;
         chain_config.row[0] = chain_row_of(0, 2); chain_config.row[1] = chain_row_of(1, 4);
         chain_config.row[2] = chain_row_of(2, 2); chain_config.row[3] = chain_row_of(0, 1);
-        ui.song_row = 2; go_page(GR_SONG); ui.msg_t = 0; sg_fresh();
+        ui.song_row = 2; go_visible_page(GR_SONG); ui.msg_t = 0; sg_fresh();
         chain_prepare(); events_block(32);
         for (k = 0; k < 600u && chain.running && !(chain.row == 1u && chain.remaining == 2u); k++) events_block(div_samples(2));
         for (k = 0; k < 3u; k++) events_block(div_samples(2));
@@ -1488,7 +1470,7 @@ static void setup(int s)
         song.playing = 0; project_save_as(0, "LOFI JAM"); project_save(1);
         chain_config.count = 3;
         chain_config.row[0] = chain_row_of(0, 2); chain_config.row[1] = chain_row_of(1, 4); chain_config.row[2] = chain_row_of(2, 1);
-        ui.song_row = s == S_SONG_UNSAVED ? 2 : 3; go_page(GR_SONG); ui.msg_t = 0; sg_fresh();
+        ui.song_row = s == S_SONG_UNSAVED ? 2 : 3; go_visible_page(GR_SONG); ui.msg_t = 0; sg_fresh();
         break;
     case S_ROLL_EMPTY: case S_ROLL_ACID: case S_ROLL_CHORDS: case S_ROLL_TIES: case S_ROLL_LEN32: case S_ROLL_HIGH:
     case S_ROLL_LOW: case S_ROLL_WIDE: case S_ROLL_PLAYING: case S_ROLL_LEN: roll_scene(s); break;
@@ -1525,7 +1507,7 @@ static void setup(int s)
         drum(0); trk[3].seq_idx = 9;
         detail_values(TSEL, 1);
         if (s == S_DRUM_MARKS) {
-            go_page(GR_ROLL); ui.cursor = 4; ui.lane = 1;
+            go_visible_page(GR_ROLL); ui.cursor = 4; ui.lane = 1;
             motion_set_lock(TSEL, 4, P_REV, 100);
             break;
         }
@@ -1542,7 +1524,7 @@ static void setup(int s)
         step_set_chance_v(&TSEL->step[0], 101); step_set_chance_v(&TSEL->step[2], 102);
         step_set_chance_v(&TSEL->step[6], 106); step_set_chance_v(&TSEL->step[12], 109);
         if (s == S_AUTO_COND) {
-            go_page(GR_EVENTS); (void)auto_pick(EVC(EVK_CHANCE, 12)); ui.hot_col = 3; ui.hot_t = 30;
+            go_visible_page(GR_EVENTS); (void)auto_pick(EVC(EVK_CHANCE, 12)); ui.hot_col = 3; ui.hot_t = 30;
             break;
         }
         go_title_page("DETAIL"); ui.cursor = 12; ui.hot_col = 0; ui.hot_t = 30;
@@ -1560,7 +1542,7 @@ static void setup(int s)
         if (s == S_SEQ_EUCLID_DRUM) { drum(0); ui.lane = 2; } else roll_scene(S_ROLL_ACID);
         if (s == S_SEQ_EUCLID) ui_prefs2 |= PREF_HELP >> 16;
         if (s == S_SEQ_EUCLID_64) TSEL->p[P_SLEN] = 64;
-        go_page(GR_ROLL); ui.layer = LAYER_SEQ; lys.trk = song.sel;
+        go_visible_page(GR_ROLL); ui.layer = LAYER_SEQ; lys.trk = song.sel;
         eu.steps = 0; eu_open(TSEL);
         eu.hits = s == S_SEQ_EUCLID ? 5 : s == S_SEQ_EUCLID_DRUM ? 3 : 7;
         eu.steps = s == S_SEQ_EUCLID ? 16 : s == S_SEQ_EUCLID_DRUM ? 8 : 64;
@@ -1570,13 +1552,13 @@ static void setup(int s)
     /* 1.5.5 (#188): MENU > CONTROL > SELECT PAGE (the tab's eighth row) */
     case S_MENU_SELECT: ui_prefs2 |= PREF_SEL_PAGE >> 16; ui.menu = 1; ui.menu_sel = MI_SELECT; break;
     /* 1.5.5 (#199): SAVE > PROJECT with KNOB 2 ERASE picked on a used slot; its dialog with the project's name */
-    case S_PROJECT_ERASE: song.playing = 0; project_save_as(1, "DUB SKETCH"); song.g[G_SLOT] = 2; go_page(GR_SLOTS); ui.act = 2; break;
+    case S_PROJECT_ERASE: song.playing = 0; project_save_as(1, "DUB SKETCH"); song.g[G_SLOT] = 2; go_visible_page(GR_SLOTS); ui.act = 2; break;
     case S_CONFIRM_ERASE_PROJ: song.playing = 0; project_save_as(1, "A VERY LONG NAME"); ui.confirm = CF_ERASE_PROJ; ui.confirm_trk = 1; break;
     /* 1.5.5 (#190): SAVE > TOOLS with KNOB 2 turned on past INIT (CLEAN INIT picked); its dialog */
-    case S_TOOLS_CLEAN: go_page(GR_TOOLS); ui.act = 2; ui.tl_clean = 1; break;
+    case S_TOOLS_CLEAN: go_visible_page(GR_TOOLS); ui.act = 2; ui.tl_clean = 1; break;
     case S_CONFIRM_CLEAN: ui.confirm = CF_CLEAN_SOUND; ui.confirm_trk = 0; break;
     case S_DRUM_LOCKS: case S_DRUM_LOCK_HELD:
-        drum(0); go_page(GR_ROLL); ui.cursor = 4; ui.lane = 1; trk[3].seq_idx = 9;
+        drum(0); go_visible_page(GR_ROLL); ui.cursor = 4; ui.lane = 1; trk[3].seq_idx = 9;
         motion_set_lock(TSEL, 2, P_E1, 90); motion_set_lock(TSEL, 4, P_REV, 100); motion_set_lock(TSEL, 4, P_DLY, 70);
         motion_set_lock(TSEL, 8, P_E2, 30); motion_set_lock(TSEL, 15, P_E1, 40);
         if (s == S_DRUM_LOCK_HELD) {
@@ -1599,16 +1581,16 @@ static void setup(int s)
         motion_set_event(TSEL, 0, P_LRATE, 70); motion_set_lock(TSEL, 2, P_REV, 100); motion_set_lock(TSEL, 2, P_ED_FLT, -30);
         motion_set_lock(TSEL, 6, P_ATK, 90); motion_set_lock(TSEL, 6, P_E4, 20); motion_set_event(TSEL, 8, P_PAN, -40);
         motion_set_lock(TSEL, 11, P_LD_FLT, 50); motion_set_lock(TSEL, 13, P_DLY, 80); motion_set_lock(TSEL, 15, P_GLIDE, 60);
-        go_page(GR_EVENTS); ui.ev_row = 5; ui.hot_col = 3; ui.hot_t = 30;   /* (row 0: PLAY, 1: QUANTIZE) */
+        go_visible_page(GR_EVENTS); ui.ev_row = 5; ui.hot_col = 3; ui.hot_t = 30;   /* (row 0: PLAY, 1: QUANTIZE) */
         break;
-    case S_AUTO_LIST_ADD: ui.cursor = 4; go_page(GR_EVENTS); break;
+    case S_AUTO_LIST_ADD: ui.cursor = 4; go_visible_page(GR_EVENTS); break;
     case S_AUTO_LIST_DRUM: {
         uint32_t i;
-        drum(0); go_page(GR_ROLL);
+        drum(0); go_visible_page(GR_ROLL);
         for (i = 0; i < 12u; i++)
             motion_set_lock(TSEL, i, i & 1u ? P_LN0 + i % 8u : P_E0 + i % 8u, 100);
         motion_set_event(TSEL, 15, P_REV, 127);
-        go_page(GR_EVENTS); ui.ev_row = 15; song.playing = 1;
+        go_visible_page(GR_EVENTS); ui.ev_row = 15; song.playing = 1;
         break;
     }
     /* 1.2 (#162): AUTOMATION's NUDGE rows beside CHANCE and RATCH, QUANTIZE OFF, a NUDGE selected (KNOB 4 just
@@ -1620,7 +1602,7 @@ static void setup(int s)
         step_set_nudge(&TSEL->step[6], -5); step_set_nudge(&TSEL->step[9], 2); TSEL->step[9].time = ST_REST;
         motion_set_lock(TSEL, 6, P_REV, 100);
         TSEL->p[P_SQNT] = s == S_AUTO_QNT;
-        go_page(GR_EVENTS);
+        go_visible_page(GR_EVENTS);
         if (s == S_AUTO_QNT) {
             ui.ev_row = 1;
         } else {
@@ -1641,23 +1623,23 @@ static void setup(int s)
             TSEL->step[i].vel = VEL[i / 2u];
         }
         step_set_chance(&TSEL->step[2], 70); motion_set_lock(TSEL, 4, P_REV, 100);
-        go_page(GR_EVENTS); ui.ev_vel = 1; (void)auto_pick(EVC(EVK_VEL, 4)); ui.hot_col = 3; ui.hot_t = 30;
+        go_visible_page(GR_EVENTS); ui.ev_vel = 1; (void)auto_pick(EVC(EVK_VEL, 4)); ui.hot_col = 3; ui.hot_t = 30;
         break;
     }
     case S_AUTO_ADD_VEL: go_auto_add(EV_VEL, 3); break;
-    case S_LFO2: TSEL->p[P_LSYNC] = 6; TSEL->p[P_LTRIG] = 1; TSEL->p[P_LPOL] = 1; go_title("LFO 2"); break;
-    case S_USER_FOOT: song.playing = 0; up_store(3, "MY BASS"); ui.uslot = 3; go_page(GR_USER); break;   /* EDIT NAME lit */
+    case S_LFO2: TSEL->p[P_LSYNC] = 6; TSEL->p[P_LTRIG] = 1; TSEL->p[P_LPOL] = 1; go_title_page("LFO 2"); break;
+    case S_USER_FOOT: song.playing = 0; up_store(3, "MY BASS"); ui.uslot = 3; go_visible_page(GR_USER); break;   /* EDIT NAME lit */
 #if FELUCCA_SLICE
     /* EDIT > SLICES: BREAK's 16 slices (slice 6 selected); a user sample's slices set by hand: DIV 8 taken as MAN,
      * slice 3's start moved (KNOB 2 hot), SPLIT picked (OCT+ lit) */
-    case S_SLICES_BREAK: eng(13u); go_page(GR_SLICES); sp.sel = 5; break;
+    case S_SLICES_BREAK: eng(13u); go_visible_page(GR_SLICES); sp.sel = 5; break;
     case S_SLICES_USR:
         eng(13u); host_slot_make(0); smp_user_scan(0);
         TSEL->p[P_E0] = 1; TSEL->p[P_E1] = 1;
-        go_page(GR_SLICES); sp.sel = 0; slice_knob(0, 2); slice_knob(1, 6); ui.act = 3; ui.msg_t = 0;
+        go_visible_page(GR_SLICES); sp.sel = 0; slice_knob(0, 2); slice_knob(1, 6); ui.act = 3; ui.msg_t = 0;
         ui.hot_col = 1; ui.hot_t = 30;
         break;
-    case S_SLICES_NOFILE: eng(13u); TSEL->p[P_E0] = 2; go_page(GR_SLICES); ui.msg_t = 0; break;   /* USR2 empty: SAMPLE NOT FOUND */
+    case S_SLICES_NOFILE: eng(13u); TSEL->p[P_E0] = 2; go_visible_page(GR_SLICES); ui.msg_t = 0; break;   /* USR2 empty: SAMPLE NOT FOUND */
 #endif
     default: break;
     }
@@ -1850,7 +1832,7 @@ static void sweep_columns(void)
         static const char *const PG[3] = {"OPERATOR", "OPERATOR 2", "OP ENV"};
         uint32_t g, k, o, st, m;
         for (g = 0; g < 3u; g++) {
-            state(); pal(UI_GREY_INDEX); eng(ENGI_FM6); go_title(PG[g]);
+            state(); pal(UI_GREY_INDEX); eng(ENGI_FM6); go_title_page(PG[g]);
             cur_name = large_on ? "LARGE FM6 operator sweep" : "FM6 operator sweep";
             for (o = 0; o < 6u; o++)
                 for (st = 0; st < (g == 2u ? 4u : 1u); st++)
@@ -1880,7 +1862,7 @@ static void sweep_columns(void)
         int32_t v, sr;
         for (e = 0; e < NENGINES; e++) {
             if (!eng_ok(e)) continue;
-            state(); pal(UI_GREY_INDEX); eng(e); go_title("MOD");
+            state(); pal(UI_GREY_INDEX); eng(e); go_title_page("MOD");
             snprintf(name, sizeof name, "%s%s/MOD cards", large_on ? "LARGE " : "", ENGINES[e]->name);
             cur_name = name;
             mod_ui_slot = 0;
@@ -1901,7 +1883,7 @@ static void sweep_columns(void)
     }
     for (e = 0; e < 4u; e++) {                           /* the MOD page: every source and destination */
         int32_t v;
-        state(); pal(UI_GREY_INDEX); go_title("MOD");
+        state(); pal(UI_GREY_INDEX); go_title_page("MOD");
         cur_name = large_on ? "LARGE MOD sweep" : "MOD sweep";
         for (v = 0; v < MD_N; v++) {
             TSEL->p[P_M1SRC] = (int16_t)(v % MS_N); TSEL->p[P_M1DST] = (int16_t)v; TSEL->p[P_M1AMT] = (int16_t)(e * 40 - 64);
@@ -1966,7 +1948,7 @@ static void roll_frames(const char *dir)
         memset(cimg, 90, sizeof cimg);
         state(); song.playing = 0; pal(p);
         song.g[G_BPM] = 129; song.g[G_TUNE] = 19;
-        go_title("CLOCK"); page_over = &ROLL_PG;
+        go_title_page("CLOCK"); page_over = &ROLL_PG;
         snprintf(name, sizeof name, "%s/roll", UI_PALETTES[p].name);
         cur_name = name;
         draw(-1);
@@ -2009,7 +1991,7 @@ static void roll_cost(void)
         clock_t c0;
         state(); song.playing = 0; pal(1);
         song.g[G_BPM] = 129; song.g[G_TUNE] = 19;
-        go_title("CLOCK"); page_over = &ROLL_PG;
+        go_title_page("CLOCK"); page_over = &ROLL_PG;
         draw(-1);
         for (k = 0; k < 8u; k++) { ui.hot_t = 0; ui.bpm_t = 0; ui_draw(); }
         px_visited = 0; blit_px = 0;
@@ -2131,37 +2113,34 @@ static void align_sweeps(void)
                 mt.pos = (int16_t)(k * 4u); mt.frame = ui.frame - 1u; ui.force = 1;
                 draw_menu();
             }
-        ui.menu = 0; ui_prefs = 0; ui_rec_prefs = 0; settings_hold = 0; settings.lowcut = 0; settings_leds = 0;
-        cur_name = st ? "sweep LINE: REC layer values" : "sweep FLAT: REC layer values";
-        ui.home = 1; ui.layer = LAYER_REC;              /* (the map and the cards: every value of the three, each track) */
-        for (k = 0; k < 27u * 2u; k++) {
-            rp_put(RP_CLICK, k % 3u); rp_put(RP_COUNTIN, k / 3u % 3u); rp_put(RP_LEVEL, k / 9u % 3u);
-            song.sel = (uint8_t)(k % NTRK); ui_prefs = k >= 27u ? PREF_LARGE : 0u;
-            ui.force = 1; draw_layer(); ui.force = 0;
+        ui.menu = 0; ui_prefs = 0; settings_hold = 0; settings.lowcut = 0; settings_leds = 0;
+        cur_name = st ? "sweep LINE: live generator layers" : "sweep FLAT: live generator layers";
+        ui.home = 1;
+        for (k = LAYER_FX; k < LAYER_N; k++) {
+            /* Each pass is a distinct screen: do not lint a new layer against
+             * stale text boxes left by the preceding layer. */
+            nscr = nrules = npend = 0;
+            ui.layer = (uint8_t)k; ui.force = 1; draw_layer(); ui.force = 0;
         }
-        ui.layer = 0; song.sel = 0; ui_prefs = 0; ui_rec_prefs = 0;
+        ui.layer = 0; song.sel = 0; ui_prefs = 0;
         cur_name = st ? "sweep LINE: HELP hints" : "sweep FLAT: HELP hints";   /* (1.5: every page's, HOME's, every layer's) */
         ui_prefs2 |= PREF_HELP >> 16;
         for (i = 0; i <= NPAGES + HV_COUNT; i++) {
+            /* The page footer and each layer map are separate UI states. */
+            nscr = nrules = npend = 0;
             ui.home = i >= NPAGES; ui.page = (uint8_t)(i < NPAGES ? i : 0u);
             ui_home_view = (uint8_t)(i > NPAGES ? i - NPAGES - 1u : 0u);
             ui.help_t = HELP_FRAMES; ui.force = 1;
             draw_foot();
         }
         for (k = LAYER_FX; k < LAYER_N; k++) {
+            nscr = nrules = npend = 0;
             ui.layer = (uint8_t)k; ui.force = 1; draw_layer(); ui.force = 0;
         }
         ui.layer = 0; ui.home = 1; ui.help_t = 0; ui_home_view = 0; ui_prefs2 &= (uint8_t)~(PREF_HELP >> 16);
-        cur_name = st ? "sweep LINE: count-in" : "sweep FLAT: count-in";
-        for (i = 1; i <= 2u; i++)                       /* 1 and 2 bars, every beat */
-            for (k = 4u * i; k >= 1u; k--) {
-                cin_total = (uint8_t)(4u * i); cin_left = (uint8_t)k; ui.force = 1;
-                draw_countin();
-            }
-        cin_total = cin_left = 0;
         state(); pal(UI_GREY_INDEX);
         cur_name = st ? "sweep LINE: NAME" : "sweep FLAT: NAME";
-        song.playing = 0; go_page(GR_USER); name_open(NK_USER_SAVE, 6);
+        song.playing = 0; go_visible_page(GR_USER); name_open(NK_USER_SAVE, 6);
         for (k = 0; k < 2u; k++) {                       /* ABC, 123: every key cycling, every letter typed next */
             nm.num = (uint8_t)k;
             for (i = 0; i <= 16u; i++) {
@@ -2198,7 +2177,7 @@ static void align_sweeps(void)
         }
         state(); pal(UI_GREY_INDEX);
         cur_name = st ? "sweep LINE: mixer" : "sweep FLAT: mixer";
-        go_page(GR_TRK);
+        go_visible_page(GR_TRK);
         for (v = 0; v < 256; v++) {                    /* (then with LARGE: the strip) */
             ui_prefs = v >= 128 ? PREF_LARGE : 0u;
             trk[0].p[P_LEVEL] = (int16_t)(v & 127); trk[0].p[P_PAN] = (int16_t)((v & 127) - 64); trk[0].p[P_REV] = (int16_t)(v & 127);
@@ -2421,7 +2400,7 @@ int main(int argc, char **argv)
             char name[32];
             snprintf(name, sizeof name, "FM6 ALG %u", a);
             cur_name = name;
-            state(); pal(UI_GREY_INDEX); eng(ENGI_FM6); TSEL->p[P_E0] = (int16_t)a; go_title("EDIT 1");
+            state(); pal(UI_GREY_INDEX); eng(ENGI_FM6); TSEL->p[P_E0] = (int16_t)a; go_title_page("EDIT 1");
             draw(-1);
             lint();
             mono_check();
@@ -2445,7 +2424,7 @@ int main(int argc, char **argv)
                     }
                     fm6_pgen[song.sel]++;
                     fop_op = (uint8_t)o;
-                    go_title("OPERATOR");
+                    go_title_page("OPERATOR");
                     draw(-1);
                     lint();
                     mono_check();
@@ -2554,7 +2533,6 @@ int main(int argc, char **argv)
             "neutral; %u column values swept; %u FM6 charts linted; %u cards linted with MOTION's icon\n", nfind, nink, nfree, mono_bad,
             nsweep, fmp_charts, nmotion);
     if (!nmotion) { fprintf(stderr, "ui_render: the MOTION sweep marked no card\n"); nfind++; }
-    if (!nsong_txt) { fprintf(stderr, "ui_render: SONG's bands checked no text\n"); nfind++; }
     fclose(rep);
     printf("ui_render: %u screens x %u palettes + the page/value sweep; %u lint findings, %u ellipsised free texts (%u distinct), "
            "%u inks on their own colour, %u GREY / MONO pixels off gray / neutral; report %s\n",

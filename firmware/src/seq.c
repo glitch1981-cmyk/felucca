@@ -60,6 +60,43 @@ static volatile uint8_t midi_seen;       /* 1.5.5 (#208): bit per track, a MIDI 
 
 static uint32_t trk_index(const track_t *t) { return (uint32_t)(t - trk); }
 
+/* Mutable Instruments Grids: Track 1 event source. Its own phase and RNG are
+ * independent; only its 24-PPQN clock advances from Felucca's transport. */
+#include "mi_marbles.h"
+#include "mi_generator_timing.h"
+
+static mi_grids_t mi_grids;
+static uint8_t mi_grids_initialized, mi_grids_enabled, mi_grids_gate_mask;
+static uint8_t mi_grids_settings_valid, mi_grids_settings[6];
+static mi_grids_t mi_grids2;
+static uint8_t mi_grids2_initialized, mi_grids2_enabled, mi_grids2_gate_mask;
+static uint8_t mi_grids2_settings_valid, mi_grids2_settings[6];
+static uint8_t mi_marbles_initialized, mi_marbles_enabled, mi_marbles_reset_pending;
+static uint8_t mi_marbles_gate_active[2], mi_marbles_gate_release_pending[2];
+static uint8_t mi_marbles_note[2] = {60u, 60u};
+static uint8_t mi_marbles_clock_fall_pending, mi_generators_was_active;
+static uint8_t mi_generators_step_index, mi_generators_pulse_in_step;
+static uint8_t mi_marbles_clock[CTL] __attribute__((section(".pool")));
+static uint8_t mi_marbles_gate[CTL * 2u] __attribute__((section(".pool")));
+static float mi_marbles_cv[CTL * 4u] __attribute__((section(".pool")));
+static uint32_t mi_grids_clock_remainder, mi_grids_last_interval;
+static void mi_grids_clock_reset(void);
+static const uint8_t MI_GRIDS_NOTE[MI_GRIDS_PARTS] = {36u, 38u, 42u}; /* BD, SD, closed HH */
+static const uint8_t MI_GRIDS2_NOTE[MI_GRIDS_PARTS] = {39u, 45u, 37u}; /* CLAP, TOM, RIM */
+static void mi_grids_release(void);
+static void mi_grids2_release(void);
+static void mi_marbles_release(void);
+static void mi_grids_update_enable(void);
+static void mi_grids2_update_enable(void);
+static void mi_marbles_update_enable(void);
+static __attribute__((noinline)) void mi_generators_process(uint32_t block_samples, uint32_t clock_advance);
+static int mi_generator_owns_track(const track_t *t);
+static int mi_generator_owns_track(const track_t *t)
+{
+    uint32_t i = trk_index(t);
+    return (i == 0u && (mi_grids_enabled || mi_grids2_enabled)) || ((i == 1u || i == 2u) && mi_marbles_enabled);
+}
+
 /* MENU > MIDI > MIDI IN (G_ROUTE, up to 1.1.5 GLO > SYSTEM ROUT): the first channel (0..15) of the block of four that
  * plays tracks 1..4, -1 with SEL, -2 with TRACK (each track its own: song.mch). Stored
  * 0 CH1-4, 1 SEL, then (1.2, Discussion #143) 2 CH5-8, 3 CH9-12, 4 CH13-16, (1.5.5, #202) 5 TRACK */
@@ -219,7 +256,7 @@ static void arp_remove(track_t *t, uint32_t note)
 
 static void rec_note(track_t *t, uint32_t note, uint32_t vel);
 static void rec_release(track_t *t, uint32_t note);
-static int rec_on(const track_t *t) { return (((song.rec & ~step_record_mask) >> trk_index(t)) & 1u) && song.playing && !chain.running; }
+static int rec_on(const track_t *t) { return !mi_generator_owns_track(t) && (((song.rec & ~step_record_mask) >> trk_index(t)) & 1u) && song.playing && !chain.running; }
 
 #include "motion.c"
 
@@ -239,6 +276,7 @@ enum { AM_OFF, AM_UP, AM_DN, AM_UPDN, AM_RND, AM_ORD, AM_REPEAT, AM_DNUP, AM_UP8
 #define MIDI_CLOCK_GRID 24000u                    /* fixed units per quarter, divisible by every DIV denominator */
 typedef struct { uint32_t remainder; } midi_grid_t;
 static midi_grid_t midi_seq_grid[NTRK], midi_arp_grid[NPART], midi_click_grid, midi_beat_grid;
+static midi_grid_t mi_grids_clock_grid;
 static __attribute__((noinline)) void midi_grid_reset(void)
 {
     memset(midi_seq_grid, 0, sizeof midi_seq_grid);
@@ -255,6 +293,23 @@ static __attribute__((noinline)) uint32_t midi_grid_advance(midi_grid_t *g, uint
     uint32_t samples = numerator / MIDI_CLOCK_GRID;
     g->remainder = numerator % MIDI_CLOCK_GRID;
     return samples;
+}
+
+/* Grids advances on 24-PPQN pulses; original Marbles T expects quarter-note clock pulses. */
+static void mi_grids_clock_reset(void)
+{
+    memset(&mi_grids_clock_grid, 0, sizeof mi_grids_clock_grid);
+    if (mi_grids_initialized)
+        mi_grids_reset(&mi_grids);
+    if (mi_grids2_initialized)
+        mi_grids_reset(&mi_grids2);
+    mi_grids_clock_remainder = 0u;
+    mi_grids_last_interval = 0u;
+    mi_generators_step_index = 0u;
+    mi_generators_pulse_in_step = 0u;
+    mi_marbles_clock_fall_pending = 0u;
+    mi_marbles_reset_pending = 1u;
+    mi_generators_was_active = 0u;
 }
 static __attribute__((noinline)) uint32_t midi_seq_preview(const track_t *t, uint32_t n)
 {
@@ -364,30 +419,15 @@ static __attribute__((noinline)) uint32_t arp_pick(track_t *t, uint32_t *list, u
  * gate counts down by (real time when the external transport stops: a tapped or latched note still ends) */
 static volatile uint32_t beat_pos, beat_n;      /* samples into the beat, the beat of the bar (0..3) */
 
-/* the metronome (click.c) and the count-in (1.1, Discussion #131). The click follows the song tempo's quarter notes
- * (BPM, or the external clock's 24 pulses), 4 to the bar, the first accented, whatever a track's DIV or SWING: a beat is
- * four 1/16 steps as the sequencer counts them (click_beat_len: 4 x div_samples(1/16), which may be a few samples
- * shorter than beat_samples, so the click never drifts from the 1/16 tracks it is recorded against). clk_pos and
- * clk_step count the 1/16 steps as seq_tick counts a 1/16 track's (and midi_clock_pulse rescales clk_pos with them when
- * an external clock's tempo moves): CLK_START at seq_start clicks the first beat in the block step 0 starts in, and
- * beat k in the block a 1/16 track's step 4k starts in (every 4th step; step 0 of 16, the bar's first, accented).
- * The count-in: with MENU > COUNT-IN on, PLAY from stop with a track armed (REC while stopped starts PLAY too) on
- * the internal clock counts cin_total beats first (1 or 2 bars, clicked whatever CLICK is), then
- * starts the sequencer at step 1 exactly that many beats later (song.playing stays 0 until then: nothing plays or
- * records; the keys sound). A note into an armed track in the count-in's last eighth (the second half of its last
- * beat) is recorded onto step 1 when it starts (cin_keep, cin_flush), held on or let go as it was. An external clock
- * never counts in (its Start starts). STOP (seq_stop) cancels it. */
+/* The metronome follows the shared transport's quarter notes (BPM or 24-PPQN external clock),
+ * independently of track DIV and SWING. clk_pos tracks 1/16 subdivisions for the header indicator. */
 #define CLK_START 0xFFFFFFFFu
 static uint32_t clk_pos = CLK_START, clk_step;  /* samples into the 1/16 step, the step of the bar (0..15) */
-static volatile uint8_t cin_left, cin_total;    /* the count-in's beats still to come (0: none), of how many */
-static volatile uint32_t cin_pos;               /* samples into its beat playing */
-static uint8_t cin_flush;                       /* the count-in ended in this block: record what was kept */
-static uint8_t cin_note[NTRK][4], cin_vel[NTRK][4], cin_n[NTRK], cin_up[NTRK];   /* kept notes; cin_up bit k: let go */
-static int seq_counting(void) { return cin_left != 0u; }
+/* No count-in or recording state in live transport. */
 static uint32_t click_beat_len(void) { return 4u * div_samples(2); }   /* DIV 2: 1/16 */
-static int click_wanted(void)                  /* CLICK REC: while a track is armed (not in a song: no recording) */
+static int click_wanted(void)                  /* metronome click is independent of recording */
 {
-    return click_mode == CLICK_ON || (click_mode == CLICK_REC && song.rec && !chain.running);
+    return click_mode == CLICK_ON;
 }
 /* the arp's note list (list, its length returned; 0: nothing to play): the held notes (sorted or as played) over OCT
  * octaves, *cnt of them. #191: the notes as they play now, a key's mapped again through kb_pitch (TRN, ROOT, SCALE,
@@ -651,32 +691,14 @@ static void rec_release(track_t *t, uint32_t note)
         t->step[t->rh_last] = t->rh_bak;            /* released early in it: not held into this step */
 }
 
-/* a note into armed track t in the count-in's last eighth: kept for step 1 (cin_flush); once each, 4 per track */
-static __attribute__((noinline)) void cin_keep(track_t *t, uint32_t note, uint32_t vel)
-{
-    uint32_t i = trk_index(t), k;
-    if (cin_left != 1u || cin_pos < click_beat_len() / 2u || !(((song.rec & ~step_record_mask) >> i) & 1u) || t->p[P_AMODE])
-        return;
-    for (k = 0; k < cin_n[i] && cin_note[i][k] != note; k++)
-        ;
-    if (k == cin_n[i]) {
-        if (k == 4u)
-            return;
-        cin_n[i]++;
-    }
-    cin_note[i][k] = (uint8_t)note;
-    cin_vel[i][k] = (uint8_t)vel;
-    cin_up[i] &= (uint8_t)~(1u << k);
-}
-
+/* Manual keys and MIDI always play the selected instrument directly. Generator ownership
+ * is deliberately independent: a live note never enters a pattern or an arpeggiator. */
 static void input_on(track_t *t, uint32_t note, uint32_t vel)
 {
     last_note = (uint8_t)note;
-    if (cin_left)
-        cin_keep(t, note, vel);
-    if (rec_on(t) && !t->p[P_AMODE])               /* (ARP on: arp_tick records its notes) */
-        rec_note(t, note, vel);
-    if (t->p[P_AMODE])
+    /* The manual keyboard track feeds held notes to the native ARP.
+     * Generator-owned Tracks 1-3 remain outside this path. */
+    if (t == &trk[3] && t->p[P_AMODE])
         arp_add(t, note);
     else
         trk_note_on(t, note, vel);
@@ -688,15 +710,11 @@ static void input_off(track_t *t, uint32_t note)
 {
     if (midi_note_held(t, note))
         return;
-    if (cin_left) {                                 /* a kept note let go before step 1: recorded, then let go */
-        uint32_t i = trk_index(t), k;
-        for (k = 0; k < cin_n[i]; k++)
-            if (cin_note[i][k] == note)
-                cin_up[i] |= (uint8_t)(1u << k);
+    if (t == &trk[3] && t->p[P_AMODE]) {
+        arp_remove(t, note);
+        return;
     }
-    rec_release(t, note);
-    arp_remove(t, note);                            /* both: the note may have started in the */
-    trk_note_off(t, note);                          /* other mode (ARP switched while held) */
+    trk_note_off(t, note);
 }
 
 /* the effect of key k in the FX layer (PF_N none): the white keys F3 .. G5 the map's (perf_map: the settings,
@@ -893,30 +911,59 @@ static __attribute__((noinline)) void kt_block(void)
 }
 
 /* -------------------------------------------------------- sequencer --- */
-static void seq_start(void)
+/* Shared live transport lifecycle. Keep clock, generator and performance timing separate
+ * from the native pattern sequencer so the latter can be removed without changing
+ * Start / Continue / Stop behavior for GRIDS, MARBLES, MIDI clock, SLICER or live FX. */
+static void live_transport_prepare(void)
+{
+    midi_grid_reset();
+    mi_grids_release();
+    mi_grids_clock_reset();
+    mi_marbles_reset_pending = 1u;
+    if (mi_grids_initialized)
+        mi_grids_reset(&mi_grids);
+}
+
+static void live_transport_start(void)
 {
     uint32_t i;
-    midi_grid_reset();
-    motion_begin();
-    chain_start();
-    for (i = 0; i < NTRK; i++) {                   /* every track from its step 0, together */
-        track_t *t = &trk[i];
-        t->seq_idx = (uint16_t)(t->p[P_SLEN] - 1);
-        t->seq_pos = 0x7FFFFFFF;                   /* step 0 fires on the first block */
-        t->rskip_n = 0;
-        t->rh_n = 0;
-        t->rat_left = 0;
-        t->nd_late = t->nd_early = ND_NONE;
-        t->nd_fired = 0;
-        if (t->p[P_LTRIG] && t->p[P_LSYNC])        /* LFO 2 FREE + SYNC: in time with the bars from PLAY */
-            t->lfo_ph = (uint32_t)t->p[P_LPHASE] << 25;
-    }
     song.tick = 0;
-    beat_pos = 0; beat_n = 0;                      /* the ARP LED's beat from the top too */
-    clk_pos = CLK_START;                           /* the metronome's first beat with step 0 */
+    beat_pos = 0;
+    beat_n = 0;
+    clk_pos = CLK_START;
+    /* A synchronized LFO starts on the shared transport's bar boundary.
+     * FREE LFOs retain their phase; Continue never comes through here. */
+    for (i = 0; i < NTRK; i++)
+        if (trk[i].p[P_LSYNC]) {
+            trk[i].lfo_ph = (uint32_t)trk[i].p[P_LPHASE] << 25;
+            trk[i].lfo_fade = 0;
+        }
     song.playing = 1;
-    slicer_start();                                /* slicer.c: its step 0 with the sequencer's */
-    perf_start();                                  /* perform.c: its 1/16 grid too */
+    slicer_start();
+    perf_start();
+}
+
+static void live_transport_continue(void)
+{
+    if (!song.playing)
+        motion_begin();
+    song.playing = 1;
+}
+
+static void live_transport_stop(void)
+{
+    song.playing = 0;
+    mi_grids_release();
+    mi_marbles_release();
+    mi_marbles_reset_pending = 1u;
+    mi_grids_clock_reset();
+}
+
+/* Start the shared clock and generators only; no native pattern state is initialized. */
+static void seq_start(void)
+{
+    live_transport_prepare();
+    live_transport_start();
 }
 
 static void seq_release(track_t *t)
@@ -932,10 +979,7 @@ static void seq_release(track_t *t)
 static void seq_stop(void)
 {
     uint32_t i;
-    song.playing = 0;
-    cin_left = 0;                                  /* (a count-in: cancelled, nothing recorded) */
-    cin_flush = 0;
-    memset(cin_n, 0, sizeof cin_n);
+    live_transport_stop();
     if (song.g[G_CLOCK])                           /* external clock: the arp stops with the transport, */
         for (i = 0; i < NPART; i++)                /* its sounding note too (HOLD keeps the latched chord) */
             if (trk[i].arp_note)
@@ -1083,7 +1127,7 @@ static __attribute__((noinline)) void seq_audition(void)
     track_t *t;
     uint16_t at;
     aud_req = 0;
-    if (song.playing || cin_left || i >= NTRK || idx >= NSTEP)
+    if (song.playing || i >= NTRK || idx >= NSTEP)
         return;
     t = &trk[i];
     at = t->seq_idx;
@@ -1298,46 +1342,452 @@ static track_t *midi_track(uint32_t ch)
 #include "midi_control.c"
 #include "midi_clock.c"
 
-/* the count-in: its first beat now (accented) */
-static __attribute__((noinline)) void cin_begin(void)
+/* Grids parameter conversion: Felucca stores knob values in 0..127, while
+ * the original module uses the full unsigned 8-bit range. */
+static uint8_t mi_grids_param_u8(int16_t value)
 {
-    cin_total = cin_left = (uint8_t)(4u * cin_bars);
-    cin_pos = 0;
-    memset(cin_n, 0, sizeof cin_n);
-    click_req = 2;
+    uint32_t v = (uint32_t)clamp(value, 0, 127);
+    return (uint8_t)((v * 255u + 63u) / 127u);
 }
-/* n samples on: a beat ends; the last one starts the sequencer (in this block, before seq_tick: step 0 with it) */
-static __attribute__((noinline)) void cin_block(uint32_t n)
+
+static void mi_grids_release(void)
 {
-    uint32_t b = click_beat_len();
-    cin_pos += n;
-    if (cin_pos < b)
+    uint32_t i;
+    if (!mi_grids_gate_mask)
         return;
-    cin_pos -= b;
-    cin_pos = cin_pos < b ? cin_pos : 0u;
-    if (--cin_left) {
-        click_req = (uint8_t)((cin_total - cin_left) % 4u ? 1u : 2u);
+    for (i = 0; i < MI_GRIDS_PARTS; ++i)
+        if ((mi_grids_gate_mask >> i) & 1u)
+            trk_note_off(&trk[0], MI_GRIDS_NOTE[i]);
+    mi_grids_gate_mask = 0u;
+}
+
+static void mi_grids2_release(void)
+{
+    uint32_t i;
+    if (!mi_grids2_gate_mask)
+        return;
+    for (i = 0; i < MI_GRIDS_PARTS; ++i)
+        if ((mi_grids2_gate_mask >> i) & 1u)
+            trk_note_off(&trk[0], MI_GRIDS2_NOTE[i]);
+    mi_grids2_gate_mask = 0u;
+}
+
+/* Trigger mode in the original Grids holds each gate for 1 ms. The host
+ * advances this state in sample time, so release only after its pulse expires,
+ * not at every 32-sample audio-block boundary. */
+static void mi_grids_release_expired(void)
+{
+    uint32_t i;
+    uint8_t state = mi_grids_state(&mi_grids);
+    for (i = 0; i < MI_GRIDS_PARTS; ++i) {
+        uint8_t bit = (uint8_t)(1u << i);
+        if ((mi_grids_gate_mask & bit) && !(state & bit)) {
+            trk_note_off(&trk[0], MI_GRIDS_NOTE[i]);
+            mi_grids_gate_mask &= (uint8_t)~bit;
+        }
+    }
+}
+
+static void mi_grids2_release_expired(void)
+{
+    uint32_t i;
+    uint8_t state = mi_grids_state(&mi_grids2);
+    for (i = 0; i < MI_GRIDS_PARTS; ++i) {
+        uint8_t bit = (uint8_t)(1u << i);
+        if ((mi_grids2_gate_mask & bit) && !(state & bit)) {
+            trk_note_off(&trk[0], MI_GRIDS2_NOTE[i]);
+            mi_grids2_gate_mask &= (uint8_t)~bit;
+        }
+    }
+}
+
+static void mi_marbles_release(void)
+{
+    uint32_t i;
+    for (i = 0; i < 2u; ++i) {
+        if (mi_marbles_gate_active[i])
+            trk_note_off(&trk[i + 1u], mi_marbles_note[i]);
+        mi_marbles_gate_active[i] = 0u;
+        mi_marbles_gate_release_pending[i] = 0u;
+    }
+    trk[1].marbles_x2 = trk[1].marbles_y = 0;
+    trk[2].marbles_x2 = trk[2].marbles_y = 0;
+}
+
+static void mi_grids_update_enable(void)
+{
+    track_t *t = &trk[0];
+    uint8_t enabled = (uint8_t)(song.g[G_SYNC] != 0);
+    if (enabled && !mi_grids_initialized) {
+        mi_grids_init(&mi_grids, (uint16_t)rng());
+        mi_grids_initialized = 1u;
+    }
+    if (enabled != mi_grids_enabled) {
+        mi_grids_release();
+        mi_grids_enabled = enabled;
+        if (enabled) {
+            arp_off(t);
+            seq_release(t);
+            mi_grids_reset(&mi_grids);
+            /* Felucca's shared Swing shifts the generator clock below. Keep
+             * Grids' own option off; never apply a second swing. */
+            mi_grids_set_options(&mi_grids, 0u, 0u, 0u);
+        }
+    }
+    if (!enabled)
+        return;
+    {
+        uint8_t settings[6] = {
+            mi_grids_param_u8(song.g[G_DRLVL]),
+            mi_grids_param_u8(song.g[G_DRREV]),
+            mi_grids_param_u8(song.g[G_INFO]),
+            mi_grids_param_u8(mi_gen[0][0]),
+            mi_grids_param_u8(mi_gen[0][1]),
+            mi_grids_param_u8(mi_gen[0][2])
+        };
+        if (!mi_grids_settings_valid || memcmp(settings, mi_grids_settings, sizeof settings)) {
+            mi_grids_set_drum_settings(&mi_grids, settings[0], settings[1], settings[2], &settings[3]);
+            memcpy(mi_grids_settings, settings, sizeof settings);
+            mi_grids_settings_valid = 1u;
+        }
+    }
+}
+
+/* A second, state-independent copy of the original MI Grids engine. Only its
+ * three note destinations and its saved controls differ from the first one. */
+static void mi_grids2_update_enable(void)
+{
+    track_t *t = &trk[0];
+    uint8_t enabled = (uint8_t)(song.g[G_ENGGO] != 0);
+    if (enabled && !mi_grids2_initialized) {
+        mi_grids_init(&mi_grids2, (uint16_t)(rng() ^ 0x5A5Au));
+        mi_grids2_initialized = 1u;
+    }
+    if (enabled != mi_grids2_enabled) {
+        mi_grids2_release();
+        mi_grids2_enabled = enabled;
+        if (enabled) {
+            arp_off(t);
+            seq_release(t);
+            mi_grids_reset(&mi_grids2);
+            mi_grids_set_options(&mi_grids2, 0u, 0u, 0u);
+            /* Join the shared 24-PPQN transport phase without resetting GRIDS 1. */
+            mi_grids_tick_clock(&mi_grids2, (uint8_t)(mi_generators_step_index * 3u + mi_generators_pulse_in_step));
+        }
+    }
+    if (!enabled)
+        return;
+    {
+        uint8_t settings[6] = {
+            mi_grids_param_u8(mi_grids2_params[0]), mi_grids_param_u8(mi_grids2_params[1]),
+            mi_grids_param_u8(mi_grids2_params[2]), mi_grids_param_u8(mi_gen[3][0]),
+            mi_grids_param_u8(mi_gen[3][1]), mi_grids_param_u8(mi_gen[3][2])
+        };
+        if (!mi_grids2_settings_valid || memcmp(settings, mi_grids2_settings, sizeof settings)) {
+            mi_grids_set_drum_settings(&mi_grids2, settings[0], settings[1], settings[2], &settings[3]);
+            memcpy(mi_grids2_settings, settings, sizeof settings);
+            mi_grids2_settings_valid = 1u;
+        }
+    }
+}
+
+static void mi_marbles_update_enable(void)
+{
+    uint8_t enabled = (uint8_t)(song.g[G_NAME] != 0);
+    uint32_t i;
+    if (enabled && !mi_marbles_initialized) {
+        mi_marbles_init((uint32_t)rng(), 44100u);
+        mi_marbles_initialized = 1u;
+    }
+    if (enabled == mi_marbles_enabled)
+        return;
+    mi_marbles_release();
+    mi_marbles_enabled = enabled;
+    if (!enabled)
+        mi_marbles_clock_fall_pending = 0u;       /* never deliver a stale edge after re-enabling */
+    if (enabled) {
+        for (i = 1u; i <= 2u; ++i) {
+            track_t *t = &trk[i];
+            arp_off(t);
+            seq_release(t);
+        }
+        mi_marbles_reset_pending = 1u;
+    }
+}
+
+static uint32_t mi_generator_step_length(uint32_t beat)
+{
+    /* Use Felucca's native track + global swing amount with Grids' original two-step phase. */
+    return mi_generator_step_length_for_swing(beat, (uint32_t)track_swing(&trk[0]),
+                                               mi_generators_step_index);
+}
+
+static uint8_t mi_marbles_cv_note(float cv)
+{
+    union { float f; uint32_t u; } bits;
+    uint32_t exponent, mantissa, shift;
+    uint64_t scaled;
+    int32_t semitones, note;
+    uint8_t negative;
+
+    bits.f = cv;
+    negative = (uint8_t)(bits.u >> 31);
+    exponent = (bits.u >> 23) & 0xFFu;
+    mantissa = bits.u & 0x7FFFFFu;
+    if (exponent == 0u)
+        return 60u;                         /* zero / subnormal: less than one semitone */
+    if (exponent == 0xFFu)
+        return negative ? 0u : 127u;        /* clamp infinities; NaN is treated as positive full scale */
+    mantissa |= 0x800000u;
+    scaled = (uint64_t)mantissa * 12u;
+    shift = 150u - exponent;                /* cv * 12 = mantissa * 12 / 2^(150-exponent) */
+    if (shift >= 64u)
+        semitones = 0;
+    else
+        semitones = (int32_t)((scaled + (1ULL << (shift - 1u))) >> shift);
+    note = negative ? 60 - semitones : 60 + semitones;
+    return (uint8_t)clamp(note, 0, 127);
+}
+
+/* Original Marbles loop_length[] from marbles.cc: 75 weighted pot positions.
+ * The FM-1 encoder exposes the same 75 positions as detents instead of the
+ * original continuous pot + HysteresisQuantizer2. */
+static uint8_t mi_marbles_length_from_index(int16_t value)
+{
+    static const uint8_t lengths[75] = {
+        1u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 3u, 3u, 3u,
+        3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 4u, 4u, 4u, 4u, 4u, 4u, 4u,
+        4u, 4u, 4u, 4u, 4u, 5u, 5u, 5u, 5u, 6u, 6u, 6u, 6u, 6u, 6u,
+        6u, 6u, 6u, 6u, 6u, 6u, 7u, 7u, 8u, 8u, 8u, 8u, 8u, 8u, 8u,
+        8u, 8u, 10u, 10u, 10u, 12u, 12u, 12u, 12u, 12u, 12u, 12u, 14u, 14u, 16u
+    };
+    return lengths[clamp(value, 0, 74)];
+}
+
+/* Marbles X2/Y are normalized to bipolar Q15 using their selected output range.
+ * Felucca starts/stops notes at 32-sample control boundaries. If an original
+ * Marbles pulse both rises and falls inside one block, keep its event instead
+ * of losing the short pulse; release it at the next boundary (minimum 32 samples). */
+static void mi_marbles_emit_lane(uint32_t lane, uint32_t cv_lane, uint32_t block_samples)
+{
+    uint8_t was_high;
+    uint8_t note = mi_marbles_note[lane];
+    mi_generator_gate_edges_t edges;
+    if (mi_marbles_gate_release_pending[lane]) {
+        trk_note_off(&trk[lane + 1u], mi_marbles_note[lane]);
+        mi_marbles_gate_release_pending[lane] = 0u;
+        mi_marbles_gate_active[lane] = 0u;
+    }
+    was_high = mi_marbles_gate_active[lane];
+    edges = mi_generator_gate_scan(&mi_marbles_gate[lane], block_samples, 2u, was_high);
+    if (edges.rose)
+        note = mi_marbles_cv_note(mi_marbles_cv[edges.last_rise * 4u + cv_lane]);
+    if (edges.rose) {
+        if (was_high)
+            trk_note_off(&trk[lane + 1u], mi_marbles_note[lane]);
+        mi_marbles_note[lane] = note;
+        trk_note_on(&trk[lane + 1u], note, 100u);
+        mi_marbles_gate_active[lane] = 1u;
+        if (edges.fell && !edges.high)
+            mi_marbles_gate_release_pending[lane] = 1u;
+    } else if (!edges.high && was_high) {
+        trk_note_off(&trk[lane + 1u], mi_marbles_note[lane]);
+        mi_marbles_gate_active[lane] = 0u;
+    } else {
+        mi_marbles_gate_active[lane] = edges.high;
+    }
+}
+
+static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance)
+{
+    uint32_t samples, beat, step_len, interval, consumed = 0u, remaining, grids_cursor = 0u, grids2_cursor = 0u;
+    uint32_t sample_pos_reciprocal, total;
+    uint8_t grids_block_hits = 0u, grids2_block_hits = 0u;
+    uint8_t active = (uint8_t)(mi_grids_enabled || mi_grids2_enabled || mi_marbles_enabled);
+    if (!song.playing) {
+        if (mi_generators_was_active) {
+            mi_grids_release();
+            mi_grids2_release();
+            mi_marbles_release();
+            mi_marbles_clock_fall_pending = 0u;
+            /* STOP must reset both MI engines before the next transport START.
+             * Keep the reset edge pending for Marbles' T and X/Y algorithms. */
+            mi_grids_clock_reset();
+            mi_generators_was_active = 0u;
+        }
         return;
     }
-    seq_start();
-    cin_flush = 1;
-}
-/* the count-in's kept notes onto step 1, which has just started (events_block, after seq_tick): as if played now */
-static __attribute__((noinline)) void cin_record(void)
-{
-    uint32_t i, k;
-    cin_flush = 0;
-    for (i = 0; i < NTRK; i++) {
-        track_t *t = &trk[i];
-        for (k = 0; k < cin_n[i]; k++)
-            if (rec_on(t)) {
-                rec_note(t, cin_note[i][k], cin_vel[i][k]);
-                if ((cin_up[i] >> k) & 1u)
-                    rec_release(t, cin_note[i][k]);
+    if (!active) {
+        if (mi_generators_was_active)
+            mi_grids_clock_reset();
+        mi_generators_was_active = 0u;
+        return;
+    }
+    if (!mi_generators_was_active) {
+        mi_grids_clock_reset();
+        mi_generators_was_active = 1u;
+    }
+    if (!block_samples || block_samples > CTL)
+        return;
+    /* Grids' trigger-mode pulse is sample-timed (44 samples at 44.1 kHz).
+     * Keep the host note gate active until the original pulse state expires. */
+    if (mi_grids_enabled)
+        mi_grids_release_expired();
+    if (mi_grids2_enabled)
+        mi_grids2_release_expired();
+    if (mi_marbles_enabled) {
+        memset(mi_marbles_clock, 0, block_samples);
+        if (mi_marbles_clock_fall_pending) {
+            mi_marbles_clock[0] = 4u;              /* falling edge from a pulse at the previous block's end */
+            mi_marbles_clock_fall_pending = 0u;
+        }
+    }
+    /* Convert the shared transport's external-clock units into sample time;
+     * the internal clock already advances in samples. */
+    samples = song.g[G_CLOCK] ? midi_grid_advance(&mi_grids_clock_grid, clock_advance, 6u) : block_samples;
+    beat = beat_samples();
+    if (!beat)
+        return;
+    step_len = mi_generator_step_length(beat);
+    interval = step_len / 3u + (mi_generators_pulse_in_step < step_len % 3u ? 1u : 0u);
+    if (!interval)
+        interval = 1u;
+    if (mi_grids_last_interval && mi_grids_last_interval != interval)
+        mi_grids_clock_remainder = mi_grids_clock_remainder * interval / mi_grids_last_interval;
+    mi_grids_last_interval = interval;
+    /* Internal transport advances exactly one block in sample time. Avoid a
+     * reciprocal divide and 64-bit multiply for every Grids pulse in that case. */
+    sample_pos_reciprocal = samples && samples != block_samples ? UINT32_MAX / samples : 0u;
+    remaining = samples;
+    total = (uint64_t)mi_grids_clock_remainder + remaining;
+    while (total >= interval) {
+        uint32_t to_pulse = interval - mi_grids_clock_remainder;
+        uint32_t sample_pos, sample_index;
+        uint8_t state, hits, accents;
+        consumed += to_pulse;
+        remaining -= to_pulse;
+        total -= interval;
+        mi_grids_clock_remainder = 0u;
+        sample_pos = samples == block_samples ? consumed :
+            mi_generator_sample_position(consumed, block_samples, samples, sample_pos_reciprocal);
+        sample_index = sample_pos ? sample_pos - 1u : 0u;
+        if (sample_index >= block_samples)
+            sample_index = block_samples - 1u;
+        if (mi_marbles_enabled && mi_generators_step_index % 8u == 0u &&
+            mi_generators_pulse_in_step == 0u) {
+            mi_marbles_clock[sample_index] = 3u;   /* original Marbles T clock: quarter-note RISING | HIGH */
+            if (sample_index + 1u < block_samples)
+                mi_marbles_clock[sample_index + 1u] = 4u; /* FALLING */
+            else
+                mi_marbles_clock_fall_pending = 1u;
+        }
+        if (mi_grids_enabled) {
+            if (sample_index > grids_cursor) {
+                mi_grids_advance_pulse_counter(&mi_grids, sample_index - grids_cursor);
+                grids_cursor = sample_index;
             }
-        cin_n[i] = 0;
+            mi_grids_tick_clock(&mi_grids, 1u);
+            state = mi_grids_state(&mi_grids);
+            hits = (uint8_t)(state & 0x07u);
+            accents = (uint8_t)((state >> 3) & 0x07u);
+            for (uint32_t i = 0; i < MI_GRIDS_PARTS; ++i) {
+                uint8_t bit = (uint8_t)(1u << i);
+                if ((hits & bit) && !(grids_block_hits & bit)) {
+                    trk_note_on(&trk[0], MI_GRIDS_NOTE[i], (accents & bit) ? 127u : 96u);
+                    grids_block_hits |= bit;
+                }
+            }
+        }
+        if (mi_grids2_enabled) {
+            if (sample_index > grids2_cursor) {
+                mi_grids_advance_pulse_counter(&mi_grids2, sample_index - grids2_cursor);
+                grids2_cursor = sample_index;
+            }
+            mi_grids_tick_clock(&mi_grids2, 1u);
+            state = mi_grids_state(&mi_grids2);
+            hits = (uint8_t)(state & 0x07u);
+            accents = (uint8_t)((state >> 3) & 0x07u);
+            for (uint32_t i = 0; i < MI_GRIDS_PARTS; ++i) {
+                uint8_t bit = (uint8_t)(1u << i);
+                if ((hits & bit) && !(grids2_block_hits & bit)) {
+                    trk_note_on(&trk[0], MI_GRIDS2_NOTE[i], (accents & bit) ? 127u : 96u);
+                    grids2_block_hits |= bit;
+                }
+            }
+        }
+        mi_generators_pulse_in_step++;
+        if (mi_generators_pulse_in_step >= 3u) {
+            mi_generators_pulse_in_step = 0u;
+            mi_generators_step_index = (uint8_t)((mi_generators_step_index + 1u) & 31u);
+            step_len = mi_generator_step_length(beat);
+        }
+        interval = step_len / 3u + (mi_generators_pulse_in_step < step_len % 3u ? 1u : 0u);
+        if (!interval)
+            interval = 1u;
+        mi_grids_last_interval = interval;
+        total = (uint64_t)mi_grids_clock_remainder + remaining;
+    }
+    mi_grids_clock_remainder = (uint32_t)total;
+    if (mi_grids_enabled) {
+        mi_grids_advance_pulse_counter(&mi_grids, block_samples - grids_cursor);
+        grids_cursor = block_samples;
+    }
+    if (mi_grids2_enabled)
+        mi_grids_advance_pulse_counter(&mi_grids2, block_samples - grids2_cursor);
+    mi_grids_gate_mask |= grids_block_hits;
+    mi_grids2_gate_mask |= grids2_block_hits;
+
+    if (mi_marbles_enabled) {
+        uint8_t x_range = (uint8_t)clamp(trk[2].p[P_M_XRANGE], 0, 2);
+        uint8_t y_range = (uint8_t)clamp(song.g[G_MIDI], 0, 2);
+        uint8_t t_model = (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 5);
+        uint8_t t_requested_range = (uint8_t)clamp(trk[1].p[P_M_TRANGE], 0, 2);
+        uint8_t deja_modes = (uint8_t)clamp(trk[1].p[P_M_TDEJA], 0, 8);
+        uint16_t t_bpm = mi_generator_bpm_from_beat_samples(beat);
+        uint8_t t_range = mi_generator_marbles_range_limit(t_requested_range, t_bpm, t_model);
+        uint8_t t_rate = mi_generator_marbles_rate_limit(
+            (uint8_t)clamp(mi_gen[1][0], 0, 127),
+            t_requested_range, t_bpm, t_model);
+        uint8_t deja_vu = (uint8_t)clamp(trk[1].p[P_M_DV], 0, 127);
+        uint8_t t_length = mi_marbles_length_from_index(trk[1].p[P_M_TLEN]);
+        mi_marbles_process_u7(mi_marbles_clock, block_samples, mi_marbles_reset_pending,
+            t_rate,
+            (uint8_t)clamp(mi_gen[1][1], 0, 127),
+            (uint8_t)clamp(mi_gen[1][2], 0, 127),
+            t_model,
+            t_range,
+            (uint8_t)(deja_modes / 3u),
+            t_length,
+            deja_vu,
+            (uint8_t)clamp(trk[1].p[P_M_TPW], 0, 127),
+            (uint8_t)clamp(trk[1].p[P_M_TPWS], 0, 127),
+            (uint8_t)clamp(mi_gen[2][2], 0, 127),
+            (uint8_t)clamp(mi_gen[2][1], 0, 127),
+            (uint8_t)clamp(mi_gen[2][0], 0, 127),
+            (uint8_t)clamp(trk[2].p[P_M_XMODE], 0, 2),
+            (uint8_t)clamp(trk[2].p[P_M_XRANGE], 0, 2),
+            (uint8_t)(deja_modes % 3u),
+            (uint8_t)clamp(trk[2].p[P_M_XSCALE], 0, 5),
+            (uint8_t)clamp(trk[2].p[P_M_YSPREAD], 0, 127),
+            (uint8_t)clamp(trk[2].p[P_M_YBIAS], 0, 127),
+            (uint8_t)clamp(trk[2].p[P_M_YSTEPS], 0, 127),
+            (uint8_t)clamp(trk[2].p[P_ED_FX], 0, 11),
+            y_range,
+            mi_marbles_gate, mi_marbles_cv);
+        mi_marbles_reset_pending = 0u;
+        {
+            uint32_t last = (block_samples - 1u) * 4u;
+            int16_t x2 = mi_marbles_cv_to_bipolar(mi_marbles_cv[last + 1u], x_range);
+            int16_t y = mi_marbles_cv_to_bipolar(mi_marbles_cv[last + 3u], y_range);
+            trk[1].marbles_x2 = trk[2].marbles_x2 = x2;
+            trk[1].marbles_y = trk[2].marbles_y = y;
+        }
+        mi_marbles_emit_lane(0u, 0u, block_samples); /* T1 + X1 -> Track 2 */
+        mi_marbles_emit_lane(1u, 2u, block_samples); /* T2 + X3 -> Track 3 */
     }
 }
+
+
 /* the metronome's beat: adv samples on while the transport runs (click.c sounds it in this block) */
 static void click_tick(uint32_t adv)
 {
@@ -1359,38 +1809,29 @@ static void click_tick(uint32_t adv)
     if (beat && click_wanted())
         click_req = (uint8_t)beat;
 }
-/* the beat of the bar the click is on (0..3: 0 the accented first), -1 stopped: the count-in's, else the playing
- * transport's (clk_step, internal or external clock). It moves in the block a beat clicks in (the header's metronome,
- * ui_draw.c, swings on it; CLICK OFF it moves all the same) */
+/* The metronome's bar beat (0..3), or -1 when the transport is stopped. */
 static int32_t click_beat_now(void)
 {
-    if (cin_left)
-        return (int32_t)((uint32_t)(cin_total - cin_left) % 4u);
     if (!song.playing)
         return -1;
     return clk_pos == CLK_START ? 0 : (int32_t)(clk_step >> 2);
 }
 
 /* everything that happens between two rendered blocks */
-static void events_block(uint32_t n)
+static __attribute__((noinline)) void events_block(uint32_t n)
 {
     uint32_t i, pr, seq_n = n;
     uint32_t clock_mode = (uint32_t)song.g[G_CLOCK];
     if (midi_clock.mode != clock_mode) {
         seq_stop();
+        mi_grids_clock_reset();
         memset(&midi_clock, 0, sizeof midi_clock);
         midi_clock.mode = (uint8_t)clock_mode;
         midi_beat_samples = 0;
     }
-    if (cin_left && !clock_mode)
-        cin_block(n);
     if (transport_req == 1u) {
         if (clock_mode)
             midi_clock_transport(0xFAu, fm1_ms);
-        else if (cin_left)
-            ;                                       /* counting in already (the UI's PLAY stops it: seq_counting) */
-        else if (cin_bars && (song.rec & ~step_record_mask) && !song.playing && !chain.armed)
-            cin_begin();                            /* recording from stop: the count-in first */
         else
             seq_start();
         transport_req = 0;
@@ -1431,22 +1872,12 @@ static void events_block(uint32_t n)
         if ((pr >> i) & 1u) {
             midi_forget_track(i);
             trk_all_off(t);
-            t->nheld = 0;
-            t->arp_phys = 0;
-            arp_forget(t);
         }
-        engine_block(t);                              /* engine switch: fade, then switch (voice.c) */
-        /* ARP turned off, or HOLD released with no key down: drop the latched chord */
-        if ((t->armp && !t->p[P_AMODE]) || (t->aholdp && !t->p[P_AHOLD] && !t->arp_phys)) {
-            t->nheld = 0;
-            if (!t->p[P_AMODE])
-                t->arp_phys = 0;
-            if (t->arp_note)
-                arp_silence(t);
-        }
-        t->armp = t->p[P_AMODE];
-        t->aholdp = t->p[P_AHOLD];
+        engine_block(t);                              /* keep live engine switching in the event loop */
     }
+    mi_grids_update_enable();
+    mi_grids2_update_enable();
+    mi_marbles_update_enable();
     keyboard_block();
     if (kt_seq != kt_done)
         kt_block();
@@ -1478,20 +1909,18 @@ static void events_block(uint32_t n)
                 seq_n = midi_clock_advance(fm1_ms);
         }
     }
-    if (aud_req)
-        seq_audition();                               /* (STEP PREVIEW: a step sounds, stopped) */
-    chain_tick(clock_mode && chain.running ? midi_seq_preview(&trk[chain.clk], seq_n) : seq_n);
-    for (i = 0; i < NTRK; i++)
-        seq_tick(&trk[i], seq_n);
-    if (cin_flush)
-        cin_record();
+    if ((song.playing && (mi_grids_enabled || mi_grids2_enabled || mi_marbles_enabled)) || mi_generators_was_active)
+        mi_generators_process(n, seq_n);
     if (song.playing)
         click_tick(seq_n);
-    for (i = 0; i < NPART; i++) {
-        uint32_t arp_n = clock_mode ? midi_grid_advance(&midi_arp_grid[i], seq_n, (uint32_t)trk[i].p[P_ARATE]) : n;
-        arp_step(&trk[i], arp_n, clock_mode && song.playing ? arp_n : n);
+    /* Keep Felucca's native live ARP on the manual keyboard track only.
+     * Tracks 1-3 are owned by GRIDS / MARBLES and must never receive ARP notes. */
+    {
+        uint32_t arp_n = clock_mode ?
+            midi_grid_advance(&midi_arp_grid[3], seq_n, (uint32_t)trk[3].p[P_ARATE]) : n;
+        arp_step(&trk[3], arp_n, clock_mode && song.playing ? arp_n : n);
     }
-    beat_pos += clock_mode ? midi_grid_advance(&midi_beat_grid, seq_n, 0u) : n; /* ARP LED beat */
+    beat_pos += clock_mode ? midi_grid_advance(&midi_beat_grid, seq_n, 0u) : n; /* shared beat phase */
     if (beat_pos >= beat_samples()) {
         beat_pos -= beat_samples();
         beat_pos = beat_pos < beat_samples() ? beat_pos : 0u;

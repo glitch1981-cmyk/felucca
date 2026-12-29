@@ -6,7 +6,7 @@
  * firmware stored them, convert to format 6 ("FUN6"): every old value at its parameter, the parameters
  * added since at their defaults (SLICER OFF,
  * every matrix slot OFF), steps, globals, selection, the engine bytes (0..7 kept: the engines added since
- * were appended); damaged ones are refused. Track 4 of a project written before 1.0 (formats 2 and 3,
+ * were appended); Grids/Marbles settings migrate once and round-trip in FUN10; damaged ones are refused. Track 4 of a project written before 1.0 (formats 2 and 3,
  * `parts` 0) was the GM drum part: it becomes a DRUM part 4 (PROJ_DEF_KEEP: project_load gives it DRUM's kit;
  * SAMPLE PERC until 1.0.2), its steps (its lanes' notes as hits) and parameters kept, the drum level / reverb send (G_DRLVL /
  * G_DRREV) as its LEVEL / REV; global id 24 (the drum part's MIDI channel then, REVERB TYPE now) loads as ROOM
@@ -113,8 +113,12 @@ static int track_ok(const proj_trk_t *n, const proj_trk_v2_t *o, uint32_t t, int
     uint32_t k;
     int ok = (drum ? n->engine == ENGI_DRUM && n->preset == PROJ_DEF_KEEP && steps_grid_same(n->step, o->step)
                    : n->engine == o->engine && n->preset == o->preset && steps_same(n->step, o->step));
-    for (k = 0; k <= P_DETUNE; k++)
-        ok &= n->p[k] == (drum && k == P_LEVEL ? lvl : drum && k == P_REV ? rev : oldv(t, k));
+    for (k = 0; k <= P_DETUNE; k++) {
+        int16_t expected = (t == 2u && k == P_ED_FX) ? TP[P_ED_FX].def : oldv(t, k);
+        if (drum && k == P_LEVEL) expected = lvl;
+        if (drum && k == P_REV) expected = rev;
+        ok &= n->p[k] == expected;
+    }
     ok &= n->p[P_SLCR] == 0 && n->p[P_SLPAT] == TP[P_SLPAT].def && n->p[P_SLRATE] == TP[P_SLRATE].def &&
           n->p[P_SLDEPTH] == TP[P_SLDEPTH].def;
     for (k = P_M1SRC; k <= P_M4AMT; k++)
@@ -147,12 +151,20 @@ static int track_v3_ok(const proj_trk_t *n, const proj_trk_v3_t *o, uint32_t t)
     uint32_t k;
     int ok = n->engine == o->engine && n->preset == o->preset && steps_same(n->step, o->step);
     for (k = 0; k <= P_SLDEPTH; k++)
-        ok &= n->p[k] == oldv3(t, k);           /* up to the SLICER: the same ids */
+        ok &= n->p[k] == ((t == 2u && k == P_ED_FX) ? TP[P_ED_FX].def : oldv3(t, k)); /* P_ED_FX becomes Marbles Y DIV */
     for (k = P_M1SRC; k <= P_M4AMT; k++)
         ok &= n->p[k] == TP[k].def && TP[k].def == 0;
     for (k = 0; k < 8u; k++)
         ok &= n->p[P_E0 + k] == oldv3(t, 49u + k);
     return ok;
+}
+static int16_t migrated_global(uint32_t i, int16_t old_midi, int16_t old)
+{
+    if (i == G_RTYPE) return 0;
+    if (i == G_MIDI) return GP[G_MIDI].def;
+    if (old_midi < 64 && (i == G_SYNC || i == G_DRLVL || i == G_DRREV || i == G_INFO || i == G_NAME))
+        return GP[i].def;
+    return old;
 }
 
 int main(void)
@@ -175,8 +187,8 @@ int main(void)
     bad += check("layout: SLICER after DETUNE, then the matrix just before P_E0",
                  P_SLCR == P_DETUNE + 1 && P_SLDEPTH + 1 == P_M1SRC && P_M4AMT + 1 == P_FM1_ATK && P_FM4_LEVEL + 1 == P_CHRD && P_VOIC + 1 == P_LN0 &&
                  P_LN7 + 1 == P_LSYNC && P_LSYNC + 3 == P_SQNT && P_SQNT + 1 == P_SPRD && P_SPRD + 1 == P_ITYPE &&
-                 P_ITYPE + 4 == P_IMIX && P_IMIX + 1 == P_FTYPE && P_FTYPE + 1 == P_ESYNC && P_ESYNC + 1 == P_ATSNS && P_ATSNS + 3 == P_E0 && P_E0 == 106 &&
-                 P_COUNT == PROJ_NP_V3 + 57u && PROJ_NP_V3 == PROJ_NP_V2 + 4u);
+                 P_ITYPE + 4 == P_IMIX && P_IMIX + 1 == P_FTYPE && P_FTYPE + 1 == P_ESYNC && P_ESYNC + 1 == P_ATSNS && P_ATSNS + 16 == P_E0 && P_E0 == 119 && P_COUNT == 127u && PROJ_BASE_NP == 114u &&
+                 PROJ_NP_V3 == PROJ_NP_V2 + 4u);
     bad += check("FUN10 fits one flash object, the retained cache in NOINIT", sizeof(project_store_t) <= 4096u - 256u &&
                  sizeof(project_store_t) == 3840u && 0xC8u + 4u * sizeof(project_store_t) <= 0x3D50u);
 
@@ -196,7 +208,7 @@ int main(void)
     bad += check("FUN2 -> FUN6: converted, valid format 5 slot", ok && proj_ok(&q) && q.magic == PROJ_MAGIC);
     ok = q.sel == 2;
     for (i = 0; i < G_COUNT; i++)
-        ok &= q.g[i] == (i == G_RTYPE ? 0 : (int16_t)(500 + i));
+        ok &= q.g[i] == (i == G_RTYPE ? 0 : i == G_MIDI ? GP[G_MIDI].def : (int16_t)(500 + i));
     bad += check("FUN2 -> FUN6: globals (id 24, the old drum channel: ROOM) and selected track", ok);
     ok = 1;
     for (t = 0; t < NTRK; t++)
@@ -227,7 +239,7 @@ int main(void)
     ok = proj_import(&q, &buf, (int)sizeof v3) && proj_ok(&q) && q.magic == PROJ_MAGIC && q.sel == 3 &&
          q.parts == NPART;
     for (i = 0; i < G_COUNT; i++)
-        ok &= q.g[i] == (i == G_RTYPE ? 0 : (int16_t)(600 + i));
+        ok &= q.g[i] == (i == G_RTYPE ? 0 : i == G_MIDI ? GP[G_MIDI].def : (int16_t)(600 + i));
     for (t = 0; t < NTRK; t++)
         ok &= track_v3_ok(&q.t[t], &v3.t[t], t);
     bad += check("FUN3 -> FUN6: every parameter kept, the matrix OFF, steps, globals (24: ROOM)", ok);
@@ -300,8 +312,9 @@ int main(void)
     to_v4(&v4, &q);
     bad += check("FUN4 image is 2680 bytes (as stored)", sizeof v4 == 2680u);
     memcpy(&buf, &v4, sizeof v4);
-    ok = proj_import(&q2, &buf, (int)sizeof v4) && proj_ok(&q2) && q2.magic == PROJ_MAGIC && q2.sel == q.sel &&
-         !memcmp(q2.g, q.g, sizeof q.g);
+    ok = proj_import(&q2, &buf, (int)sizeof v4) && proj_ok(&q2) && q2.magic == PROJ_MAGIC && q2.sel == q.sel;
+    for (i = 0; i < G_COUNT; i++)
+        ok &= q2.g[i] == migrated_global(i, q.g[G_MIDI], q.g[i]);
     for (t = 0; t < NTRK; t++)
         ok &= !memcmp(q2.t[t].p, q.t[t].p, sizeof q.t[t].p) && q2.t[t].engine == q.t[t].engine &&
               steps_same(q2.t[t].step, v4.t[t].step);
@@ -419,10 +432,10 @@ int main(void)
         project_store_t st, st2;
         uint32_t i, zero = 1;
         bad += check("FUN10 name at the end of the reserved tail, the FM6 patches before it, after the data (4 spare)",
-                     PROJ_NAME_OFF == 3824u && PROJ_FM6_OFF == 3312u && 68u + NTRK * (P_COUNT + 2u + NSTEP * 9u) +
+                     PROJ_NAME_OFF == 3824u && PROJ_FM6_OFF == 3312u && 68u + NTRK * (PROJ_BASE_NP + 2u + NSTEP * 9u) +
                      sizeof(chain_config_t) + sizeof(motion_store_t) + 4u == PROJ_FM6_OFF);
         memset(&a, 0, sizeof a);
-        a.magic = PROJ_MAGIC; a.size = sizeof a; a.parts = NPART; a.phys = PROJ_PHYS;
+        a.magic = PROJ_MAGIC; a.size = sizeof a; a.parts = NPART; a.phys = PROJ_PHYS; a.rsv = PROJ_GENERATORS_MIGRATED;
         chain_defaults(&a.chain);
         a.t[1].p[P_LEVEL] = 99;
         a.sum = proj_sum(&a);
@@ -460,20 +473,43 @@ int main(void)
         static uint8_t v7[PROJ_STORE_V7];
         uint32_t i, k, init = 1, sum;
         memset(&a, 0, sizeof a);
-        a.magic = PROJ_MAGIC; a.size = sizeof a; a.parts = NPART; a.phys = PROJ_PHYS;
+        a.magic = PROJ_MAGIC; a.size = sizeof a; a.parts = NPART; a.phys = PROJ_PHYS; a.rsv = PROJ_GENERATORS_MIGRATED;
         chain_defaults(&a.chain);
         for (k = 0; k < NTRK; k++) {
             memcpy(a.fm6[k], FM6_FACTORY[k * 2u], FM6_PACKED);
             a.t[k].engine = ENGI_FM6;
             a.t[k].p[P_E7] = (int16_t)(k * 2u);
         }
+        a.g[G_MIDI] = 1;
+        a.t[1].p[P_M_TMODEL] = 5;
+        a.t[1].p[P_M_TDEJA] = 8;
+        a.t[1].p[P_M_TLEN] = 74;
+        a.t[0].mi_gen[0] = 12; a.t[0].mi_gen[1] = 34; a.t[0].mi_gen[2] = 56;
+        a.t[1].mi_gen[0] = 78; a.t[1].mi_gen[1] = 90; a.t[1].mi_gen[2] = 101;
+        a.t[2].mi_gen[0] = 111; a.t[2].mi_gen[1] = 122; a.t[2].mi_gen[2] = 127;
+        a.t[3].mi_gen[0] = 7; a.t[3].mi_gen[1] = 8; a.t[3].mi_gen[2] = 9;
+        a.t[2].p[P_M_XMODE] = 2;
+        a.t[2].p[P_M_YSTEPS] = 127;
+        a.t[2].p[P_ED_FX] = 11;
         memcpy(a.name, "FM SONG", 7);
         a.sum = proj_sum(&a);
         ok = proj_pack(&st, &a) && ((uint32_t *)st.raw)[0] == 0x46554E41u && proj_import(&c, &st, sizeof st);
-        for (k = 0; k < NTRK; k++)
-            ok &= !memcmp(c.fm6[k], FM6_FACTORY[k * 2u], FM6_PACKED) && c.t[k].engine == ENGI_FM6 &&
-                  !memcmp(st.raw + PROJ_FM6_OFF + k * FM6_PACKED, FM6_FACTORY[k * 2u], FM6_PACKED);
-        bad += check("FUN10: the four FM6 patches round trip (bytes at PROJ_FM6_OFF)", ok && !memcmp(c.name, "FM SONG", 7));
+        for (k = 0; k < NTRK; k++) {
+            uint32_t j;
+            ok &= !memcmp(c.fm6[k], FM6_FACTORY[k * 2u], FM6_PACKED) && c.t[k].engine == ENGI_FM6;
+            for (j = 0; j < FM6_PACKED; j++)
+                ok &= (st.raw[PROJ_FM6_OFF + k * FM6_PACKED + j] & 0x7Fu) == FM6_FACTORY[k * 2u][j];
+        }
+        ok &= c.g[G_MIDI] == 1 && c.t[1].p[P_M_TMODEL] == 5 && c.t[1].p[P_M_TDEJA] == 8 &&
+              c.t[1].p[P_M_TLEN] == 74 && c.t[2].p[P_M_XMODE] == 2 &&
+              c.t[2].p[P_M_YSTEPS] == 127 && c.t[2].p[P_ED_FX] == 11 &&
+              c.t[0].mi_gen[0] == 12 && c.t[0].mi_gen[2] == 56 &&
+              c.t[1].mi_gen[0] == 78 && c.t[1].mi_gen[2] == 101 &&
+              c.t[2].mi_gen[0] == 111 && c.t[2].mi_gen[2] == 127 &&
+              c.t[3].mi_gen[0] == 7 && c.t[3].mi_gen[2] == 9 &&
+              (st.raw[PROJ_FM6_OFF + PROJ_MARBLES_META_MARK] & 0x80u) &&
+              (st.raw[PROJ_FM6_OFF + PROJ_GEN_META_MARK] & 0x80u);
+        bad += check("FUN10: FM6 patches, Marbles and generator controls round trip without changing patch payload", ok && !memcmp(c.name, "FM SONG", 7));
         st.raw[PROJ_FM6_OFF + 5] ^= 1u;
         bad += check("FUN10: a patch byte changed: the hash refuses it", !proj_import(&c, &st, sizeof st));
         st.raw[PROJ_FM6_OFF + 5] ^= 1u;
@@ -494,7 +530,7 @@ int main(void)
                 f.sum = proj_sum(&f);
                 ok = proj_pack(&st, &f) && proj_import(&g, &st, sizeof st) && !memcmp(&f.motion, &g.motion, sizeof f.motion);
                 bad += check("FUN10 round trip: locks on a lane level (P_LN2) and an engine value (P_E5) kept", ok &&
-                             st.raw[68u + NTRK * (P_COUNT + 2u + NSTEP * 9u) + sizeof(chain_config_t) + 4u + 6u + 1u] ==
+                             st.raw[68u + NTRK * (PROJ_BASE_NP + 2u + NSTEP * 9u) + sizeof(chain_config_t) + 4u + 6u + 1u] ==
                              (P_LN2 | MOTION_LOCK) && g.motion.event[3].param == (P_E5 | MOTION_LOCK));
             }
             e.motion.count = 3;   /* a FUN8 of a 1.1 development build (91 parameters) could hold a lock: its E5 then */
@@ -571,7 +607,7 @@ int main(void)
         int16_t p[P_COUNT];
         uint32_t i, sum;
         memset(&a, 0, sizeof a);
-        a.magic = PROJ_MAGIC; a.size = sizeof a; a.parts = NPART; a.phys = PROJ_PHYS;
+        a.magic = PROJ_MAGIC; a.size = sizeof a; a.parts = NPART; a.phys = PROJ_PHYS; a.rsv = PROJ_GENERATORS_MIGRATED;
         chain_defaults(&a.chain);
         for (t = 0; t < NTRK; t++) {
             for (i = 0; i < P_COUNT; i++)
@@ -645,7 +681,7 @@ int main(void)
         static const int16_t KIT[8] = DRUM_KIT_E;
         uint32_t i;
         memset(&a, 0, sizeof a);
-        a.magic = PROJ_MAGIC; a.size = sizeof a; a.parts = NPART; a.phys = PROJ_PHYS;
+        a.magic = PROJ_MAGIC; a.size = sizeof a; a.parts = NPART; a.phys = PROJ_PHYS; a.rsv = PROJ_GENERATORS_MIGRATED;
         chain_defaults(&a.chain);
         for (t = 0; t < NTRK; t++) {
             for (i = 0; i < P_COUNT; i++)
@@ -685,6 +721,79 @@ int main(void)
         bad += check("FUN4 with a SAMPLE PERC track: DRUM's kit, the same", ok);
 #undef PERC_OK
     }
+
+    {   /* Grids/Marbles settings: legacy FUN10 migration is one-shot; the compact Marbles high-bit plane round-trips. */
+        project_t a, c, d;
+        static project_store_t st;
+        uint32_t i, sum;
+        memset(&a, 0, sizeof a);
+        a.magic = PROJ_MAGIC; a.size = sizeof a; a.parts = NPART; a.phys = PROJ_PHYS;
+        a.rsv = PROJ_GENERATORS_MIGRATED | PROJ_GEN_PARAMS_PACKED; /* current image, stripped to legacy below */
+        a.g[G_MIDI] = 0;                    /* legacy MIDI selector, before this slot became Marbles Y RANGE */
+        a.g[G_SYNC] = 1; a.g[G_DRLVL] = 111; a.g[G_DRREV] = 91; a.g[G_INFO] = 77; a.g[G_NAME] = 1;
+        chain_defaults(&a.chain);
+        for (t = 0; t < NTRK; t++) {
+            a.t[t].engine = 0u;
+            a.t[t].preset = 0u;
+            memcpy(a.fm6[t], FM6_INIT, FM6_PACKED);
+        }
+        a.t[2].p[P_ED_FX] = 3;              /* the old unused ENV FX slot becomes Marbles Y DIV */
+        a.sum = proj_sum(&a);
+        ok = proj_pack(&st, &a);
+        /* A pre-generator FUN10 has neither the metadata marker nor Marbles high-bit payload. */
+        st.raw[65] = 0u;                 /* no migration / generator-plane flags in the legacy image */
+        st.raw[PROJ_FM6_OFF + PROJ_MARBLES_META_MARK] &= 0x7Fu;
+        for (i = 0; i < PROJ_MARBLES_META_BITS; i++)
+            st.raw[PROJ_FM6_OFF + PROJ_MARBLES_META_START + i] &= 0x7Fu;
+        st.raw[PROJ_FM6_OFF + PROJ_GEN_META_MARK] &= 0x7Fu;
+        st.raw[67] = 0u;
+        for (i = 0; i < PROJ_GEN_META_BITS; i++)
+            st.raw[PROJ_FM6_OFF + PROJ_GEN_META_START + i] &= 0x7Fu;
+        sum = proj_hash(st.raw, PROJ_STORE_SIZE - 4u);
+        memcpy(st.raw + PROJ_STORE_SIZE - 4u, &sum, 4u);
+        ok = ok && proj_import(&c, &st, sizeof st);
+        bad += check("legacy FUN10: generator defaults migrate once; old inert MIDI slot becomes Y RANGE",
+                     ok && c.rsv == (PROJ_GENERATORS_MIGRATED | PROJ_GEN_PARAMS_PACKED) && c.g[G_SYNC] == 0 &&
+                     c.g[G_DRLVL] == 64 && c.g[G_DRREV] == 64 && c.g[G_INFO] == 0 &&
+                     c.g[G_NAME] == 0 && c.g[G_MIDI] == 2 && c.t[2].p[P_ED_FX] == 6 &&
+                      c.t[0].mi_gen[0] == 64 && c.t[1].mi_gen[1] == 64 &&
+                      c.t[2].mi_gen[2] == 64 && c.t[3].mi_gen[0] == 64 &&
+                      c.grids2[0] == 64 && c.grids2[1] == 64 && c.grids2[2] == 0);
+        ok = proj_import(&d, &c, sizeof c);
+        bad += check("generator migration is idempotent on the next project load",
+                     ok && !memcmp(&c, &d, sizeof c));
+
+        c.g[G_SYNC] = 1; c.g[G_NAME] = 1;
+        c.grids2[0] = 12; c.grids2[1] = 34; c.grids2[2] = 56;
+        c.g[G_DRLVL] = 17; c.g[G_DRREV] = 91; c.g[G_INFO] = 55; c.g[G_MIDI] = 1;
+        c.t[0].mi_gen[0] = 17; c.t[0].mi_gen[1] = 28; c.t[0].mi_gen[2] = 39;
+        c.t[1].mi_gen[0] = 40; c.t[1].mi_gen[1] = 51; c.t[1].mi_gen[2] = 62;
+        c.t[2].mi_gen[0] = 73; c.t[2].mi_gen[1] = 84; c.t[2].mi_gen[2] = 95;
+        c.t[3].mi_gen[0] = 106; c.t[3].mi_gen[1] = 117; c.t[3].mi_gen[2] = 126;
+        c.t[1].p[P_M_TMODEL] = 5; c.t[1].p[P_M_TRANGE] = 2; c.t[1].p[P_M_TDEJA] = 8;
+        c.t[1].p[P_M_TLEN] = 74; c.t[1].p[P_M_TPW] = 100; c.t[1].p[P_M_TPWS] = 25;
+        c.t[2].p[P_M_XMODE] = 2; c.t[2].p[P_M_XRANGE] = 1; c.t[1].p[P_M_DV] = 77;
+        c.t[2].p[P_M_XSCALE] = 5; c.t[2].p[P_M_YSPREAD] = 23;
+        c.t[2].p[P_M_YBIAS] = 99; c.t[2].p[P_M_YSTEPS] = 55; c.t[2].p[P_ED_FX] = 9;
+        c.sum = proj_sum(&c);
+        ok = proj_pack(&st, &c) && proj_import(&d, &st, sizeof st);
+        bad += check("FUN10 round trip: Grids controls, Marbles T/X/Y controls and shared ranges persist",
+                     ok && d.rsv == (PROJ_GENERATORS_MIGRATED | PROJ_GEN_PARAMS_PACKED) &&
+                      d.t[0].mi_gen[0] == 17 && d.t[0].mi_gen[1] == 28 && d.t[0].mi_gen[2] == 39 &&
+                      d.t[1].mi_gen[0] == 40 && d.t[1].mi_gen[1] == 51 && d.t[1].mi_gen[2] == 62 &&
+                      d.t[2].mi_gen[0] == 73 && d.t[2].mi_gen[1] == 84 && d.t[2].mi_gen[2] == 95 &&
+                      d.t[3].mi_gen[0] == 106 && d.t[3].mi_gen[1] == 117 && d.t[3].mi_gen[2] == 126 &&
+                      d.g[G_SYNC] == 1 && d.g[G_NAME] == 1 &&
+                     d.g[G_DRLVL] == 17 && d.g[G_DRREV] == 91 && d.g[G_INFO] == 55 && d.g[G_MIDI] == 1 &&
+                     d.grids2[0] == 12 && d.grids2[1] == 34 && d.grids2[2] == 56 &&
+                     d.t[1].p[P_M_TMODEL] == 5 && d.t[1].p[P_M_TRANGE] == 2 && d.t[1].p[P_M_TDEJA] == 8 &&
+                     d.t[1].p[P_M_TLEN] == 74 && d.t[1].p[P_M_TPW] == 100 && d.t[1].p[P_M_TPWS] == 25 &&
+                     d.t[2].p[P_M_XMODE] == 2 && d.t[2].p[P_M_XRANGE] == 1 && d.t[1].p[P_M_DV] == 77 &&
+                     d.t[2].p[P_M_XSCALE] == 5 && d.t[2].p[P_M_YSPREAD] == 23 &&
+                     d.t[2].p[P_M_YBIAS] == 99 && d.t[2].p[P_M_YSTEPS] == 55 &&
+                     d.t[2].p[P_ED_FX] == 9 && proj_ok(&d));
+    }
+
     printf("%s\n", bad ? "PROJECT FORMAT TEST FAILED" : "project format test passed");
     return bad != 0;
 }

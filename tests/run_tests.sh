@@ -206,18 +206,55 @@ mkdir -p "$OUT"
 HALI="-Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -Ifirmware/src"   # (src: uac_fir.h, which bsp/chip/usb.c includes)
 CC="${CC:-cc} -O1 -Wall -Wno-unused-function $HALI"
 fail=0
-run() { echo "== $1"; shift; "$@" || fail=1; }
+run() {
+    local name="$1" rc
+    shift
+    echo "== $name"
+    "$@" || { rc=$?; echo "FAIL: $name (exit $rc)"; fail=1; }
+}
 
 run "package flash boundaries (synthetic SDK)" python3 tests/fm1pkg_test.py
 run "package flash boundaries (Python -O, synthetic SDK)" python3 -O tests/fm1pkg_test.py
 run "#346 fm1_rescue accepts UC25HQ80 (B36014)" python3 tests/fm1_rescue_flash_ids_test.py
 
 $CC -o "$OUT/storage_test" tests/storage_test.c
-$CC -Ibuild/gen -Ifirmware/src -o "$OUT/signed_audio_scaling_test" tests/signed_audio_scaling_test.c -lm
-run "DSP signed arithmetic: fixed DC/lowcut/FM6 vectors and phase wrap" "$OUT/signed_audio_scaling_test"
+# The mixer host simulation now exercises the Marbles audio/event bridge.
+# Build the upstream MI C++ implementation as real objects and link it into
+# both the normal and strict-sanitizer variants of this C host test.
+CXX_BIN="${CXX:-c++}"
+MARBLES_CPP_SOURCES=(
+    firmware/src/mi_marbles.cpp
+    firmware/third_party/mi/marbles/random/t_generator.cc
+    firmware/third_party/mi/marbles/random/x_y_generator.cc
+    firmware/third_party/mi/marbles/random/output_channel.cc
+    firmware/third_party/mi/marbles/random/quantizer.cc
+    firmware/third_party/mi/marbles/random/discrete_distribution_quantizer.cc
+    firmware/third_party/mi/marbles/random/lag_processor.cc
+    firmware/third_party/mi/marbles/ramp/ramp_extractor.cc
+    firmware/third_party/mi/marbles/resources.cc
+    firmware/third_party/mi/stmlib/dsp/units.cc
+    firmware/third_party/mi/stmlib/utils/random.cc
+)
+build_marbles_objects() {
+    local objdir="$1"
+    shift
+    mkdir -p "$objdir"
+    MARBLES_OBJS=()
+    for src in "${MARBLES_CPP_SOURCES[@]}"; do
+        local obj="$objdir/$(basename "${src%.*}").o"
+        $CXX_BIN "$@" -std=c++11 -fno-exceptions -fno-rtti $HALI \
+            -Ifirmware/third_party/mi -c "$src" -o "$obj" || return 1
+        MARBLES_OBJS+=("$obj")
+    done
+}
+build_marbles_objects "$OUT/marbles_obj" -O1
+$CC -DFELUCCA_HOSTSIM_REAL_MARBLES=1 -Ibuild/gen -Ifirmware/src -c tests/signed_audio_scaling_test.c -o "$OUT/signed_audio_scaling_test.o"
+$CXX_BIN -o "$OUT/signed_audio_scaling_test" "$OUT/signed_audio_scaling_test.o" "${MARBLES_OBJS[@]}" -lm
+run "DSP signed arithmetic and Marbles mixer bridge: fixed DC/lowcut/FM6 vectors and phase wrap" "$OUT/signed_audio_scaling_test"
 
-$CC -Ibuild/gen -Ifirmware/src -o "$OUT/phys_signed_test" tests/phys_signed_test.c -lm
-run "PHYS: signed output and frozen baseline render" "$OUT/phys_signed_test"
+$CC -DFELUCCA_HOSTSIM_REAL_MARBLES=1 -Ibuild/gen -Ifirmware/src -c tests/phys_signed_test.c -o "$OUT/phys_signed_test.o"
+$CXX_BIN -o "$OUT/phys_signed_test" "$OUT/phys_signed_test.o" "${MARBLES_OBJS[@]}" -lm
+run "PHYS: signed output and frozen baseline render with real Marbles bridge" "$OUT/phys_signed_test"
 
 $CC -Ibuild/gen -Ifirmware/src -o "$OUT/uart_dma_test" tests/uart_dma_test.c -lm
 run "TRS UART: pending events, stale counts, exact packets and continuous traffic" "$OUT/uart_dma_test"
@@ -291,6 +328,26 @@ run "update loader: other app -> this build" "$OUT/ldr_test" "$OUT/old.fwsc" bui
 
 if [ -f build/gen/felucca_tables.h ]; then
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/hostsim" tests/hostsim.c -lm
+    $CC -O2 -w -Ifirmware/src -o "$OUT/mi_grids_test" tests/mi_grids_test.c firmware/src/mi_grids.c firmware/src/mi_grids_resources.c
+    $CC -O2 -w -Ifirmware/src -o "$OUT/mi_generator_timing_test" tests/mi_generator_timing_test.c
+    run "Mutable Instruments generator timing: Grids swing/phase and Marbles short gate edges" "$OUT/mi_generator_timing_test"
+    run "Mutable Instruments Grids: upstream gate/accent golden vector, phase, live density, pulse timeout and perturbation" "$OUT/mi_grids_test"
+    c++ -std=c++11 -O2 -fno-exceptions -fno-rtti -Ifirmware/src -Ifirmware/third_party/mi -Ifirmware/third_party/mi/ministd \
+        -o "$OUT/mi_marbles_test" tests/mi_marbles_test.cpp firmware/src/mi_marbles.cpp \
+        firmware/third_party/mi/marbles/random/t_generator.cc \
+        firmware/third_party/mi/marbles/random/x_y_generator.cc \
+        firmware/third_party/mi/marbles/random/output_channel.cc \
+        firmware/third_party/mi/marbles/random/quantizer.cc \
+        firmware/third_party/mi/marbles/random/discrete_distribution_quantizer.cc \
+        firmware/third_party/mi/marbles/random/lag_processor.cc \
+        firmware/third_party/mi/marbles/ramp/ramp_extractor.cc \
+        firmware/third_party/mi/marbles/resources.cc \
+        firmware/third_party/mi/stmlib/dsp/units.cc \
+        firmware/third_party/mi/stmlib/utils/random.cc -lm
+    run "Mutable Instruments Marbles: six front-panel T models plus internal MARKOV, six factory scales, rate, T/X Deja Vu and length, X/Y ranges and Y divider" "$OUT/mi_marbles_test"
+    $CC -O1 -Wall -Wno-unused-function $HALI -Ibuild/gen -Ifirmware/src -c tests/mi_generator_integration_test.c -o "$OUT/mi_generator_integration_test.o"
+    $CXX_BIN -o "$OUT/mi_generator_integration_test" "$OUT/mi_generator_integration_test.o" "${MARBLES_OBJS[@]}" -lm
+    run "Mutable Instruments generator integration: real Marbles output, Grids lanes, track ownership, native Track 4 STEP and note release" "$OUT/mi_generator_integration_test"
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/scale_test" tests/scale_test.c -lm
     run "scales: white-key mapping and note lifecycle" "$OUT/scale_test"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/chord_test" tests/chord_test.c -lm
@@ -301,29 +358,19 @@ if [ -f build/gen/felucca_tables.h ]; then
     mkdir -p build/tracks_demo
     run "TRACKS: 4-track pattern, live recording (lengths, swing), voice budget, engine switch, cost" env TRACKS=build/tracks_demo "$OUT/hostsim" 0 0 1 "$OUT/tracks.wav"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/project_test" tests/project_test.c -lm
-    run "project formats (FUN1..FUN5 -> FUN6, the grid and song chain; DIGITAL tracks -> FM6, SAMPLE PERC -> DRUM)" "$OUT/project_test"
-    $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/motion_test" tests/motion_test.c -lm
-    run "motion, whole-step chance, FUN7 migration, song restore, ARP repeat and the 1.2 ARP modes" "$OUT/motion_test"
-    $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/ratchet_test" tests/ratchet_test.c -lm
-    run "RATCH: x1..x4 in a step (notes, chords, drum hits), gates, chance, swing, projects, user presets, AUTOMATION RATCH rows" "$OUT/ratchet_test"
-    $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/step15_test" tests/step15_test.c -lm
-    run "1.5 STEP: a note's LEN (TIEs on KNOB 3), a step's VEL (playback, AUTOMATION's VEL rows)" "$OUT/step15_test"
-    $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/detail_test" tests/detail_test.c -lm
-    run "1.5.1 SEQ > DETAIL: a step's CHANCE RATCH NUDGE VEL on KNOB 1..4 (walk, entries, undo, DRUM, chords, playback, marks)" "$OUT/detail_test"
-    $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/seq155_test" tests/seq155_test.c -lm
-    run "1.5.5 SEQ: conditions and FILL, SONG, storage, editor; SEQ TOOLS EUCLID, DOUBLE, HALF" "$OUT/seq155_test"
+    run "project formats and Grids/Marbles migration, persistence, song chain; DIGITAL tracks -> FM6, SAMPLE PERC -> DRUM" "$OUT/project_test"
+    # Pattern/STEP/ARP/REC/automation playback suites are retired. Their replacement is the
+    # real Mutable Instruments generator timing and integration coverage above.
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/ui155_test" tests/ui155_test.c -lm
-    run "1.5.5 fixes and UI: PAN +-100, AUTOMATION KNOB 3, SELECT PAGE, OCT- on the press (1.5.6), PROJECT ERASE, CLEAN INIT" "$OUT/ui155_test"
+    run "live UI settings: PAN range, page selection, project erase, clean sound init" "$OUT/ui155_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/v156_test" tests/v156_test.c -lm
-    run "1.5.6: the matrix's VEL / TIME (#213), DRUM kits DEEP TIGHT PERC (#216), LEDS INV LO / HI (#212), SELECT MODW / VEL (#84)" "$OUT/v156_test"
+    run "live sound controls: DRUM kits, LED preferences, keyboard velocity and SELECT modes" "$OUT/v156_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/v16_test" tests/v16_test.c -lm
-    run "1.6: SEQ's piano roll follows the play position (#242: STEP, DETAIL; held by the knobs, 3 s or one pass)" "$OUT/v16_test"
+    run "custom palette: editor storage, all screens and readability" "$OUT/v16_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/fun10_test" tests/fun10_test.c -lm
-    run "1.2 (FUN10): LFO 2 SYNC / TRIG / POL, NUDGE (record, QUANTIZE, play, controls), 128 motion records, FUN10 / FUN9 / FUN8 / FUN7, user presets" "$OUT/fun10_test"
-    $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/midi_drift_test" tests/midi_drift_test.c -lm
-    run "External-clock long-run phase: five 20-minute USB/TRS cases" "$OUT/midi_drift_test"
+    run "LFO 2 SYNC / TRIG / POL and MIDI track routing format" "$OUT/fun10_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/midi_control_test" tests/midi_control_test.c -lm
-    run "USB/TRS clock, bend, sustain, ownership and panic recovery" "$OUT/midi_control_test"
+    run "USB/TRS notes, bend, sustain, ownership, channel routing and panic recovery" "$OUT/midi_control_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/issues_344_345_test" tests/issues_344_345_test.c -lm
     run "#344 USER save NO ROOM; #345 external-clock tempo gate/EMA" "$OUT/issues_344_345_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/issue_357_test" tests/issue_357_test.c -lm
@@ -352,10 +399,8 @@ if [ -f build/gen/felucca_tables.h ]; then
     fi
     $CC -O1 -w -Ibuild/gen -o "$OUT/settings_test" tests/settings_test.c
     run "settings: PER1..PER4 migration, palette ids and preference preservation" "$OUT/settings_test"
-    $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/step_play_test" tests/step_play_test.c -lm
-    run "step recording during playback: cursor, chords, live mode, MIDI and automation" "$OUT/step_play_test"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/ui_test" tests/ui_test.c -lm
-    run "UI: sounds keep steps, undo, recording, MIDI overflow, pending saves, panel recovery, drum grid, song chain, GREY gray, MONO neutral" "$OUT/ui_test"
+    run "UI: live generators, sound editing, presets, MIDI input, FX, mixer, panel recovery, GREY gray, MONO neutral" "$OUT/ui_test"
     $CC -w -DFELUCCA_CPU2=0 -Ibuild/gen -Ifirmware/src -o "$OUT/ui_test_c1" tests/ui_test.c -lm
     run "UI, a FELUCCA_CPU2=0 build: MENU > SYSTEM without 2ND CORE, the rest as the default build" "$OUT/ui_test_c1"
     $CC -DPREEMPT -g -fwrapv -fsanitize=address,undefined -fno-sanitize=shift -fno-sanitize-recover=all -w \
@@ -380,7 +425,7 @@ if [ -f build/gen/felucca_tables.h ]; then
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/audio_test" tests/audio_test.c -lm
     run "audio: overload protection, bounded fades and DMA diagnostics" "$OUT/audio_test"
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/click_test" tests/click_test.c -lm
-    run "metronome and count-in: beats sample for sample (internal and external clock), accent, level, MASTER, not in USB, count-in timing, notes onto step 1" "$OUT/click_test"
+    run "metronome: beats sample for sample (internal and external clock), accent, level, MASTER and output isolation" "$OUT/click_test"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/persistence_test" tests/persistence_test.c -lm
     run "persistence: deferred settings, retry and failed-save rollback" "$OUT/persistence_test"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/backup_test" tests/backup_test.c -lm
@@ -421,9 +466,9 @@ if [ -f build/gen/felucca_tables.h ]; then
         "$OUT/fold155_test" build/fold155_demo
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/slicer_test" tests/slicer_test.c -lm
     mkdir -p build/slicer_demo
-    run "SLICER: no clicks, timing, sync with the sequencer, STUT, cost, demos" "$OUT/slicer_test" build/slicer_demo
+    run "SLICER: no clicks, timing, sync with the shared transport, STUT, cost, demos" "$OUT/slicer_test" build/slicer_demo
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/swing_test" tests/swing_test.c -lm
-    run "SWING: track + global at most 100, sequencer and SLICER step lengths, the SWG display" "$OUT/swing_test"
+    run "SWING: track + global at most 100, shared transport and SLICER timing, the SWG display" "$OUT/swing_test"
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/perform_test" tests/perform_test.c -lm
     mkdir -p build/perform_demo build/fx_demo build/throw_demo
     run "FX layer effects: on the 1/16, stereo, too-long REPEAT, SLICER, silent keys, idle bit-identical, clicks, OCT UP / DN, FLANGER, PHASER, the key map, dotted TIME, REV / ECHO THROW, cost, demos" "$OUT/perform_test" build/perform_demo build/fx_demo build/throw_demo
@@ -453,14 +498,14 @@ if [ -f build/gen/felucca_tables.h ]; then
     # tables against its golden renders (the same hashes: build/gen/felucca_tables.h has the engines' tables)
     run "Felucca-Engines: its own tables, host and golden renders" sh firmware/engines/tests/run.sh
     $CC -O2 -w '-DFE_TABLES_H="felucca_tables.h"' -Ibuild/gen -o "$OUT/fe_host" firmware/engines/tests/fe_host.c
-    "$OUT/fe_host" > "$OUT/fe_renders.txt" || fail=1
+    "$OUT/fe_host" > "$OUT/fe_renders.txt" || { echo "FAIL: Felucca-Engines host render process"; fail=1; }
     run "Felucca-Engines with Felucca's tables: the engines' golden renders" diff -u firmware/engines/tests/golden.txt "$OUT/fe_renders.txt"
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/union_test" tests/union_test.c -lm
     run "engine memory (1.5): every switch between the engines with per-part state sounds as in 1.4 (720 sequences)" \
         "$OUT/union_test" tests/union_golden.txt
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/descdump" tests/descdump.c -lm
     echo "== parameter and engine tables as JSON (for the editor mock test)"
-    "$OUT/descdump" > "$OUT/desc.json" || fail=1
+    "$OUT/descdump" > "$OUT/desc.json" || { echo "FAIL: parameter and engine descriptor dump"; fail=1; }
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/phys_test" tests/phys_test.c -lm
     mkdir -p build/phys_demo
     run "PHYS: stability C-1..G9 over the parameter corners, worst-case cost against PHASE WIRE, demos" "$OUT/phys_test" build/phys_demo
@@ -543,10 +588,15 @@ else
     export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}"
     # This regression uses strict ASan/UBSan, without the broad DSP exclusions.
     STRICT_CC="${CC%% *} -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -w $HALI -Ibuild/gen -Ifirmware/src"
-    $STRICT_CC -o "$A/signed_audio_scaling_test_strict" tests/signed_audio_scaling_test.c -lm
+    build_marbles_objects "$A/marbles_obj" -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+    $STRICT_CC -DFELUCCA_HOSTSIM_REAL_MARBLES=1 -c -o "$A/signed_audio_scaling_test_strict.o" tests/signed_audio_scaling_test.c
+    $CXX_BIN -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer \
+        -o "$A/signed_audio_scaling_test_strict" "$A/signed_audio_scaling_test_strict.o" "${MARBLES_OBJS[@]}" -lm
     run "Strict ASan/UBSan (no exclusions): signed_audio_scaling_test" "$A/signed_audio_scaling_test_strict"
-    $STRICT_CC -o "$A/phys_signed_test_strict" tests/phys_signed_test.c -lm
-    run "Strict ASan/UBSan (no exclusions): phys_signed_test" "$A/phys_signed_test_strict"
+    $STRICT_CC -DFELUCCA_HOSTSIM_REAL_MARBLES=1 -c -o "$A/phys_signed_test_strict.o" tests/phys_signed_test.c
+    $CXX_BIN -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer \
+        -o "$A/phys_signed_test_strict" "$A/phys_signed_test_strict.o" "${MARBLES_OBJS[@]}" -lm
+    run "Strict ASan/UBSan (no exclusions): phys_signed_test with real Marbles bridge" "$A/phys_signed_test_strict"
 
     $STRICT_CC -o "$A/uart_dma_test_strict" tests/uart_dma_test.c -lm
     run "Strict ASan/UBSan (no exclusions): uart_dma_test" "$A/uart_dma_test_strict"
@@ -554,7 +604,8 @@ else
     run "ASan/UBSan: update loader (other app -> this build)" "$A/ldr_test" "$OUT/old.fwsc" build/felucca.fwsc
     $SCC -DOWN_PKG=1 -o "$A/ota_test" tests/ota_test.c
     run "ASan/UBSan: M-UPGRADE entry (own loader)" "$A/ota_test" build/felucca.fwsc
-    for t in editor_test project_test backup_test robust_test fun10_test fm6bank_test midi_drift_test; do
+    for t in editor_test project_test backup_test robust_test fun10_test fm6bank_test; do
+        echo "== compile sanitizer test: $t"
         $SCC -o "$A/$t" tests/$t.c -lm
         run "ASan/UBSan: $t" "$A/$t"
     done

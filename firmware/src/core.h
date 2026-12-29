@@ -51,7 +51,7 @@
 enum {                          /* per-track parameters */
     P_LEVEL,
     P_ATK, P_DEC, P_SUS, P_REL,
-    P_ED_FLT, P_ED_PIT, P_ED_SHP, P_ED_FX,     /* P_ED_FX: unused, kept for the formats / protocol */
+    P_ED_FLT, P_ED_PIT, P_ED_SHP, P_ED_FX,     /* P_ED_FX: Marbles Y divider (was unused; ID retained) */
     P_LRATE, P_LWAVE, P_LPHASE, P_LFADE,
     P_LD_PIT, P_LD_FLT, P_LD_SHP, P_LD_AMP,
     P_AMODE, P_ARATE, P_AOCT, P_AGATE,
@@ -79,15 +79,31 @@ enum {                          /* per-track parameters */
     P_FTYPE,                                   /* 1.5 (#104): ANALOG's filter TYPE, LP (as before) / BP / HP (eng_analog.c) */
     P_ESYNC,                                   /* 1.5 (#175): ENV SYNC: ATK DEC REL as note values of the tempo (voice.c) */
     P_ATSNS, P_ATDST, P_ATAMT,                 /* 1.8: AFTERTOUCH: the keys' pressure (keytouch.c) and its routing (mod.c) */
+    /* 13 compact Marbles controls. Y DIV reuses P_ED_FX; Y RANGE reuses G_MIDI.
+     * T/X Deja Vu modes share one 9-state field; Y Deja Vu/length/scale are fixed by the original module. */
+    P_M_TMODEL, P_M_TRANGE, P_M_TDEJA, P_M_TLEN, P_M_TPW, P_M_TPWS,
+    P_M_XMODE, P_M_XRANGE, P_M_DV, P_M_XSCALE,
+    P_M_YSPREAD, P_M_YBIAS, P_M_YSTEPS,
     P_E0, P_E1, P_E2, P_E3, P_E4, P_E5, P_E6, P_E7,
     P_COUNT
 };
+/* Generator-only per-track controls stay outside P[]: the 7-bit motion
+ * parameter namespace and FUN10's fixed parameter stream must remain intact. */
+#define P_GRIDS_BD 0xF0u
+#define P_GRIDS_SD 0xF1u
+#define P_GRIDS_HH 0xF2u
+#define P_GRIDS2_X 0xF4u
+#define P_GRIDS2_Y 0xF5u
+#define P_GRIDS2_RAND 0xF6u
+#define P_GRIDS2_CLAP 0xF7u
+#define P_GRIDS2_TOM 0xF8u
+#define P_GRIDS2_RIM 0xF9u
 
 enum {                          /* global parameters */
     G_BPM, G_SWING, G_CLOCK, G_TUNE,
     G_DTIME, G_DFDBK, G_DCOLOR, G_DMIX,
     G_RSIZE, G_RDAMP, G_CRATE, G_CDEPTH,
-    G_MIDI, G_SYNC, G_ROUTE, G_INFO,   /* G_ROUTE: MIDI IN, 0 CH1-4 (channels 1..4 -> parts 1..4, 5..16 ignored), 1 SEL;
+    G_MIDI, G_SYNC, G_ROUTE, G_INFO,   /* G_MIDI: Marbles Y range (legacy inert); G_ROUTE: MIDI IN, 0 CH1-4 (channels 1..4 -> parts 1..4, 5..16 ignored), 1 SEL;
                                         * 1.2: 2..4 CH5-8 CH9-12 CH13-16 (seq.c midi_base); 1.5.5: 5 TRACK (song.mch) */
     G_SLOT, G_NAME, G_LOAD, G_SAVE,
     G_ENGSEL, G_ENGGO,          /* no page: the editor switches the engine with a SET of G_ENGSEL; G_ENGGO is
@@ -320,9 +336,9 @@ typedef struct track {
     uint8_t lfo_wrap;            /* the LFO's phase wrapped this block: its S&H is drawn after the parts (voice.c) */
     uint32_t esync_k[3];         /* ATK's step, DEC's and REL's coefficient (Q16) this block (voice.c esync_coef) */
     uint8_t spread_on;           /* SPREAD this block (fx.c mix_part, voice.c track_render) */
-    uint8_t rsv_sz[15];          /* (sizeof(track_t) a multiple of 16: below; 1.8's AFTERTOUCH grew it by 14) */
+    uint8_t rsv_sz[29];          /* generator CV state adds 4 B; +12 B restores the 16-byte track stride */
 #else
-    uint8_t rsv_sz[12];          /* (sizeof(track_t) a multiple of 16: below; 1.8's AFTERTOUCH took 2 of it) */
+    uint8_t rsv_sz[26];          /* generator CV state adds 4 B; +12 B restores the 16-byte track stride */
 #endif
     int16_t armp, aholdp;        /* P_AMODE / P_AHOLD as last seen by the ISR */
     /* engine switch (voice.c engine_block): the old engine's voices fade out, then it switches */
@@ -335,12 +351,13 @@ typedef struct track {
     uint8_t m_vel, m_key, m_vi;  /* the latest note-on: velocity, note, voice index (per-block destinations) */
     uint8_t sp_alt;              /* SPREAD: the side the next voice starts on (alternating, voice.c voice_start) */
     int16_t m_rnd;               /* .. its RAND */
+    int16_t marbles_x2, marbles_y; /* Marbles' unused X2 / Y outputs, Q15 bipolar modulation sources */
     int32_t m_env;               /* the amp envelope of voice m_vi, last block (Q15) */
 } track_t;
 /* the audio ISR indexes trk[] with a multiply by a small immediate and a shift while the size is a multiple of 16; 1.5's
  * new track parameters (the INSERT, the filter TYPE, ENV SYNC) and state would make it no multiple (the constant
  * loaded first: +3 % on the ISR's static cost, target_budget.py): one pad, rsv_sz, keeps it */
-_Static_assert(sizeof(track_t) % 16u == 0, "track_t: a multiple of 16 bytes (a cheap trk[] index on the target)");
+_Static_assert(sizeof(track_t) % 16u == 0u, "track_t: a multiple of 16 bytes (a cheap trk[] index on the target)");
 
 typedef struct {
     int16_t g[G_COUNT];
@@ -367,6 +384,10 @@ typedef struct {
 #define MCH_N 18u                    /* channels 1..16, OMNI, OFF */
 
 static track_t trk[NTRK];        /* the instrument: four parts */
+static int16_t mi_gen[NTRK][3] = {
+    {64, 64, 64}, {64, 64, 64}, {64, 64, 64}, {64, 64, 64}
+};                                  /* generator controls, separate from Felucca's sound/sequence parameters */
+static int16_t mi_grids2_params[3] = {64, 64, 0}; /* second Grids X/Y/RAND; ON: G_ENGGO, densities: mi_gen[3] */
 static song_t song;
 #define TSEL (&trk[song.sel])    /* the selected track */
 /* MIDI IN TRACK: track i's channel 0..15, MCH_OMNI or MCH_OFF (song.mch), and set */

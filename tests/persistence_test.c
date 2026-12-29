@@ -244,8 +244,10 @@ static void as_power_on(void)                            /* RAM lost: the defaul
     proj_name[0] = 0;
     chain_defaults(&chain_config);
     host_tracks_init();
-    for (k = 0; k < NTRK; k++)
+    for (k = 0; k < NTRK; k++) {
         trk[k].eng_req = trk[k].engine = (uint8_t)TRK_DEF[k][0];
+        mi_gen[k][0] = mi_gen[k][1] = mi_gen[k][2] = 64;
+    }
 }
 static void as_edit(uint32_t i)                          /* a change a project holds: step i's note (always another) */
 {
@@ -330,6 +332,22 @@ static int autosave_test(void)
     as_edit(6);
     song.g[G_BPM] = 97;
     str_cpy(proj_name, "MY TUNE", sizeof proj_name);
+    /* Instrument selection/parameters and live Grids/Marbles controls must survive a real power cycle too. */
+    trk[1].eng_req = trk[1].engine = ENGI_FM6;
+    trk[1].preset = 0u;
+    trk[1].p[P_LEVEL] = 88;
+    trk[1].p[P_E0 + 2u] = 91;
+    trk[1].p[P_M_TMODEL] = 5;
+    trk[1].p[P_M_TRANGE] = 2;
+    trk[1].p[P_M_TDEJA] = 7;
+    trk[2].p[P_M_XMODE] = 2;
+    trk[2].p[P_M_XRANGE] = 1;
+    mi_gen[0][0] = 12; mi_gen[0][1] = 34; mi_gen[0][2] = 56;
+    mi_gen[1][0] = 78; mi_gen[1][1] = 90; mi_gen[1][2] = 101;
+    mi_gen[2][0] = 111; mi_gen[2][1] = 122; mi_gen[2][2] = 127;
+    song.g[G_ENGGO] = 1;
+    mi_grids2_params[0] = 23; mi_grids2_params[1] = 45; mi_grids2_params[2] = 67;
+    mi_gen[3][0] = 89; mi_gen[3][1] = 101; mi_gen[3][2] = 112;
     as_run(70000u);
     memcpy(st, trk[0].step, sizeof st);
     b0 = as_erases;
@@ -337,8 +355,17 @@ static int autosave_test(void)
     ok = memcmp(st, trk[0].step, sizeof st) != 0 && song.g[G_BPM] != 97;
     ok &= autosave_boot(1) == 1 && !memcmp(st, trk[0].step, sizeof st) && song.g[G_BPM] == 97 && str_eq(proj_name, "MY TUNE") &&
           ui.msg_t && str_eq(ui.msg, "RESTORED");
+    ok &= trk[1].eng_req == ENGI_FM6 && trk[1].engine == ENGI_FM6 && trk[1].preset == 0u &&
+          trk[1].p[P_LEVEL] == 88 && trk[1].p[P_E0 + 2u] == 91 &&
+          trk[1].p[P_M_TMODEL] == 5 && trk[1].p[P_M_TRANGE] == 2 && trk[1].p[P_M_TDEJA] == 7 &&
+          trk[2].p[P_M_XMODE] == 2 && trk[2].p[P_M_XRANGE] == 1 &&
+          mi_gen[0][0] == 12 && mi_gen[0][1] == 34 && mi_gen[0][2] == 56 &&
+          mi_gen[1][0] == 78 && mi_gen[1][1] == 90 && mi_gen[1][2] == 101 &&
+          mi_gen[2][0] == 111 && mi_gen[2][1] == 122 && mi_gen[2][2] == 127 &&
+          song.g[G_ENGGO] == 1 && mi_grids2_params[0] == 23 && mi_grids2_params[1] == 45 &&
+          mi_grids2_params[2] == 67 && mi_gen[3][0] == 89 && mi_gen[3][1] == 101 && mi_gen[3][2] == 112;
     as_run(300000u);
-    bad += check("autosave: power-on restores it (steps, tempo, name; RESTORED); no write after (unchanged)",
+    bad += check("autosave: power-on restores steps, tempo, name, instrument sound and Grids/Marbles controls; no extra write",
                  ok && !as.writes && as_erases == b0);
     as_power_on();
     ok = autosave_boot(0) == 0 && song.g[G_BPM] != 97;
@@ -621,7 +648,7 @@ int main(void)
     {   /* FUN7 itself refuses a step outside its fields: a damaged slot is empty, the tracks stay */
         step_t keep = trk[0].step[0];
         old = proj_slot[0];
-        proj_slot[0].raw[68 + P_COUNT + 2 + 4] = 7;               /* track 1 step 1: n = 7 */
+        proj_slot[0].raw[68 + PROJ_BASE_NP + 2 + 4] = 7;               /* track 1 step 1: n = 7 */
         bad += check("damaged FUN7 slot (hash ok, n > 4) is refused", (memcpy(proj_slot[0].raw + PROJ_STORE_SIZE - 4,
                       &(uint32_t){proj_hash(proj_slot[0].raw, PROJ_STORE_SIZE - 4)}, 4), !project_used(0)));
         st_save(OBJ_PROJECT0, &proj_slot[0], sizeof proj_slot[0]);

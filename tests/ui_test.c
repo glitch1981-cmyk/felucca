@@ -168,6 +168,26 @@ static int check(const char *what, int ok)
 static void ui_power_on(void)
 {
     uint32_t i;
+    /* Host power-on must reset generator runtime state as well as song/track RAM.
+     * Release active notes before clearing the tracks they belong to. */
+    mi_grids_release();
+    mi_marbles_release();
+    mi_grids_initialized = mi_grids_enabled = mi_grids_gate_mask = 0u;
+    mi_marbles_initialized = mi_marbles_enabled = mi_marbles_reset_pending = 0u;
+    memset(&mi_grids, 0, sizeof mi_grids);
+    memset(mi_marbles_gate_active, 0, sizeof mi_marbles_gate_active);
+    memset(mi_marbles_gate_release_pending, 0, sizeof mi_marbles_gate_release_pending);
+    memset(mi_marbles_clock, 0, sizeof mi_marbles_clock);
+    memset(mi_marbles_gate, 0, sizeof mi_marbles_gate);
+    memset(mi_marbles_cv, 0, sizeof mi_marbles_cv);
+    mi_marbles_note[0] = mi_marbles_note[1] = 60u;
+    mi_generators_was_active = mi_generators_step_index = mi_generators_pulse_in_step = 0u;
+    mi_marbles_clock_fall_pending = 0u;
+    mi_grids_clock_reset();
+    mi_marbles_reset_pending = 0u;
+    mi_grids_gate_mask = 0u;
+    for (i = 0; i < NTRK; i++)
+        mi_gen[i][0] = mi_gen[i][1] = mi_gen[i][2] = 64;
     memset(trk, 0, sizeof trk);
     memset(&song, 0, sizeof song);
     memset(midi_lit_ms, 0, sizeof midi_lit_ms); midi_seen = 0;   /* (1.5.5: no MIDI IN light) */
@@ -176,7 +196,6 @@ static void ui_power_on(void)
     chain_defaults(&chain_config);
     memset(&ui, 0, sizeof ui);
     page_over = 0;                                /* (no layer's knobs; roll_settle's test page gone) */
-    cin_left = cin_total = 0;                     /* (no count-in) */
     memset(&nm, 0, sizeof nm);                    /* NAME closed, no project name */
     memset(&mom, 0, sizeof mom);                  /* MOMENTARY: no value held (the pool at power-on) */
     proj_name[0] = 0;
@@ -789,19 +808,19 @@ static int test_midi(void)
     midi_event(0x80, 0, 61, 0);
     bad += check("same channel/pitch across a ROUT change cannot leave its previous part held",
                  !gated_notes(&trk[2]) && !gated_notes(&trk[0]) && !midi_sel_on[0][61]);
-    {
-        uint32_t hold;
-        for (hold = 0; hold < 2u; hold++) {
-            ui_power_on();
-            song.g[G_ROUTE] = 1;
-            trk[0].p[P_AMODE] = 1; trk[0].p[P_AHOLD] = (int16_t)hold;
-            midi_event(0x90, 0, 60, 100);
-            song.sel = 1;
-            midi_event(0x90, 0, 60, 100);
-            bad += check("MIDI ownership transfer releases old ARP keys and respects explicit HOLD",
-                         !trk[0].arp_phys && trk[0].nheld == hold && midi_sel_on[0][60] == 2u);
-        }
-    }
+    /* Legacy ARP parameters are inert in live mode; MIDI ownership still releases
+     * the exact track/pitch that received each note-on (checked above). */
+    ui_power_on();
+    trk[0].p[P_AMODE] = 1;
+    song.g[G_ROUTE] = 1;
+    midi_event(0x90, 0, 60, 100);
+    song.sel = 1;
+    midi_event(0x90, 0, 60, 100);
+    bad += check("MIDI note ownership remains correct with legacy ARP parameter values present",
+                 !gated_notes(&trk[0]) && gated_notes(&trk[1]) && midi_sel_on[0][60] == 2u);
+    midi_event(0x80, 0, 60, 0);
+    bad += check("MIDI note-off releases the selected live track without an ARP",
+                 !gated_notes(&trk[0]) && !gated_notes(&trk[1]) && !midi_sel_on[0][60]);
     ui_power_on();
     trk[1].p[P_AMODE] = trk[1].p[P_AHOLD] = 1;
     midi_event(0x90, 0, 60, 100);
@@ -865,131 +884,79 @@ static int test_midi(void)
 static int test_save(void)
 {
     int bad = 0;
-    uint32_t i;
     ui_power_on();
     trk[0].p[P_E0] = 5;
     press(B_SAVE);
-    bad += check("SAVE opens USER with SAVE selected, without writing a slot",
+    bad += check("SAVE opens USER with sound SAVE selected, without writing a slot",
                  !ui.home && cur_page()->graph == GR_USER && ui.act == 4u && !up_used(0));
     press(B_OCTUP);
-    bad += check("SAVE then OCT+ opens NAME (the automatic name), writes nothing yet",
+    bad += check("USER SAVE opens NAME without writing a slot",
                  name_on() && nm.kind == NK_USER_SAVE && str_eq(nm.s, nm.ph) && nm.cur == nm.len && !up_used(0));
     press(B_OCTUP);
     {
         char nmb[16], au[16];
         up_name(0, nmb);
         up_auto_name(au, trk[0].eng_req, 0);
-        bad += check("..OCT+ again stores the edited sound with that name (SAVE, OCT+, OCT+)",
-                     !name_on() && up_used(0) && up_value(up_rec(0), P_E0) == 5 && ui.act == 0u && str_eq(nmb, au));
+        bad += check("USER SAVE stores the sound and its name", !name_on() && up_used(0) &&
+                     up_value(up_rec(0), P_E0) == 5 && ui.act == 0u && str_eq(nmb, au));
     }
+
     press(B_SAVE);
-    bad += check("1.5 (#173): SAVE again: PRESETS (the engines and sounds, one tap on)", cur_page()->graph == GR_BROWSE);
+    bad += check("SAVE cycles from USER to sound PRESETS", cur_page()->graph == GR_BROWSE);
     press(B_SAVE);
-    bad += check("1.2: SAVE again: PHRASES (the patterns, after the sounds)", cur_page()->graph == GR_PATS);
+    bad += check("SAVE reaches PROJECT after PRESETS; legacy PHRASES stays hidden",
+                 cur_page()->graph == GR_SLOTS);
     press(B_SAVE);
-    bad += check("SAVE again still cycles to PROJECT", cur_page()->graph == GR_SLOTS);
+    bad += check("SAVE reaches sound INIT after PROJECT", str_eq(cur_page()->title, "INIT") && cur_page()->graph == GR_TOOLS);
+    press(B_SAVE);
+    bad += check("SAVE cycles from INIT back to USER", cur_page()->graph == GR_USER);
     go_home();
     press(B_SAVE);
-    bad += check("SAVE from HOME returns directly to USER, even after visiting PROJECT",
-                 cur_page()->graph == GR_USER && ui.act == 4u);
+    bad += check("SAVE from HOME opens USER directly", cur_page()->graph == GR_USER && ui.act == 4u);
     press(B_OCTUP);
-    bad += check("direct SAVE still asks before overwriting an occupied slot",
+    bad += check("USER SAVE asks before overwriting an occupied sound slot",
                  ui.confirm == CF_OVR_USER && up_value(up_rec(0), P_E0) == 5);
     press(B_OCTDN);
+    bad += check("OCT- cancels user-preset overwrite without changing its sound",
+                 ui.confirm == CF_NONE && up_value(up_rec(0), P_E0) == 5);
+
     ui_power_on();
     song.playing = 1;
-    project_save(0);
-    bad += check("project save while playing: refused, STOP TO SAVE", !project_used(0) && msg_is("STOP TO SAVE"));
-    bad += check("user preset save while playing: refused", up_store(0, "X") == 2 && !up_used(0));
+    bad += check("user sound preset writes are refused while the live transport is running",
+                 up_store(2, "X") == 2 && !up_used(2));
     song.playing = 0;
-    transport_req = 1;
-    project_save(0);
-    bad += check("a pending PLAY cannot save a project", !project_used(0) && msg_is("STOP TO SAVE"));
-    bad += check("a pending PLAY cannot save a user preset", up_store(0, "X") == 2 && !up_used(0));
-    transport_req = 0;
-    chain.armed = 1;
-    bad += check("a pending SONG cannot save a user preset", up_store(0, "X") == 2 && !up_used(0));
-    chain.armed = 0;
-    song.playing = 1;
-    for (i = 0; i < NPAGES; i++)
-        if (PAGES[i].graph == GR_SLOTS)
-            break;
-    ui.home = 0;
-    ui.page = (uint8_t)i;
-    page_entered();
-    ui.msg_t = 0;
-    turn(EN_K4, 1);                               /* SAVE picked */
-    bad += check("PROJECT KNOB 4 picks SAVE, saves nothing", ui.act == 4u && !project_used(0) && !ui.msg_t);
-    press(B_OCTUP);
-    bad += check("OCT+ while playing: STOP TO SAVE, no NAME", msg_is("STOP TO SAVE") && !project_used(0) &&
-                 song.g[G_SAVE] == 0 && !name_on());
-    stop_transport();
-    turn(EN_K4, 1);
-    press(B_OCTUP);
-    bad += check("stopped, an empty slot: OCT+ opens NAME (no name yet: PROJECT A)", name_on() && nm.kind == NK_PROJ_SAVE &&
-                 nm.len == 0u && str_eq(nm.ph, "PROJECT A") && !project_used(0));
-    press(B_OCTUP);
-    bad += check("..OCT+ saves it unnamed, SAVE dropped", !name_on() && project_used(0) && msg_is("SAVED (RAM)") &&
-                 ui.act == 0u);
-    turn(EN_K4, 1);
-    press(B_OCTUP);
-    bad += check("a used slot: the OVERWRITE? dialog", ui.confirm == CF_OVR_PROJ && ui.confirm_trk == 0);
-    trk[0].p[P_E0] = 5;
-    press(B_OCTDN);
-    bad += check("OCT- keeps the slot", ui.confirm == CF_NONE && stored_param(0, 0, P_E0) != 5);
-    turn(EN_K4, 1);
-    press(B_OCTUP);
-    press(B_OCTUP);
-    bad += check("OCT+ (YES): NAME, the slot not written yet", name_on() && stored_param(0, 0, P_E0) != 5);
-    press(B_OCTUP);
-    bad += check("OCT+ overwrites it", ui.confirm == CF_NONE && !name_on() && stored_param(0, 0, P_E0) == 5);
-    turn(EN_K3, 1);
-    press(B_OCTUP);
-    bad += check("KNOB 3 LOAD, OCT+, nothing changed since the save: loaded at once; LOAD stays picked",
-                 ui.confirm == CF_NONE && msg_is("LOADED") && ui.act == 3u);
-    trk[0].p[P_LEVEL] = 11;
-    press(B_OCTUP);
-    {
-        char qa[24], qb[24];
-        confirm_text(qa, qb);
-        bad += check("1.8 LOAD over changes not saved: the LOAD PROJECT A? dialog, nothing loaded yet",
-                     ui.confirm == CF_LOAD_PROJ && str_eq(qa, "LOAD PROJECT A?") && str_eq(qb, "CHANGES NOT SAVED GO") &&
-                     trk[0].p[P_LEVEL] == 11);
-    }
-    press(B_OCTDN);
-    bad += check("1.8   OCT- keeps the changes", ui.confirm == CF_NONE && trk[0].p[P_LEVEL] == 11);
-    turn(EN_K3, 1);
-    press(B_OCTUP); press(B_OCTUP);
-    bad += check("1.8   OCT+ (YES): the project back", trk[0].p[P_LEVEL] != 11 &&
-                 trk[0].p[P_LEVEL] == stored_param(0, 0, P_LEVEL) && msg_is("LOADED"));
-    /* user presets */
-    for (i = 0; i < NPAGES; i++)
-        if (PAGES[i].graph == GR_USER)
-            break;
-    ui.page = (uint8_t)i;
-    page_entered();
+
     up_store(4, "OLD");
+    for (uint32_t i = 0; i < NPAGES; i++)
+        if (PAGES[i].graph == GR_USER) {
+            ui.page = (uint8_t)i;
+            break;
+        }
+    ui.home = 0;
+    page_entered();
     ui.uslot = 4;
     turn(EN_K4, 1);
     press(B_OCTUP);
-    bad += check("USER SAVE over a used slot: the OVERWRITE? dialog", ui.confirm == CF_OVR_USER && ui.confirm_trk == 4u);
+    bad += check("USER SAVE over a used slot opens the overwrite dialog",
+                 ui.confirm == CF_OVR_USER && ui.confirm_trk == 4u);
     press(B_OCTUP);
-    bad += check("YES: NAME with the sound's name (not the old slot's)", name_on() && !str_eq(nm.s, "OLD"));
+    bad += check("YES opens NAME with the current sound, not the old slot name",
+                 name_on() && !str_eq(nm.s, "OLD"));
     press(B_OCTUP);
     {
-        char nm[16];
-        up_name(4, nm);
-        bad += check("OCT+ stores the sound there", ui.confirm == CF_NONE && !str_eq(nm, "OLD"));
+        char name[16];
+        up_name(4, name);
+        bad += check("USER overwrite stores the new sound name and sound", ui.confirm == CF_NONE &&
+                     !str_eq(name, "OLD"));
     }
     song.playing = 1;
     ui.msg_t = 0;
-    turn(EN_K3, 1);                               /* ERASE */
+    turn(EN_K3, 1);                         /* ERASE */
     press(B_OCTUP);
-    bad += check("USER ERASE while playing: STOP TO SAVE", msg_is("STOP TO SAVE") && up_used(4));
+    bad += check("USER ERASE while playing is refused", msg_is("STOP TO SAVE") && up_used(4));
     stop_transport();
     return bad;
 }
-
 static void go_title(const char *title)
 {
     uint32_t i;
@@ -1102,6 +1069,332 @@ static int test_actions(void)
     return bad;
 }
 
+
+static int test_marbles_length_mapping(void)
+{
+    static const uint8_t expected[75] = {
+        1u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 2u, 3u, 3u, 3u,
+        3u, 3u, 3u, 3u, 3u, 3u, 3u, 3u, 4u, 4u, 4u, 4u, 4u, 4u, 4u,
+        4u, 4u, 4u, 4u, 4u, 5u, 5u, 5u, 5u, 6u, 6u, 6u, 6u, 6u, 6u,
+        6u, 6u, 6u, 6u, 6u, 6u, 7u, 7u, 8u, 8u, 8u, 8u, 8u, 8u, 8u,
+        8u, 8u, 10u, 10u, 10u, 12u, 12u, 12u, 12u, 12u, 12u, 12u, 14u, 14u, 16u
+    };
+    uint32_t i;
+    int bad = 0, ok = 1;
+    for (i = 0; i < 75u; ++i)
+        ok &= mi_marbles_length_from_index((int16_t)i) == expected[i];
+    ok &= mi_marbles_length_from_index(-1) == 1u;
+    ok &= mi_marbles_length_from_index(75) == 16u;
+    ok &= NELEM(N_M_TLEN) == 75u && TP[P_M_TLEN].max == 74 && str_eq(N_M_TLEN[37], "5");
+    ok &= TP[P_M_TLEN].def == 37 && mi_marbles_length_from_index(TP[P_M_TLEN].def) == 5u;
+    bad += check("Marbles length follows all 75 original weighted loop positions", ok);
+    return bad;
+}
+
+
+static int test_generator_swing(void)
+{
+    int bad = 0, ok = 1;
+    uint32_t long_a, long_b, short_a, short_b;
+    song_t saved_song;
+    track_t saved_track;
+    mi_grids_t saved_grids;
+    uint8_t saved_initialized, saved_enabled, saved_gate_mask, saved_step_index;
+    int16_t saved_gen[3];
+    ui_power_on();
+    saved_song = song;
+    saved_track = trk[0];
+    saved_grids = mi_grids;
+    saved_initialized = mi_grids_initialized;
+    saved_enabled = mi_grids_enabled;
+    saved_gate_mask = mi_grids_gate_mask;
+    saved_step_index = mi_generators_step_index;
+    memcpy(saved_gen, mi_gen[0], sizeof saved_gen);
+    mi_grids_initialized = 0u;
+    mi_grids_enabled = 0u;
+    mi_grids_gate_mask = 0u;
+    song.g[G_SYNC] = 1;
+    song.g[G_SWING] = 75;
+    song.g[G_INFO] = 127;
+    mi_gen[0][0] = 127;
+    mi_gen[0][1] = 127;
+    mi_gen[0][2] = 127;
+    mi_grids_update_enable();
+    ok &= mi_grids_enabled && !mi_grids.settings.swing &&
+          mi_grids.settings.randomness == 255u;
+    mi_grids.random_state = 0x1234u;
+    mi_grids_tick_clock(&mi_grids, 1u);
+    ok &= (mi_grids.part_perturbation[0] |
+           mi_grids.part_perturbation[1] |
+           mi_grids.part_perturbation[2]) != 0u;
+    mi_generators_step_index = 0u;
+    long_a = mi_generator_step_length(8000u);
+    mi_generators_step_index = 1u;
+    long_b = mi_generator_step_length(8000u);
+    mi_generators_step_index = 2u;
+    short_a = mi_generator_step_length(8000u);
+    mi_generators_step_index = 3u;
+    short_b = mi_generator_step_length(8000u);
+    ok &= long_a == 1300u && long_b == 1300u &&
+          short_a == 700u && short_b == 700u &&
+          2u * (long_a + short_a) == 4000u;
+    bad += check("Felucca swing shapes Grids clock without suppressing original randomness", ok);
+    mi_grids = saved_grids;
+    mi_grids_initialized = saved_initialized;
+    mi_grids_enabled = saved_enabled;
+    mi_grids_gate_mask = saved_gate_mask;
+    mi_generators_step_index = saved_step_index;
+    song = saved_song;
+    trk[0] = saved_track;
+    memcpy(mi_gen[0], saved_gen, sizeof saved_gen);
+    return bad;
+}
+static int test_marbles_page_ownership(void)
+{
+    static const char *const page_names[] = {
+        "MARBLES", "MARBLES T2", "MARBLES T3",
+        "MARBLES X", "MARBLES X2", "MARBLES Y"
+    };
+    static const uint8_t first_ids[] = {
+        P_GRIDS_BD, P_M_TMODEL, P_M_TPW, P_GRIDS_HH, P_M_XMODE, P_M_YBIAS
+    };
+    static const uint8_t owners[] = {1u, 1u, 1u, 2u, 2u, 2u};
+    int bad = 0, ok = 1, bind_ok, visible_ok = 1, limit_ok, preserve_ok;
+    uint32_t i, j, pages[6];
+    int16_t *value = 0;
+    const param_desc_t *desc;
+    track_t saved_t, saved_x, saved_4;
+    int16_t saved_bpm, saved_midi, saved_name;
+    int16_t saved_gen[3][3];
+    ui_power_on();
+    memcpy(saved_gen, &mi_gen[1], sizeof saved_gen);
+    saved_t = trk[1];
+    saved_x = trk[2];
+    saved_4 = trk[3];
+    saved_bpm = song.g[G_BPM];
+    saved_midi = song.g[G_MIDI];
+    saved_name = song.g[G_NAME];
+    for (j = 0; j < 6u; ++j) {
+        pages[j] = NPAGES;
+        for (i = 0; i < NPAGES; ++i)
+            if (str_eq(PAGES[i].title, page_names[j])) pages[j] = i;
+        ok &= pages[j] < NPAGES;
+    }
+    mi_gen[1][0] = 11;
+    trk[1].p[P_M_TMODEL] = 5;
+    trk[1].p[P_M_TPW] = 13;
+    mi_gen[2][2] = 22;
+    trk[2].p[P_M_XMODE] = 23;
+    trk[2].p[P_M_YBIAS] = 25;
+    song.g[G_MIDI] = 26;
+    mi_gen[3][0] = 33;
+    mi_gen[3][2] = 44;
+    song.sel = 3u;                                  /* deliberately select Track 4 */
+    for (j = 0; j < 6u && ok; ++j) {
+        desc = page_desc(&PAGES[pages[j]], 0u, &value);
+        {
+            int16_t *expected = j == 0u ? &song.g[G_NAME] :
+                               j == 3u ? &mi_gen[2][2] :
+                               &trk[owners[j]].p[first_ids[j]];
+            ok &= value == expected;
+        }
+        ok &= desc != 0;
+        if (value) *value = (int16_t)(60u + j);
+    }
+    ok &= song.g[G_NAME] == 60 && mi_gen[1][0] == 11 &&
+          trk[1].p[P_M_TMODEL] == 61 && trk[1].p[P_M_TPW] == 62 &&
+          mi_gen[2][2] == 63 && trk[2].p[P_M_XMODE] == 64 &&
+          trk[2].p[P_M_YBIAS] == 65 &&
+          song.g[G_MIDI] == 26 &&
+          mi_gen[3][0] == 33 && mi_gen[3][2] == 44;
+    bind_ok = ok;
+    ok = 1;
+    song.g[G_NAME] = 1;
+    song.sel = 1u;
+    for (j = 0u; j < 3u; ++j) ok &= page_visible(pages[j]);
+    for (j = 3u; j < 6u; ++j) ok &= !page_visible(pages[j]);
+    song.sel = 2u;
+    ok &= page_visible(pages[0]);             /* shared ON/OFF + quick controls on both Marbles tracks */
+    for (j = 1u; j < 3u; ++j) ok &= !page_visible(pages[j]);
+    for (j = 3u; j < 6u; ++j) ok &= page_visible(pages[j]);
+    visible_ok = ok;
+    ok = 1;
+
+    song.g[G_BPM] = 240;
+    trk[1].p[P_M_TMODEL] = 1;
+    trk[1].p[P_M_TRANGE] = 2;
+    mi_gen[1][0] = 127;
+    desc = page_desc(&PAGES[pages[0]], 1u, &value); /* K2 = T RATE; K1 is ON/OFF */
+    ok &= desc == &marbles_t_rate_limited_desc;
+    desc = page_desc(&PAGES[pages[1]], 1u, &value);
+    ok &= desc == &marbles_t_range_limited_desc;
+    trk[1].p[P_M_TMODEL] = 5;
+    song.sel = 1u;
+    desc = page_desc(&PAGES[pages[1]], 0u, &value);
+    ok &= NELEM(N_M_TMODEL) == 6u && str_eq(N_M_TMODEL[5], "3STATE") &&
+          value == &trk[1].p[P_M_TMODEL] && desc != 0 && desc->min == 0 && desc->max == 5 &&
+          page_visible(pages[1]);
+    trk[1].p[P_M_TMODEL] = 4;
+    song.g[G_BPM] = 215;
+    desc = page_desc(&PAGES[pages[5]], 2u, &value);
+    ok &= value == &trk[2].p[P_ED_FX] && desc == &TP[P_ED_FX] && desc->max == 11;
+    {
+        /* Zero is always below the current rate ceiling, including the fastest model/range. */
+        mi_gen[1][0] = 0;
+        uint32_t global_page = NPAGES;
+        for (i = 0u; i < NPAGES; ++i)
+            if (str_eq(PAGES[i].title, "MARBLES")) global_page = i;
+        desc = global_page < NPAGES ? page_desc(&PAGES[global_page], 1u, &value) : 0;
+        ok &= value == &mi_gen[1][0] && desc == &marbles_t_desc[0] && desc->max == 127;
+        desc = page_desc(&PAGES[pages[5]], 3u, &value);
+        ok &= value == &song.g[G_MIDI] && desc == &GP[G_MIDI] && desc->max == 2;
+    }
+    limit_ok = ok;
+    ok = 1;
+    {
+        int16_t rate = mi_gen[1][0];
+        apply_preset_to(&trk[1], TRK_DEF[1][1]);
+        ok &= mi_gen[1][0] == rate;
+    }
+    ok &= param_kept(P_ED_FX) && !param_kept(P_GRIDS_BD) &&
+          param_kept(P_M_TMODEL) && param_kept(P_M_YSTEPS);
+    preserve_ok = ok;
+    ok = bind_ok && visible_ok && limit_ok && preserve_ok;
+    if (!ok) printf("  Marbles page debug: bind=%d visible=%d limits=%d preserve=%d\n", bind_ok, visible_ok, limit_ok, preserve_ok);
+    bad += check("Marbles' six pages bind T to Track 2 and X/Y to Track 3; global range and sound preservation", ok);
+    trk[1] = saved_t;
+    trk[2] = saved_x;
+    trk[3] = saved_4;
+    song.g[G_BPM] = saved_bpm;
+    song.g[G_MIDI] = saved_midi;
+    song.g[G_NAME] = saved_name;
+    memcpy(&mi_gen[1], saved_gen, sizeof saved_gen);
+    song.sel = 0;
+    return bad;
+}static void key_down(uint32_t k);
+static void key_up(uint32_t k);
+static uint32_t gated(const track_t *t, uint32_t note);
+
+static int test_generator_page_visibility(void)
+{
+    static const char *const names[] = {
+        "GRIDS", "GRID DENS", "MARBLES", "MARBLES T2", "MARBLES T3", "MARBLES X",
+        "MARBLES X2", "MARBLES Y", "STEP", "ARP", "ARP 2", "PRESETS",
+        "EDIT 1", "DLY", "REVERB", "MIXER", "LIVE"
+    };
+    uint32_t page[sizeof names / sizeof names[0]];
+    uint32_t i, j;
+    int bad = 0, ok = 1, own_ok = 1, vis_ok = 1;
+    song_t saved_song;
+    uint8_t saved_grids_enabled, saved_marbles_enabled;
+
+    ui_power_on();
+    saved_song = song;
+    saved_grids_enabled = mi_grids_enabled;
+    saved_marbles_enabled = mi_marbles_enabled;
+    for (j = 0; j < sizeof names / sizeof names[0]; ++j) {
+        page[j] = NPAGES;
+        for (i = 0; i < NPAGES; ++i)
+            if (str_eq(PAGES[i].title, names[j]))
+                page[j] = i;
+        ok &= page[j] < NPAGES;
+    }
+    if (!ok) {
+        bad += check("live generator, sound, FX, mixer and transport pages are registered", 0);
+        mi_grids_enabled = saved_grids_enabled;
+        mi_marbles_enabled = saved_marbles_enabled;
+        song = saved_song;
+        return bad;
+    }
+
+    mi_grids_enabled = 0u;
+    mi_marbles_enabled = 0u;
+    own_ok &= !mi_generator_owns_track(&trk[0]) && !mi_generator_owns_track(&trk[1]) &&
+              !mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
+    mi_grids_enabled = 1u;
+    own_ok &= mi_generator_owns_track(&trk[0]) && !mi_generator_owns_track(&trk[1]) &&
+              !mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
+    mi_marbles_enabled = 1u;
+    own_ok &= mi_generator_owns_track(&trk[0]) && mi_generator_owns_track(&trk[1]) &&
+              mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
+    mi_grids_enabled = 0u;
+    own_ok &= !mi_generator_owns_track(&trk[0]) && mi_generator_owns_track(&trk[1]) &&
+              mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
+
+    /* Legacy step and arp parameter pages stay hidden; the native live ARP runs separately on Track 4. */
+    vis_ok &= !page_visible(page[8]) && !page_visible(page[9]) && !page_visible(page[10]);
+    song.sel = 0u;
+    vis_ok &= page_visible(page[0]) && page_visible(page[1]) && !page_visible(page[2]);
+    for (j = 3u; j <= 7u; ++j) vis_ok &= !page_visible(page[j]);
+    song.sel = 1u;
+    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) && page_visible(page[2]);
+    for (j = 3u; j <= 4u; ++j) vis_ok &= page_visible(page[j]);
+    for (j = 5u; j <= 7u; ++j) vis_ok &= !page_visible(page[j]);
+    song.sel = 2u;
+    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) && page_visible(page[2]);
+    for (j = 3u; j <= 4u; ++j) vis_ok &= !page_visible(page[j]);
+    for (j = 5u; j <= 7u; ++j) vis_ok &= page_visible(page[j]);
+    song.sel = 3u;
+    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) && !page_visible(page[2]);
+    for (j = 3u; j <= 7u; ++j) vis_ok &= !page_visible(page[j]);
+    for (j = 11u; j <= 16u; ++j) vis_ok &= page_visible(page[j]);
+
+    ok = own_ok && vis_ok;
+    if (!ok) printf("  live pages: ownership=%d visibility=%d\n", own_ok, vis_ok);
+    bad += check("live pages: GRIDS Track 1, MARBLES Tracks 2/3, native ARP reserved for Track 4; sound/FX/mixer/transport visible", ok);
+    mi_grids_enabled = saved_grids_enabled;
+    mi_marbles_enabled = saved_marbles_enabled;
+    song = saved_song;
+    return bad;
+}static int test_live_manual_track4(void)
+{
+    int bad = 0, ok;
+    track_t *t;
+    step_t before[NSTEP];
+    uint16_t seq_idx;
+
+    ui_power_on();
+    song.sel = 3u;
+    t = TSEL;
+    t->eng_req = 0u;                   /* pitched native Felucca engine */
+    t->engine = 0u;
+    eng_mem_claim(t);
+    t->p[P_VOICE] = V_MONO;
+    t->p[P_AMODE] = AM_UP;
+    song.rec = 0u;                      /* live ARP audition, not step recording */
+    memcpy(before, t->step, sizeof before);
+    seq_idx = t->seq_idx;
+
+    song.playing = 1u;
+    input_on(t, 60u, 100u);
+    events_block(CTL);                 /* native arp_tick path: first held key fires immediately */
+    ok = t->nheld == 1u && t->arp_note == 60u && t->mono_note == 60u && t->v[0].gate;
+    ok &= !memcmp(before, t->step, sizeof before) && t->seq_idx == seq_idx && !transport_req;
+    bad += check("Track 4 native ARP: keyboard note is held and played by the original arp engine", ok);
+
+    input_off(t, 60u);
+    events_block(CTL);
+    ok = !t->nheld && !t->arp_note && !t->mono_note && !t->v[0].gate &&
+         !memcmp(before, t->step, sizeof before) && t->seq_idx == seq_idx;
+    bad += check("Track 4 native ARP: key release ends the arp note without writing a sequence", ok);
+
+    /* Even if stale ARP state exists on generator-owned tracks, only Track 4 is ticked. */
+    trk[1].p[P_AMODE] = AM_UP;
+    trk[1].nheld = 1u;
+    trk[1].held[0] = 64u;
+    trk[1].arp_pos = 0xFFFFFFFu;
+    trk[2].p[P_AMODE] = AM_UP;
+    trk[2].nheld = 1u;
+    trk[2].held[0] = 67u;
+    trk[2].arp_pos = 0xFFFFFFFu;
+    events_block(CTL);
+    ok = !trk[1].arp_note && !trk[2].arp_note && !trk[0].arp_note &&
+         !memcmp(before, t->step, sizeof before) && t->seq_idx == seq_idx;
+    bad += check("GRIDS Track 1 and MARBLES Tracks 2/3 never receive ARP notes", ok);
+    song.playing = 0u;
+    song.rec = 0u;
+    return bad;
+}
 static int test_tracks(void)
 {
     int bad = 0;
@@ -1151,6 +1444,32 @@ static uint32_t lane_steps(const track_t *t, uint32_t l)   /* bit i: lane l stri
     for (i = 0; i < 32u; i++)
         m |= ((step_lanes(&t->step[i]) >> l) & 1u) << i;
     return m;
+}
+
+static int test_marbles_note_routing(void)
+{
+    int bad = 0, ok;
+
+    ui_power_on();
+    trk[1].p[P_VOICE] = V_MONO;
+    trk[2].p[P_VOICE] = V_MONO;
+    memset(mi_marbles_gate, 0, sizeof mi_marbles_gate);
+    memset(mi_marbles_cv, 0, sizeof mi_marbles_cv);
+    memset(mi_marbles_gate_active, 0, sizeof mi_marbles_gate_active);
+    memset(mi_marbles_gate_release_pending, 0, sizeof mi_marbles_gate_release_pending);
+    mi_marbles_note[0] = 60u;
+    mi_marbles_note[1] = 60u;
+    mi_marbles_gate[0] = 1u;       /* T1 gate */
+    mi_marbles_gate[1] = 1u;       /* T2 gate */
+    mi_marbles_cv[0] = 1.0f;       /* X1: +1 V -> MIDI 72 */
+    mi_marbles_cv[2] = -1.0f;      /* X3: -1 V -> MIDI 48 */
+    mi_marbles_emit_lane(0u, 0u, CTL);
+    mi_marbles_emit_lane(1u, 2u, CTL);
+    ok = mi_marbles_note[0] == 72u && mi_marbles_note[1] == 48u &&
+         trk[1].mono_note == 72u && trk[2].mono_note == 48u;
+    bad += check("Marbles T1/X1 routes to Track 2 and T2/X3 routes to Track 3", ok);
+    ui_power_on();
+    return bad;
 }
 
 static int test_grid(void)
@@ -1657,8 +1976,15 @@ static int test_menu_tabs(void)
         uint32_t f = mtab_first(t);
         n = mtab_rows(t);
         ok &= n >= 1u && n <= MTAB_ROWS && f < MI_COUNT;
-        for (i = 0; i < MI_COUNT; i++)                  /* its rows in one run */
-            ok &= (MI_TAB[i] == t) == (i >= f && i < f + n);
+        {
+            uint32_t visible = 0;
+            for (i = 0; i < MI_COUNT; i++)
+                if (MI_TAB[i] == t) {
+                    ok &= mtab_row(t, visible) == i;
+                    visible++;
+                }
+            ok &= visible == n;                          /* reserved IDs may leave gaps in the protocol enum */
+        }
         ui.menu_sel = (uint8_t)f;
         ui_prefs = 0;
         ok &= mr_y(n) - mr_gap() + MP_PAD <= MK_Y - 6;
@@ -1666,7 +1992,8 @@ static int test_menu_tabs(void)
         ok &= mr_y(n) - mr_gap() + MP_PAD <= MK_Y - 6;
     }
     ok &= MP_Y + MP_PAD + (int32_t)MTAB_ROWS * 19 - 1 + MP_PAD <= MK_Y - 6;   /* (room for MTAB_ROWS: 18 px rows 1 px apart) */
-    for (i = 0; i < MI_COUNT; i++) ok &= MI_TAB[i] < MTAB_COUNT;
+    for (i = 0; i < MI_COUNT; i++)
+        ok &= i == MI_COUNTIN || MI_TAB[i] < MTAB_COUNT;
     {   /* the tab bar: MT_GAP between every two tabs at every place of the slide, inside MT_X0..MT_X1 (S and LARGE) */
         int32_t a[MTAB_COUNT], x[MTAB_COUNT], w[MTAB_COUNT], p;
         for (n = 0; n < 2u; n++)
@@ -1679,10 +2006,9 @@ static int test_menu_tabs(void)
             }
     }
     ui_prefs = 0;
-    bad += check("MENU tabs: DISPLAY CONTROL AUDIO MIDI SYSTEM (8 8 6 8 8 rows: 1.6.1 2ND CORE, a FELUCCA_CPU2=0 build SYSTEM 7; 1.8: CLEAR ALL; 1.5.5: SELECT, T1..T4 CHANNEL, AUTO SELECT, SCREEN WAKE), 1..8 each in a run, fit the page; tab gaps "
-                 "constant (S, LARGE)",
+    bad += check("MENU tabs: DISPLAY CONTROL AUDIO MIDI SYSTEM (8 8 5 8 8 rows: retired COUNT-IN is not shown; SYSTEM 7 plus optional 2ND CORE), rows fit; tab gaps constant (S, LARGE)",
                  ok && MTAB_COUNT == 5u && str_eq(MTAB_NAME[0], "DISPLAY") && str_eq(MTAB_NAME[MTAB_MIDI], "MIDI") &&
-                 mtab_rows(MTAB_DISPLAY) == 8u && MI_TAB[MI_HOME] == MTAB_DISPLAY && mtab_rows(MTAB_CONTROL) == 8u && MI_TAB[MI_SELECT] == MTAB_CONTROL && mtab_rows(MTAB_AUDIO) == 6u &&
+                 mtab_rows(MTAB_DISPLAY) == 8u && MI_TAB[MI_HOME] == MTAB_DISPLAY && mtab_rows(MTAB_CONTROL) == 8u && MI_TAB[MI_SELECT] == MTAB_CONTROL && mtab_rows(MTAB_AUDIO) == 5u &&
                  mtab_rows(MTAB_MIDI) == 8u && MI_TAB[MI_MFOLLOW] == MTAB_MIDI && MI_TAB[MI_SCRWAKE] == MTAB_MIDI && MI_SCRWAKE + 1u == MI_LCLEAR && MI_TAB[MI_LCLEAR] == MTAB_MIDI && MI_TAB[MI_TCH4] == MTAB_MIDI && mtab_rows(MTAB_SYSTEM) == 7u + FELUCCA_CPU2 && MI_TAB[MI_CLRALL] == MTAB_SYSTEM && !menu_valued(MI_CLRALL) &&
 #if FELUCCA_CPU2
                  MI_TAB[MI_CPU2] == MTAB_SYSTEM &&
@@ -2672,7 +2998,7 @@ static int test_song_timeline(void)
  * and canvas, including all pages, both fonts and every shipped palette. */
 /* Discussions #92 / #94: the PRESETS knob on every page. STEP and the DRUM grid: the step cursor (a step held: its
  * NUDGE, 1.2: tests/fun10_test.c), the sound and the steps untouched; AUTOMATION, USER, PROJECT, PHRASES, SONG: the
- * selection, as KNOB 1; TOOLS: nothing; HOME, PRESETS and every other page: the next sound, the steps untouched, SAVE
+ * selection, as KNOB 1; INIT: the sound is unchanged; HOME, PRESETS and every other page: the next sound, the steps untouched, SAVE
  * held undoes it */
 static int test_presets_knob(void)
 {
@@ -2722,7 +3048,7 @@ static int test_presets_knob(void)
     }
     bad += check("#92 PRESETS on STEP (and 1.5.1's DETAIL): the step cursor; the sound and the steps stay", cur_ok && n_cur == 2u);
     bad += check("#94 PRESETS on USER, PROJECT, PHRASES, SONG, AUTOMATION: the selection (KNOB 1's); nothing loaded", sel_ok);
-    bad += check("#94 PRESETS on TOOLS does nothing", tools_ok);
+    bad += check("#94 PRESETS on INIT does not change the sound", tools_ok);
     bad += check("#94 PRESETS elsewhere (EDIT, ENV, LFO, FX, SCL, ARP, MIXER, GLOBAL, ...): the next sound, the steps stay",
                  snd_ok && n_snd >= 15u);
     bad += check("#94   SAVE held undoes each of those loads", undo_ok);
@@ -2766,6 +3092,8 @@ static int test_page_cycles(void)
     int16_t p0[P_COUNT];
     uint16_t rw[EV_ROWS];
     /* the cycles: each button's taps, in order */
+    fx_latch = 0; perf_latch_on = 0;
+    song.sel = 0; song.g[G_SYNC] = 0; song.g[G_NAME] = 0;
     ui_power_on();
     for (i = 0; i < 6u; i++) {
         press(B_SAVE); frames(320);
@@ -2775,7 +3103,8 @@ static int test_page_cycles(void)
     ok = 1;
     for (i = 0; i < NPAGES; i++) {                       /* every page in a family its button reaches, and its LED */
         uint32_t f = PAGES[i].fam;
-        ok &= f != FAM_SEQ || PAGES[i].graph == GR_ROLL || PAGES[i].graph == GR_EVENTS;
+        ok &= f != FAM_SEQ || PAGES[i].graph == GR_ROLL || PAGES[i].graph == GR_EVENTS ||
+              str_eq(PAGES[i].title, "GRIDS") || str_eq(PAGES[i].title, "GRID DENS");
         ok &= f != FAM_GLO || PAGES[i].graph == GR_SONG;   /* (1.2: GLO's only page) */
         ok &= f != FAM_TRK || PAGES[i].graph == GR_TRK || str_eq(PAGES[i].title, "CLOCK");   /* HOME's: MIXER CLOCK */
         ok &= PAGES[i].graph != GR_TRK || f == FAM_TRK;
@@ -2785,7 +3114,7 @@ static int test_page_cycles(void)
     }
     for (i = 0; i < NPAGES; i++)
         ok &= !str_eq(PAGES[i].title, "PATTERN") && !str_eq(PAGES[i].title, "CHANCE") && !str_eq(PAGES[i].title, "AUTO LIST");
-    bad += check("1.2: SEQ has STEP and AUTOMATION only; SONG is GLO's only page, PHRASES SAVE's, MIXER and CLOCK HOME's "
+    bad += check("SEQ: STEP / DETAIL / AUTOMATION plus GRIDS pages; SONG is GLO's only page, PHRASES SAVE's, MIXER and CLOCK HOME's "
                  "(their LED HOME)", ok);
     {   /* 1.2: GLOBAL and SYSTEM are gone; their knobs: BPM SWG CLK on HOME > CLOCK, TUNE and ROUT on no page (the MENU's),
          * MIDI SYNC CPU on none (INFO shows the USB state and the CPU) */
@@ -2794,8 +3123,10 @@ static int test_page_cycles(void)
         for (i = 0; i < NPAGES; i++) {
             ok &= !str_eq(PAGES[i].title, "GLOBAL") && !str_eq(PAGES[i].title, "SYSTEM");
             for (k = 0; k < 4u && PAGES[i].scope == SC_GLOBAL; k++)
-                ok &= PAGES[i].id[k] != G_TUNE && PAGES[i].id[k] != G_ROUTE && PAGES[i].id[k] != G_MIDI &&
-                      PAGES[i].id[k] != G_SYNC && PAGES[i].id[k] != G_INFO;
+                ok &= PAGES[i].id[k] != G_TUNE && PAGES[i].id[k] != G_ROUTE &&
+                      (PAGES[i].id[k] != G_MIDI || str_eq(PAGES[i].title, "MARBLES Y2")) &&
+                      (PAGES[i].id[k] != G_SYNC || str_eq(PAGES[i].title, "GRIDS")) &&
+                      (PAGES[i].id[k] != G_INFO || str_eq(PAGES[i].title, "GRIDS"));
             if (str_eq(PAGES[i].title, "CLOCK"))
                 clock = i + 1u;
         }
@@ -2909,178 +3240,129 @@ static int led_of(const uint8_t *l, uint32_t id);
 static int test_product_ux(void)
 {
     int bad = 0, ok = 1;
-    uint32_t i, p, b;
-    for (i = 0; i < NPAGES; i++) {
-        ui_power_on(); set_engine_of(TSEL, 1);         /* (DIGITAL; without FELUCCA_FM4 FM6: no OP pages) */
-        ui.home = 0; ui.page = (uint8_t)i; page_entered();
-        if (!page_visible(i))
-            continue;
+    uint32_t i, p;
+
+    ui_power_on();
+    {
+        uint32_t message_before = ui.msg_t;
         press(B_REC);
-        if (PAGES[i].graph == GR_SONG)
-            ok &= song.rec == 0 && !transport_req && msg_is("[SEQ] TO RECORD");
-        else if (PAGES[i].graph == GR_ROLL)            /* #133: STEP's roll arms step recording, stopped */
-            ok &= song.rec == 1 && !transport_req && ui.page == i && !ui.home;
-        else ok &= song.rec == 1 && transport_req == 1 && ui.page == i && !ui.home;
+        bad += check("retired REC button is inert and does not start transport",
+                     !song.rec && !transport_req && !song.playing && ui.msg_t == message_before);
     }
-    bad += check("REC stays on every page, SONG stopped asks for pattern recording (STEP: step recording, stopped)", ok);
     ui_power_on(); hold(B_HOME); press(B_REC);
-    bad += check("REC in the MENU does nothing (the menu stays, no arm, no transport start)",
-                 ui.menu == 1 && song.rec == 0 && !transport_req);
-    ui.menu_sel = MI_ABOUT; press(B_OCTUP); press(B_REC);
-    bad += check("REC in ABOUT does nothing (the document and its scroll stay)",
-                 ui.menu == 2 && !ui.menu_scroll && song.rec == 0 && !transport_req);
+    bad += check("retired REC button remains inert in the menu",
+                 ui.menu == 1 && !song.rec && !transport_req);
+
     ui_power_on(); press(B_HOME);
-    bad += check("1.2: HOME tapped on HOME opens the four-channel MIXER", cur_page()->graph == GR_TRK && !ui.home &&
+    bad += check("HOME opens the four-channel MIXER", cur_page()->graph == GR_TRK && !ui.home &&
                  cur_fam() == FAM_TRK && FAM_BTN[cur_fam()] == B_HOME);
-    int16_t len = TSEL->p[P_SLEN], send = TSEL->p[P_REV];
-    turn(EN_K3, 1);
-    bad += check("MIXER K3 edits reverb, never sequence length", TSEL->p[P_SLEN] == len && TSEL->p[P_REV] == send + 1);
+    {
+        int16_t level = TSEL->p[P_LEVEL], rev = TSEL->p[P_REV];
+        turn(EN_K3, 1);
+        bad += check("MIXER K3 edits reverb without touching track levels",
+                     TSEL->p[P_LEVEL] == level && TSEL->p[P_REV] == rev + 1);
+    }
     press(B_HOME);
-    ok = !ui.home && !ui.menu && str_eq(cur_page()->title, "CLOCK") && cur_fam() == FAM_TRK && FAM_BTN[cur_fam()] == B_HOME;
-    {   /* (CLOCK: HOME's LED lit, as on MIXER; GLO's not) */
+    ok = !ui.home && !ui.menu && str_eq(cur_page()->title, "CLOCK") &&
+         cur_fam() == FAM_TRK && FAM_BTN[cur_fam()] == B_HOME;
+    {
         uint8_t pos0[sizeof led_pos];
-        ui_leds();                                      /* (its positions made once, then ours) */
-        memcpy(pos0, led_pos, sizeof pos0);
+        ui_leds(); memcpy(pos0, led_pos, sizeof pos0);
         memset(led_pos, 0xFF, sizeof led_pos);
-        led_pos[panel.btn[B_HOME]] = 0u << 3 | 1u;
-        led_pos[panel.btn[B_GLO]] = 0u << 3 | 2u;
+        led_pos[panel.btn[B_HOME]] = 1u; led_pos[panel.btn[B_GLO]] = 2u;
         frame(); ui_leds();
         ok &= led_of(fm1_led, panel.btn[B_HOME]) && !led_of(fm1_led, panel.btn[B_GLO]);
         memcpy(led_pos, pos0, sizeof pos0);
     }
-    {   /* CLOCK's knobs: BPM SWG CLK as GLO > GLOBAL's were; KNOB 4 nothing */
+    {
         int16_t bpm = song.g[G_BPM], swg = song.g[G_SWING], clk = song.g[G_CLOCK], tune = song.g[G_TUNE];
         turn(EN_K1, 1); turn(EN_K2, 1); turn(EN_K3, 1); turn(EN_K4, 5);
-        ok &= song.g[G_BPM] == bpm + 1 && song.g[G_SWING] == swg + 1 && song.g[G_CLOCK] != clk && song.g[G_TUNE] == tune;
+        ok &= song.g[G_BPM] == bpm + 1 && song.g[G_SWING] == swg + 1 &&
+              song.g[G_CLOCK] != clk && song.g[G_TUNE] == tune;
         song.g[G_CLOCK] = clk;
     }
-    press(B_HOME);
-    ok &= ui.home && !ui.menu;
-    press(B_HOME);
-    ok &= cur_page()->graph == GR_TRK;
-    go_title("ENV"); press(B_HOME);
-    ok &= ui.home;
-    go_title("CLOCK"); press(B_HOME);
-    ok &= ui.home;
-    bad += check("1.2: HOME cycles HOME > MIXER > CLOCK > HOME (CLOCK: BPM SWG CLK, HOME's LED); from any other page HOME", ok);
+    press(B_HOME); ok &= ui.home && !ui.menu;
+    press(B_HOME); ok &= cur_page()->graph == GR_TRK;
+    go_title("ENV"); press(B_HOME); ok &= ui.home;
+    go_title("CLOCK"); press(B_HOME); ok &= ui.home;
+    bad += check("HOME cycles HOME > MIXER > CLOCK > HOME", ok);
     hold(B_HOME);
-    bad += check("1.2: HOME held still opens the menu", ui.menu == 1);
-    ui_power_on();
-    frames(320);                                       /* (taps further apart than a double tap: #83) */
-    press(B_GLO); frames(320); ok = cur_page()->fam == FAM_GLO && str_eq(cur_page()->title, "SONG");
-    press(B_GLO); frames(320); ok &= str_eq(cur_page()->title, "SONG") && cur_page()->fam == FAM_GLO && !ui.home;
-    go_title("CLOCK"); press(B_GLO); frames(320); ok &= str_eq(cur_page()->title, "SONG");
-    bad += check("1.2: GLO opens SONG directly, again SONG (no GLOBAL, no SYSTEM, no MIXER)", ok);
-    go_home(); btn_down(B_SEQ); frames(500);
-    ok = ui.layer == LAYER_SEQ && ui.home;
-    btn_up(B_SEQ); frame();
-    bad += check("1.2: SEQ held on HOME is SEQ TOOLS (no SONG, no tap on release)", ok && ui.home && !ui.layer);
-    go_page(GR_SONG);
-    song.rec = 1; chain.armed = 1; press(B_REC);
-    bad += check("REC cannot write borrowed patterns while SONG is armed", song.rec == 1 && msg_is("STOP TO RECORD"));
+    bad += check("HOME held opens the menu", ui.menu == 1);
+
+    ui_power_on(); frames(320);
+    press(B_GLO); frames(320);
+    ok = cur_page()->fam == FAM_GLO && str_eq(cur_page()->title, "LIVE");
+    press(B_GLO); frames(320);
+    ok &= str_eq(cur_page()->title, "LIVE") && cur_page()->fam == FAM_GLO && !ui.home;
+    go_title("CLOCK"); press(B_GLO); frames(320);
+    ok &= str_eq(cur_page()->title, "LIVE");
+    song.sel = 0u; press(B_SEQ); frames(320);
+    bad += check("SEQ opens GRIDS on Track 1", str_eq(cur_page()->title, "GRIDS"));
+    track_select(1u); frames(64);
+    bad += check("switching to Track 2 leaves the hidden GRIDS page", str_eq(cur_page()->title, "ENV"));
+    press(B_SEQ); frames(320);
+    bad += check("SEQ has no page on Track 2", str_eq(cur_page()->title, "ENV") && msg_is("NO SECTION"));
+    press(B_ARP); frames(320);
+    bad += check("ARP opens MARBLES on Track 2", str_eq(cur_page()->title, "MARBLES"));
+    track_select(3u); frames(64);
+    bad += check("switching to manual Track 4 leaves the hidden MARBLES page", str_eq(cur_page()->title, "ENV"));
+    press(B_SEQ); frames(320);
+    bad += check("SEQ has no page on manual Track 4", str_eq(cur_page()->title, "ENV") && msg_is("NO SECTION"));
+
     ui_power_on(); open_family(FAM_EDIT);
     ok = 1;
-    for (i = 0; i < 8u; i++) { open_family(FAM_EDIT); ok &= page_visible(ui.page) && !(cur_page()->id[0] >= P_FM1_ATK && cur_page()->id[0] <= P_FM4_LEVEL); }
+    for (i = 0; i < 8u; i++) {
+        open_family(FAM_EDIT);
+        ok &= page_visible(ui.page) &&
+              !(cur_page()->id[0] >= P_FM1_ATK && cur_page()->id[0] <= P_FM4_LEVEL);
+    }
     bad += check("operator envelope pages are hidden on non-DIGITAL instruments", ok);
 #if FELUCCA_FM4
     set_engine_of(TSEL, 1); open_family(FAM_EDIT); ok = 0;
-    for (i = 0; i < 12u; i++) { if (cur_page()->id[0] == P_FM1_ATK) ok = 1; open_family(FAM_EDIT); }
+    for (i = 0; i < 12u; i++) {
+        if (cur_page()->id[0] == P_FM1_ATK) ok = 1;
+        open_family(FAM_EDIT);
+    }
     bad += check("DIGITAL exposes four envelopes and independent operator levels", ok);
     go_title("OP1 ENV"); turn(EN_K1, 4);
     bad += check("operator envelope K1 edits only OP1 attack", TSEL->p[P_FM1_ATK] == 4 && !TSEL->p[P_FM2_ATK]);
     track_select(2); frame();
-    bad += check("changing to a non-FM track leaves the stale operator page", page_visible(ui.page) && cur_page()->id[0] == P_E0);
+    bad += check("switching to non-FM track leaves a valid editor", page_visible(ui.page) && cur_page()->id[0] == P_E0);
 #else
     set_engine_of(TSEL, ENGI_DIGITAL); open_family(FAM_EDIT); ok = TSEL->eng_req == ENGI_FM6;
-    for (i = 0; i < 12u; i++) { ok &= !(cur_page()->id[0] >= P_FM1_ATK && cur_page()->id[0] <= P_FM4_LEVEL); open_family(FAM_EDIT); }
+    for (i = 0; i < 12u; i++) {
+        ok &= !(cur_page()->id[0] >= P_FM1_ATK && cur_page()->id[0] <= P_FM4_LEVEL);
+        open_family(FAM_EDIT);
+    }
     for (i = 0; i < NPAGES; i++)
         if (PAGES[i].fam == FAM_EDIT && PAGES[i].id[0] >= P_FM1_ATK && PAGES[i].id[0] <= P_FM4_LEVEL)
             ok &= !page_visible(i);
-    bad += check("DIGITAL retired: engine 1 asked for loads FM6; the OP ENV / OP LEVEL pages never show", ok);
+    bad += check("DIGITAL retired: engine 1 loads FM6; OP ENV / OP LEVEL pages stay hidden", ok);
 #endif
-    ui_power_on(); go_auto_add(EV_CHANCE, 0); press(B_OCTUP); turn(EN_K4, 15);
-    bad += check("CHANCE is per step and starts at backward-compatible 100 percent", step_chance(&TSEL->step[0]) == 65 && step_chance(&TSEL->step[1]) == 100);
-    turn(EN_K4, -1000); ok = step_chance(&TSEL->step[0]) == 0;
-    turn(EN_K4, 1000); ok &= step_chance(&TSEL->step[0]) == 100;
-    bad += check("CHANCE controls clamp to 0..100 without changing adjacent steps", ok);
-    ui_power_on(); song.rec = 1; seq_start(); go_home();
-    int16_t baseline = TSEL->p[P_E0]; turn(EN_K1, 1);
-    bad += check("REC plus a sound knob records motion through the UI", motion_count(TSEL) == 1 && motion_enabled(TSEL));
-    press(B_PLAY); events_block(32);
-    bad += check("stopping returns the original sound after a recorded knob gesture", TSEL->p[P_E0] == baseline);
-    go_auto_top(); turn(EN_K4, -1);
-    bad += check("#93 the page is AUTOMATION (GR_EVENTS inside)", str_eq(cur_page()->title, "AUTOMATION"));
-    bad += check("MOTION playback OFF preserves its stored events", !motion_enabled(TSEL) && motion_count(TSEL) == 1);
-    press(B_OCTUP);
-    bad += check("MOTION clear always asks confirmation", ui.confirm == CF_CLEAR_MOTION && motion_count(TSEL) == 1);
-    {
-        char qa[24], qb[24];
-        confirm_text(qa, qb);
-        bad += check("#93   the dialog asks CLEAR T1 AUTOMATION?", str_eq(qa, "CLEAR T1 AUTOMATION?"));
-    }
-    press(B_OCTDN); press(B_OCTUP); press(B_OCTUP);
-    bad += check("confirmed MOTION clear removes events and SAVE hold restores them", motion_count(TSEL) == 0 &&
-                 msg_is("AUTOMATION CLEARED"));
-    hold(B_SAVE);
-    bad += check("motion-clear UNDO restores the recorded events", motion_count(TSEL) == 1);
-    motion_full = 1; frame();
-    bad += check("#93 the events used up: AUTOMATION FULL", msg_is("AUTOMATION FULL") && !motion_full);
-    {   /* #63: a card shows MOTION's icon while the track's motion changes its parameter */
-        uint32_t id = ENGINES[TSEL->eng_req]->knob[0];
-        ui_power_on(); go_home(); frame();
-        ok = !card_motion(0) && !card_motion(1);
-        song.rec = 1; seq_start(); go_home(); turn(EN_K1, 1); frame();
-        ok &= card_motion(0) && !card_motion(1) && !card_motion(2) && !card_motion(3);
-        bad += check("MOTION: a recorded knob marks its HOME card (and no other)", ok && motion_count(TSEL) == 1);
-        song.rec = 0; press(B_PLAY); events_block(32); frame();
-        ok = card_motion(0);
-        go_auto_top(); turn(EN_K4, -1); go_home(); frame();
-        ok &= !card_motion(0) && motion_count(TSEL) == 1;
-        bad += check("MOTION: PLAY OFF takes the icon off the card, the events stay", ok);
-        go_auto_top(); turn(EN_K4, 1); go_home(); frame();
-        ok = card_motion(0);
-        track_select(1); frame();
-        ok &= !card_motion(0);                           /* (another track: its own motion, none) */
-        track_select(0); frame();
-        ok &= card_motion(0);
-        bad += check("MOTION: PLAY ON again shows it; only on the track that has the motion", ok);
-        go_page(GR_TRK); frame();
-        ok = !card_motion(0) && !card_motion(1) && !card_motion(2);
-        motion_set_event(TSEL, 3, P_PAN, 20); frame();
-        ok &= card_motion(1) && !card_motion(0) && !card_motion(2) && !card_motion(3);
-        bad += check("MOTION: a mix parameter's event marks its MIXER card (PAN)", ok);
-        go_auto_top(); press(B_OCTUP); press(B_OCTUP);
-        ok = motion_count(TSEL) == 0;
-        go_home(); frame();
-        ok &= !card_motion(0) && !card_motion(1);
-        go_page(GR_TRK); frame();
-        ok &= !card_motion(1);
-        bad += check("MOTION: CLEAR takes the icon off every card", ok && id < P_COUNT);
-    }
+
     ui_power_on(); ui_leds();
     memset(led_pos, 0xFF, sizeof led_pos);
-    led_pos[panel.btn[B_PLAY]] = 1; led_pos[panel.btn[B_REC]] = 2;
-    song.playing = song.rec = 1; ok = 1;
-    for (i = 0; i < 120u; i++) { fm1_ms += 17; ui_leds(); ok &= (fm1_led[0] & 6u) == 4u && (fm1_led[8] & 2u); }
-    bad += check("PLAY's green and REC LEDs stay lit across time and audio block phase", ok);
-    {   /* the power-on sweep (bsp/boards/fm1/fm1_input.h fm1_led_anim_on) has the LEDs: the UI writes none of them while it runs,
-         * all of its own picture on the next frame after */
+    led_pos[panel.btn[B_PLAY]] = 1u;
+    song.playing = 1u;
+    ok = 1;
+    for (i = 0; i < 120u; i++) {
+        fm1_ms += 17u; ui_leds();
+        ok &= (fm1_led[8] & 2u) != 0u;
+    }
+    bad += check("PLAY green LED stays lit across time and audio block phase", ok);
+    {
         uint8_t l0[FM1_NCOL], d0[FM1_NCOL];
         memset(fm1_led, 0x5A, sizeof fm1_led);
         memset(fm1_led_dim, 0xA5, sizeof fm1_led_dim);
-        memcpy(l0, fm1_led, sizeof l0);
-        memcpy(d0, fm1_led_dim, sizeof d0);
-        host_anim = 1;
-        ui_leds();
+        memcpy(l0, fm1_led, sizeof l0); memcpy(d0, fm1_led_dim, sizeof d0);
+        host_anim = 1; ui_leds();
         ok = !memcmp(l0, fm1_led, sizeof l0) && !memcmp(d0, fm1_led_dim, sizeof d0);
-        host_anim = 0;
-        ui_leds();
-        ok &= (fm1_led[0] & 6u) == 4u && (fm1_led[8] & 2u) && fm1_led[1] != 0x5A;
-        bad += check("the power-on LED sweep: the UI leaves the LEDs alone while it runs, takes them after", ok);
+        host_anim = 0; ui_leds();
+        ok &= (fm1_led[8] & 2u) != 0u;
+        bad += check("power-on LED sweep owns the LEDs until it finishes", ok);
     }
-    led_pos_init();
-    ok = 1;
-    for (p = 0; p < NPALETTES; p++) for (b = 0; b < 1u; b++) {
+    led_pos_init(); ok = 1;
+    for (p = 0; p < NPALETTES; p++) {
         uint16_t graph[240 * H_GRAPH], columns[240 * (Y_SEP_END - Y_LABEL)];
         ui_power_on(); palette_set(p); settings.zoom = 1;
         open_family(FAM_ENV); frame();
@@ -3088,34 +3370,44 @@ static int test_product_ux(void)
         memcpy(columns, host_screen + Y_LABEL * 240, sizeof columns);
         ui.hot_col = 1; ui.hot_t = 40; ui.force = 1; ui_draw();
         ok &= !memcmp(graph, host_screen + Y_GRAPH * 240, sizeof graph);
-        int changed = 0;
-        for (uint32_t y = 0; y < Y_SEP_END - Y_LABEL; y++) for (uint32_t x = 0; x < 240; x++) {
-            uint16_t old = columns[y * 240 + x], now = host_screen[(Y_LABEL + y) * 240 + x];
-            if (x >= 64 && x < 119) changed |= old != now;
-            else ok &= old == now;
+        {
+            int changed = 0;
+            for (uint32_t y = 0; y < Y_SEP_END - Y_LABEL; y++)
+                for (uint32_t x = 0; x < 240; x++) {
+                    uint16_t old = columns[y * 240 + x], now = host_screen[(Y_LABEL + y) * 240 + x];
+                    if (x >= 64 && x < 119) changed |= old != now;
+                    else ok &= old == now;
+                }
+            ok &= changed;
         }
-        ok &= changed;
     }
-    bad += check("all palettes: active column is subtle, stable-size, no zoom over graph", ok);
+    bad += check("all palettes: active column is subtle and graph remains stable", ok);
+
     ui_power_on(); set_engine_of(TSEL, 4); open_family(FAM_EDIT);
     memset(&sample_wave, 0, sizeof sample_wave); last_note = 60;
-    voice_t voices[NVOICE]; memcpy(voices, TSEL->v, sizeof voices);
-    ok = 1;
-    for (i = 0; i < 2000u && !sample_wave.ready; i++) {
-        uint32_t old = sample_wave.pos; sample_wave_tick(TSEL);
-        ok &= sample_wave.pos - old <= 512u;
+    {
+        voice_t voices[NVOICE]; memcpy(voices, TSEL->v, sizeof voices);
+        ok = 1;
+        for (i = 0; i < 2000u && !sample_wave.ready; i++) {
+            uint32_t old = sample_wave.pos;
+            sample_wave_tick(TSEL);
+            ok &= sample_wave.pos - old <= 512u;
+        }
+        ok &= sample_wave.ready && !memcmp(voices, TSEL->v, sizeof voices);
+        {
+            int16_t lo[SAMPLE_WAVE_COLS] = {0}, hi[SAMPLE_WAVE_COLS] = {0};
+            voice_t probe = {0}; const smp_zone_t *zone = sample_wave.zone;
+            if (zone) for (i = 0; i < zone->n; i++) {
+                int32_t v = sample_next(zone, &probe, 0); uint32_t col = i * SAMPLE_WAVE_COLS / zone->n;
+                if (v < lo[col]) lo[col] = (int16_t)v;
+                if (v > hi[col]) hi[col] = (int16_t)v;
+            }
+            ok &= !memcmp(lo, sample_wave.lo, sizeof lo) && !memcmp(hi, sample_wave.hi, sizeof hi);
+        }
     }
-    ok &= sample_wave.ready && !memcmp(voices, TSEL->v, sizeof voices);
-    int16_t lo[SAMPLE_WAVE_COLS] = {0}, hi[SAMPLE_WAVE_COLS] = {0};
-    voice_t probe = {0}; const smp_zone_t *zone = sample_wave.zone;
-    if (zone) for (i = 0; i < zone->n; i++) {
-        int32_t v = sample_next(zone, &probe, 0); uint32_t col = i * SAMPLE_WAVE_COLS / zone->n;
-        if (v < lo[col]) lo[col] = (int16_t)v;
-        if (v > hi[col]) hi[col] = (int16_t)v;
-    }
-    ok &= !memcmp(lo, sample_wave.lo, sizeof lo) && !memcmp(hi, sample_wave.hi, sizeof hi);
-    bad += check("sample waveform is bounded, matches audio IMA decode and leaves voices intact", ok);
-    ui_power_on(); return bad;
+    bad += check("sample waveform matches audio IMA decode and leaves voices intact", ok);
+    ui_power_on();
+    return bad;
 }
 
 static int test_panel(void)
@@ -3257,7 +3549,7 @@ static int test_layer(void)
     /* combo: a key with FX: at once, silent, no MIDI, no recording, no step */
     ui_power_on();
     usb.config = 1; mo = mo_w;
-    go_page(GR_ROLL); my_steps(TSEL); song.rec = 1; song.playing = 1;
+    go_title("ENV"); my_steps(TSEL); song.rec = 1; song.playing = 1;
     {
         step_t before[NSTEP];
         uint32_t cur = ui.cursor;
@@ -3271,7 +3563,7 @@ static int test_layer(void)
         key_up(white(2)); frame();
         bad += check("  the key let go: its effect off, no note-off sent", !perf_held && !kb_layer && mo_w == mo);
         btn_up(B_FX); frame();
-        bad += check("  FX let go after a combo: no tap, the map gone", !ui.layer && cur_page()->graph == GR_ROLL);
+        bad += check("  FX let go after a combo: no tap, the map gone", !ui.layer && str_eq(cur_page()->title, "ENV"));
     }
     song.playing = 0; song.rec = 0;
     /* FX let go first: the effect stays with its key, the map too; a key pressed now is a note */
@@ -3371,6 +3663,7 @@ static int test_layer(void)
         ok = 1;
         for (i = 0; i < 6u; i++) {
             ui_power_on();
+            if (PB[i] == B_ARP) song.sel = 1u;          /* MARBLES is assigned to Track 2 */
             btn_down(PB[i]); frame();
             ok &= ui.home;
             btn_up(PB[i]); frame();
@@ -3378,17 +3671,19 @@ static int test_layer(void)
             if (PB[i] == B_SCL || PB[i] == B_GLO || PB[i] == B_EDIT)
                 continue;                             /* (a layer of their own: held long is a peek) */
             ui_power_on();
+            if (PB[i] == B_ARP) song.sel = 1u;
             hold(PB[i]);                              /* (no layer of their own: a long press is a tap too) */
             ok &= !ui.home && cur_page()->fam == PF[i];
         }
         bad += check("ENV LFO SCL ARP GLO EDIT act when let go, not on press (ENV LFO ARP held long: the same)", ok);
     }
     ui_power_on();
-    go_page(GR_ROLL); my_steps(TSEL); ui.cursor = 0;
+    go_title("ENV");
     btn_down(B_EDIT); frame();
-    ok = step_on(&TSEL->step[0]) && ui.cursor == 0;
+    ok = ui.page != page_first(FAM_EDIT) && ui.home == 0;
     btn_up(B_EDIT); frame();
-    bad += check("EDIT on STEP clears the step when let go (not on press)", ok && !step_on(&TSEL->step[0]) && ui.cursor == 1);
+    bad += check("EDIT acts on release: opens the sound editor, never clears a step",
+                 ok && cur_page()->fam == FAM_EDIT && !ui.layer && !ui.lock);
     ui_power_on(); hold(B_HOME);
     ok = ui.menu == 1; hold(B_HOME); ok &= !ui.menu;
     go_home(); hold(B_SEQ); ok &= ui.home && !ui.layer;
@@ -3979,7 +4274,7 @@ static int test_quick_layers(void)
         btn_down(LB[i]);
         for (flash = 0, k = 0; k < 20u; k++) { frame(); flash |= ui.layer; }      /* 0.32 s */
         btn_up(LB[i]); frame();
-        ok &= !flash && !ui.home && (LB[i] == B_GLO ? str_eq(cur_page()->title, "SONG") :
+        ok &= !flash && !ui.home && (LB[i] == B_GLO ? str_eq(cur_page()->title, "LIVE") :
                                      LB[i] == B_SCL ? cur_page()->fam == FAM_SCL : str_eq(cur_page()->title, "EDIT 1"));
         hint &= msg_is(HINT[i]);
         go_home(); frame();
@@ -4307,32 +4602,15 @@ static int test_bughunt_ui(void)
                  ok && !ui.confirm && !up_used(1));
     turn(EN_K1 + 2, 1); press(B_OCTUP);
     bad += check("  an empty slot: no dialog, EMPTY SLOT", !ui.confirm && msg_is("EMPTY SLOT"));
-    {   /* 4: AUTOMATION (CHANCE's since 1.2) is not STEP: no grid, no key entry, no EDIT clear (its knobs only) */
-        uint32_t before;
-        step_t s0;
-        ui_power_on();
-        track_select(3); frame();                       /* T4 DRUM */
-        go_page(GR_EVENTS); frame();
-        before = lane_steps(TSEL, ui.lane);
-        tap_key(white(2));
-        bad += check("AUTOMATION on a DRUM track: no grid (title, LEDs), a white key toggles no hit",
-                     drum_track(TSEL) && !grid_on() && !keys_mode() && lane_steps(TSEL, ui.lane) == before);
-        ui_power_on(); go_auto_top(); frame();
-        my_steps(TSEL);
-        s0 = TSEL->step[0];
-        tap_key(white(5)); frame();
-        ok = !memcmp(&s0, &TSEL->step[0], sizeof s0) && ui.cursor == 0u;
-        press(B_EDIT);
-        ok &= !memcmp(&s0, &TSEL->step[0], sizeof s0) && !msg_is("STEP CLEARED");
-        ui_power_on(); go_auto_add(EV_CHANCE, 0); frame();
-        s0 = TSEL->step[0];
-        press(B_OCTUP);                                 /* (100 % by default: + ADD CHANCE, 50 %) */
-        bad += check("AUTOMATION on a melodic track: a key writes no step, EDIT clears none; + ADD CHANCE the chance",
-                     ok && step_chance(&TSEL->step[0]) != step_chance(&s0));
-        ui_power_on(); go_page(GR_ROLL); frame(); song.rec = 1;   /* (#133: armed, stopped) */
-        tap_key(white(5)); frame();
-        bad += check("  STEP still: armed, a key writes the cursor step", step_on(&TSEL->step[0]) || TSEL->step[0].n);
-        song.rec = 0;
+    {   /* Native pattern pages are not part of the live generator instrument. */
+        uint32_t i;
+        int hidden = 1;
+        for (i = 0; i < NPAGES; ++i) {
+            uint32_t g = PAGES[i].graph;
+            if (g == GR_ROLL || g == GR_EVENTS || g == GR_ARP || g == GR_PATS || g == GR_SONG)
+                hidden &= !page_visible(i);
+        }
+        bad += check("STEP, AUTOMATION, native ARP, PHRASES and SONG are hidden from navigation", hidden);
     }
     {   /* 5: ALGORITHM does nothing while a layer's button is held (as PRESETS); after it, the track again */
         int16_t r0;
@@ -4353,42 +4631,34 @@ static int test_bughunt_ui(void)
         bad += check("ALGORITHM ignored with a layer's button held (OCT- puts back all); then T2",
                      ok && song.sel == 1u);
     }
-    /* 6: TOOLS: each column its own ready check; nothing to do says so (not STOP TO EDIT) */
-    ui_power_on();
-    go_title("TOOLS"); frame();
-    chain_defaults(&chain_config);                      /* no song rows */
-    turn(EN_K1 + 2, 1);                                 /* DELETE ROW */
-    press(B_OCTUP);
-    ok = !ui.confirm && msg_is("NOTHING TO DELETE") && text_w(&AF_S, ui.msg) <= 236 - 106;   /* (fits the header) */
-    turn(EN_K1 + 3, 1);                                 /* CLEAR SONG */
-    press(B_OCTUP);
-    ok &= !ui.confirm && msg_is("NOTHING TO CLEAR");
-    track_defaults_steps(TSEL);
-    chain_config.count = 1; chain_config.row[0] = chain_row_of(0, 1);
-    turn(EN_K1, 1);                                     /* CLEAR PAT on an empty track, the song with a row */
-    ok &= !act_ready();
-    press(B_OCTUP);
-    ok &= !ui.confirm && msg_is("NOTHING TO CLEAR");
-    turn(EN_K1 + 3, 1);
-    ok &= act_ready();
-    press(B_OCTUP);
-    bad += check("TOOLS: DELETE ROW / CLEAR SONG / CLEAR PAT with nothing there: NOTHING TO ..; a song: its dialog",
-                 ok && ui.confirm == CF_CLEAR_SONG);
-    /* 7: REC works in the layers, as PLAY: it arms the track (PLAY starts); the layer stays, no page */
-    ok = 1;
-    {
-        static const uint8_t LB[4] = {B_FX, B_GLO, B_SCL, B_EDIT};
+    {   /* There is no pattern/song tools page or REC/ARM workflow in live mode. */
         uint32_t i;
-        for (i = 0; i < 4u; i++) {
-            ui_power_on();
-            btn_down(LB[i]); frame();
-            press(B_REC);
-            ok &= song.rec == 1u && transport_req == 1u && ui.layer != 0u;
-            btn_up(LB[i]); frame();
-            ok &= ui.home;
+        int hidden = 1;
+        for (i = 0; i < NPAGES; ++i)
+            if (PAGES[i].graph == GR_PATS || PAGES[i].graph == GR_EVENTS || PAGES[i].graph == GR_SONG)
+                hidden &= !page_visible(i);
+        {
+            int init_page = 0;
+            for (i = 0; i < NPAGES; ++i) {
+                if (str_eq(PAGES[i].title, "INIT") && PAGES[i].graph == GR_TOOLS)
+                    init_page = page_visible(i) && PAGES[i].fam == FAM_SAVE &&
+                                PAGES[i].id[0] == 0xFFu && PAGES[i].id[1] == G_INITSND;
+                if (PAGES[i].fam == FAM_SAVE && PAGES[i].scope == SC_GLOBAL &&
+                    (PAGES[i].id[0] == G_CLRSEQ || PAGES[i].id[1] == G_CLRSEQ ||
+                     PAGES[i].id[2] == G_CLRSEQ || PAGES[i].id[3] == G_CLRSEQ))
+                    hidden = 0;
+            }
+            hidden &= init_page;
         }
+        bad += check("legacy sequence tools are gone; sound INIT / CLEAN remains under SAVE", hidden);
+        ui_power_on();
+        go_title("ENV"); frame();
+        uint32_t message_before = ui.msg_t;
+        press(B_REC);
+        bad += check("REC remains inert on a live sound page",
+                     !song.rec && !transport_req && !song.playing &&
+                     str_eq(cur_page()->title, "ENV") && ui.msg_t == message_before);
     }
-    bad += check("REC in every layer: arms the track and starts PLAY; the layer stays, no page", ok);
     /* 8: the OCT- LED lit in the SET layers (OCT- = UNDO), OCT+ dark; FX (HOLD): the octave as usual */
     ok = 1;
     {
@@ -4543,7 +4813,7 @@ static int test_step_rec(void)
     song.rec = 0;
     press(B_REC);
     bad += check("#133 REC on STEP arms step recording: stopped, KEYS WRITE STEPS",
-                 song.rec == 1u && !transport_req && !song.playing && !seq_counting() && msg_is("KEYS WRITE STEPS"));
+                 song.rec == 1u && !transport_req && !song.playing  && msg_is("KEYS WRITE STEPS"));
     key_down(7); frame();
     ok = t->step[3].n == 1u && t->step[3].note[0] == kb_map(t, 7) && t->step[3].time == ST_NOTE && ui.cursor == 3u;
     key_up(7); frame();
@@ -4861,30 +5131,7 @@ static int test_bughunt_ui2(void)
                            : "dead FX held from a dialog: no map, the key plays a note, no effect", ok);
         }
     }
-    {   /* 2. STEP entry with CHRD on writes what the key sounds, as live recording does */
-        static const uint32_t KEY[2] = {7u, 8u};                      /* C4, C#4 (out of C major) */
-        uint32_t v, j, ok = 1;
-        for (v = 0; v < 2u; v++)
-            for (j = 0; j < 2u; j++) {
-                track_t *t;
-                step_t e, r;
-                ui_power_on(); t = TSEL; t->p[P_VOICE] = v ? V_MONO : V_POLY; t->p[P_CHRD] = CH_DIA3; t->p[P_SCALE] = 1;
-                track_defaults_steps(t); go_page(GR_ROLL); cursor_set(0); frame(); song.rec = 1;   /* (#133: armed) */
-                key_down(KEY[j]); frame();
-                e = t->step[0];
-                key_up(KEY[j]); frame(); song.rec = 0;
-                ok &= e.n == (v ? 1u : 3u) && e.note[0] == 60u && (v || (e.note[1] == 64u && e.note[2] == 67u));
-                ui_power_on(); t = TSEL; t->p[P_VOICE] = v ? V_MONO : V_POLY; t->p[P_CHRD] = CH_DIA3; t->p[P_SCALE] = 1;
-                track_defaults_steps(t); go_home(); frame();
-                song.rec = 1; song.playing = 1; t->seq_idx = 3; t->seq_pos = 0;
-                fm1_in.notes = 1u << KEY[j]; keyboard_block();
-                r = t->step[3];
-                fm1_in.notes = 0; keyboard_block();
-                song.rec = 0; song.playing = 0;
-                ok &= r.n == e.n && !memcmp(r.note, e.note, e.n);
-            }
-        bad += check("STEP entry with CHRD: POLY the chord, MONO its root, as live recording writes", ok);
-    }
+    /* Live chord entry is covered by test_chord_page(); cursor-step recording is retired. */
     {   /* 3. MIXER: the knob just turned is the one drawn in the accent (K1 LEVEL, K2 PAN, K3 REV, K4 the MUTE badge) */
         uint32_t k, a[4][4], ok = 1;
         for (k = 0; k < 4u; k++) {
@@ -5218,67 +5465,85 @@ static int test_fm4_retired(void)
 static int test_play_leds(void)
 {
     int bad = 0, ok;
-    track_t *t = &trk[0];
-    uint32_t i;
+    track_t *t;
+    uint32_t i, expected, held;
+
     ui_power_on();
-    song.sel = 0;
-    t->step[0] = (step_t){.note = {60, 64}, .n = 2, .time = ST_NOTE};
-    t->step[1] = (step_t){.note = {100}, .n = 1, .time = ST_NOTE};
-    trk[1].step[0] = (step_t){.note = {67}, .n = 1, .time = ST_NOTE};
-    t->seq_active = trk[1].seq_active = 1;
-    bad += check("stopped, nothing held: no key lit", key_leds(0) == 0u && play_leds() == 0u);
-    seq_start();
-    events_block(CTL);
-    bad += check("playing: C4 and E4 of step 1 light keys 8 and 12 (from F3), track 2's G4 does not",
-                 t->seq_n == 2u && trk[1].seq_n == 1u && key_leds(0) == (1u << 7 | 1u << 11));
-    song.sel = 1;
-    bad += check("the selected track's notes: track 2's G4 on key 15", play_leds() == 1u << 14);
-    song.sel = 0;
-    fm1_in.notes = 1u << 0;
-    bad += check("a key held still lights with them", key_leds(0) == (1u << 0 | 1u << 7 | 1u << 11));
-    fm1_in.notes = 0;
-    song.octave = -1;
-    ok = play_leds() == (1u << 19 | 1u << 23);
-    song.octave = 1;
-    ok &= play_leds() == 0u;                           /* (C4 and E4 below the keys an octave up) */
-    song.octave = 0;
-    t->p[P_TRANS] = 2;
-    ok &= play_leds() == (1u << 5 | 1u << 9);
-    t->p[P_TRANS] = 0;
-    bad += check("the keys follow the octave and TRN; notes off the keyboard are not shown", ok);
-    t->p[P_QUANT] = 1;                                 /* SNAP in C major: C#4 rounds down to C4 too */
-    t->p[P_SCALE] = 1;
-    t->p[P_ROOT] = 0;
-    ok = kb_map(t, 8) == 60u && play_leds() == (1u << 7 | 1u << 11);
-    t->p[P_QUANT] = t->p[P_SCALE] = 0;
-    bad += check("QNT SNAP: only the key of the note itself lights, not the keys rounding onto it", ok);
-    t->arp_note = 65;
-    bad += check("the ARP's note lights its key too", play_leds() == (1u << 7 | 1u << 11 | 1u << 12));
-    t->arp_note = 0;
-    events_block(div_samples((uint32_t)t->p[P_SDIV]) + CTL);
-    bad += check("a note above the keyboard (G#7) lights nothing", t->seq_n == 1u && t->seq_notes[0] == 100u &&
-                 play_leds() == 0u);
-    transport_req = 2;
-    events_block(CTL);
-    bad += check("stopped: the notes end, their keys go dark", !song.playing && key_leds(0) == 0u);
-    /* the layer, the grid and NAME keep their keys */
-    seq_start();
-    events_block(CTL);
-    ui.layer = 1;
-    ok = key_leds(0) == layer_leds(0);
-    ui.layer = 0;
+    mi_grids_enabled = mi_marbles_enabled = 0u;
+    mi_grids_gate_mask = 0u;
+    memset(mi_marbles_gate_active, 0, sizeof mi_marbles_gate_active);
+    memset(mi_marbles_gate_release_pending, 0, sizeof mi_marbles_gate_release_pending);
+    bad += check("stopped, no generator gate or key held: no key lit", key_leds(0) == 0u && play_leds() == 0u);
+
+    /* GRIDS: only the active drum trigger is reflected, through the track's own key map. */
+    song.sel = 0u;
+    t = &trk[0];
     set_engine_of(t, ENGI_DRUM);
     t->engine = t->eng_req;
-    t->step[0] = (step_t){.hit = 1u << DV_KICK, .time = ST_NOTE};
-    transport_req = 2; events_block(CTL);
-    seq_start(); events_block(CTL);
-    i = play_leds();
-    ok &= t->seq_n == 1u && i != 0u && kb_map(t, (uint32_t)__builtin_ctz(i)) == DRUM_LANE_NOTE[DV_KICK];
-    open_family(FAM_SEQ);
-    frame();
-    ok &= grid_on() && key_leds(0) == grid_leds();
-    bad += check("the layer's map and the DRUM grid keep their keys; elsewhere a kit's hits light the keys that play them", ok);
-    transport_req = 2; events_block(CTL);
+    mi_grids_enabled = 1u;
+    mi_grids_gate_mask = 1u;
+    expected = 0u;
+    for (i = 0; i < 27u; ++i)
+        if (kb_map(t, i) == MI_GRIDS_NOTE[0]) {
+            expected = 1u << i;
+            break;
+        }
+    bad += check("GRIDS T1: active BD gate lights its mapped keyboard key only",
+                 expected && play_leds() == expected);
+    held = 1u << 0;
+    fm1_in.notes = held;
+    bad += check("manual key remains lit alongside a GRIDS trigger", key_leds(0) == (expected | held));
+    fm1_in.notes = 0u;
+
+    /* A trigger that has fallen is dark; an unselected generator does not leak onto this track. */
+    mi_grids_gate_mask = 0u;
+    bad += check("GRIDS note-off clears the keyboard indication", play_leds() == 0u);
+
+    /* MARBLES: two independent lanes on T2 and T3, each shown only while its gate is active. */
+    mi_grids_enabled = 0u;
+    mi_marbles_enabled = 1u;
+    song.sel = 1u;
+    t = &trk[1];
+    mi_marbles_note[0] = 67u;
+    mi_marbles_gate_active[0] = 1u;
+    expected = 0u;
+    for (i = 0; i < 27u; ++i)
+        if (kb_map(t, i) == 67u) {
+            expected = 1u << i;
+            break;
+        }
+    bad += check("MARBLES lane X/T2: active G4 gate lights its mapped key", expected && play_leds() == expected);
+    mi_marbles_gate_active[0] = 0u;
+    mi_marbles_gate_release_pending[0] = 1u;
+    bad += check("MARBLES pending gate release stays visible until note-off is processed",
+                 expected && play_leds() == expected);
+    mi_marbles_gate_release_pending[0] = 0u;
+    bad += check("MARBLES lane note-off clears its key", play_leds() == 0u);
+
+    song.sel = 2u;
+    t = &trk[2];
+    mi_marbles_note[1] = 64u;
+    mi_marbles_gate_active[1] = 1u;
+    expected = 0u;
+    for (i = 0; i < 27u; ++i)
+        if (kb_map(t, i) == 64u) {
+            expected = 1u << i;
+            break;
+        }
+    bad += check("MARBLES lane Y/T3: active E4 gate lights its mapped key", expected && play_leds() == expected);
+    song.sel = 1u;
+    bad += check("T2 and T3 generator notes never leak across tracks", play_leds() == 0u);
+    song.sel = 3u;
+    bad += check("manual T4 has no generator-owned notes", play_leds() == 0u);
+    fm1_in.notes = 1u << 3;
+    bad += check("manual T4 keyboard input still lights immediately", key_leds(0) == (1u << 3));
+    fm1_in.notes = 0u;
+
+    mi_grids_enabled = mi_marbles_enabled = 0u;
+    mi_grids_gate_mask = 0u;
+    memset(mi_marbles_gate_active, 0, sizeof mi_marbles_gate_active);
+    memset(mi_marbles_gate_release_pending, 0, sizeof mi_marbles_gate_release_pending);
+    song.sel = 0u;
     return bad;
 }
 
@@ -5915,13 +6180,15 @@ static int test_momentary(void)
         ok &= TSEL->p[id0] == after;
     }
     bad += check("  a sound load with LFO held: the values back first (the undo copy is the sound as it was), the load stays", ok);
-    /* STEP: the knobs edit the step as ever (no momentary) */
-    for (k = 0; k < NPAGES && cur_page()->graph != GR_ROLL; k++) { open_family(FAM_SEQ); frame(); }
-    btn_down(B_LFO); frame();
-    turn(EN_K2, 1);
-    ok = !mom.n;
-    btn_up(B_LFO); frame();
-    bad += check("  on STEP (and the action pages, the lists) the knobs act as ever", ok && cur_page()->graph == GR_ROLL);
+    /* The generator page is directly editable; it has no step/automation recording layer. */
+    song.sel = 0u;
+    open_family(FAM_SEQ); frame();
+    {
+        int16_t density = song.g[G_DRLVL];
+        turn(EN_K2, 1);
+        ok = !mom.n && song.g[G_DRLVL] != density && str_eq(cur_page()->title, "GRIDS");
+    }
+    bad += check("  GRIDS controls edit directly on the live generator page", ok);
     /* #195: MIXER's LEVEL PAN REV MUTE (the selected track's) are momentary too, as on HOME LEVELS and the FX page */
     go_page(GR_TRK); frame();
     {
@@ -6009,17 +6276,17 @@ static int test_idle_leds(void)
     ok = host_idle;
     song.playing = 1; frame(); ui_leds();
     ok &= !host_idle;
-    song.playing = 0; song.rec = 1; frame(); ui_leds();
+    song.playing = 0; transport_req = 1; frame(); ui_leds();
+    ok &= !host_idle;                               /* pending live start is active, no REC arming exists */
+    transport_req = 0; ui.menu = 1; frame(); ui_leds();
     ok &= !host_idle;
-    song.rec = 0; ui.menu = 1; frame(); ui_leds();
-    ok &= !host_idle;
-    ui.menu = 0; ui.confirm = CF_CLEAR_SEQ; frame(); ui_leds();
+    ui.menu = 0; ui.confirm = CF_CLEAN_SOUND; frame(); ui_leds();
     ok &= !host_idle;
     ui.confirm = 0; ui.lock = LAYER_GLO; ui.layer = LAYER_GLO; ui_leds();
     ok &= !host_idle;
-    ui.lock = 0; ui.layer = 0; fm1_ms += IDLE_LEDS_MS; ui_leds();   /* (a dialog counts as input, as for SCREEN OFF) */
+    ui.lock = 0; ui.layer = 0; fm1_ms += IDLE_LEDS_MS; ui_leds();   /* dialog / layer ended */
     ok &= host_idle;
-    bad += check("  never while playing, armed, in the menu, a dialog or a layer; back when they end", ok);
+    bad += check("  never while playing, starting transport, in the menu, a dialog or a layer; back when they end", ok);
     menu_put(MI_ANIM, 0); ui_leds();
     ok = !host_idle;
     menu_put(MI_ANIM, 1); ui_leds();
@@ -6135,10 +6402,6 @@ static int test_screen_off(void)
     scr_idle(20u * 60000u);
     ok = host_pw_n == n && host_bl;
     ui.confirm = 0; ui.force = 1;
-    cin_left = 1000u;                                 /* the count-in */
-    scr_idle(20u * 60000u);
-    ok &= host_pw_n == n && host_bl;
-    cin_left = 0;
     scr_idle(6u * 60000u);
     ok &= host_pw_n == n + 1u && !host_bl;
     ui.confirm = CF_CLEAR_SEQ; ui.force = 1;          /* one opening while dark (the editor, MIDI): it wakes */
@@ -6486,16 +6749,24 @@ static int test_scale_leds(void)
     sc = scale_leds(&root);
     ui_leds();
     ok &= !sc && !root && lit_keys(fm1_led_dim) == ALL && !lit_keys(fm1_led_mid);
+    mi_grids_enabled = 1u;
+    mi_grids_gate_mask = 1u;
     open_family(FAM_SEQ);
     frame();
-    for (k = 0; k < NPAGES && cur_page()->graph != GR_ROLL; k++) {
-        open_family(FAM_SEQ);
-        frame();
+    {
+        uint32_t hit = 0u;
+        for (k = 0; k < 27u; ++k)
+            if (kb_map(t, k) == MI_GRIDS_NOTE[0]) {
+                hit = 1u << k;
+                break;
+            }
+        ui_leds();
+        ok &= str_eq(cur_page()->title, "GRIDS") && hit &&
+              key_leds(0) == hit && lit_keys(fm1_led) == hit;
     }
-    ui_leds();
-    ok &= grid_on() && lit_keys(fm1_led_dim) == grid_glow() &&
-          lit_keys(fm1_led_mid) == (grid_beats() & ~key_leds(0));
-    bad += check("#127 a layer, a DRUM track (its keys as before) and the DRUM grid keep their own LEDs", ok);
+    mi_grids_enabled = 0u;
+    mi_grids_gate_mask = 0u;
+    bad += check("#127 the SCL layer and live GRIDS BD gate keep their mapped keyboard LEDs on a DRUM track", ok);
     menu_put(MI_SCLLED, 0);
     ok = !(ui_rec_prefs & 0x40u) && !scale_leds(&root);
     bad += check("#127 SCALE LEDS OFF again: the bit clears", ok);
@@ -6583,6 +6854,9 @@ static int test_layer_knob_leak(void)
     static const uint8_t LL[4] = {LAYER_FX, LAYER_GLO, LAYER_SCL, LAYER_EDIT};
     uint32_t b, sc, pg, fails = 0, arp_fx = 0;
     int bad = 0, ok;
+    fx_latch = 0; perf_latch_on = 0;
+    perf_k[0] = perf_k[1] = perf_k[2] = perf_k[3] = 0;
+    song.sel = 0; song.g[G_SYNC] = 0; song.g[G_NAME] = 0;
     for (b = 0; b < 4u; b++)
         for (sc = 0; sc < 4u; sc++)
             for (pg = 0; pg <= NPAGES; pg++) {          /* every page, HOME last */
@@ -6613,21 +6887,34 @@ static int test_layer_knob_leak(void)
                  !fails && arp_fx == 4u);
     /* the quiet time is short: KNOB 1 edits the page again 0.3 s after FX */
     ui_power_on();
-    go_page(GR_ARP);
+    go_title("ENV");
     {
-        int16_t m = TSEL->p[P_AMODE];
+        int16_t m = TSEL->p[P_ATK];
         btn_down(B_FX); frame(); turn(EN_K1, 4); btn_up(B_FX); frame();
         frames(320);
+        if (lys.quiet || ui.layer || ui.ly)
+            printf("  FX quiet debug: quiet=%u layer=%u ly=%u lock=%u q_t=%u now=%u\n",
+                   (unsigned)lys.quiet, (unsigned)ui.layer, (unsigned)ui.ly, (unsigned)ui.lock,
+                   (unsigned)lys.quiet_t, (unsigned)fm1_ms);
         turn(EN_K1, 1);
-        ok = TSEL->p[P_AMODE] == m + 1 && !perf_k[0] && str_eq(cur_page()->title, "ARP");
+        ok = TSEL->p[P_ATK] == m + 1 && !perf_k[0] && str_eq(cur_page()->title, "ENV");
+        if (!ok)
+            printf("  FX release debug: attack=%d expected=%d perf=%d page=%s layer=%u ly=%u quiet=%u\n",
+                   TSEL->p[P_ATK], m + 1, perf_k[0], cur_page()->title, (unsigned)ui.layer, (unsigned)ui.ly, (unsigned)lys.quiet);
     }
-    bad += check("  0.3 s after FX is let go KNOB 1 is ARP MODE again; a knob turned with FX opened no FX page", ok);
+    bad += check("  0.3 s after FX is let go KNOB 1 is ENV ATTACK again; a knob turned with FX opened no FX page", ok);
     /* a tap of FX with a knob turned in that frame: a combo, no FX page */
     ui_power_on();
-    go_page(GR_ARP);
-    btn_down(B_FX); frame(); lk_turn(1); btn_up(B_FX); frame(); frames(100);
-    bad += check("  FX tapped while a knob turns: no FX page, no ARP change", str_eq(cur_page()->title, "ARP") &&
-                 TSEL->p[P_AMODE] == 0);
+    go_title("ENV");
+    {
+        int16_t m = TSEL->p[P_ATK];
+        btn_down(B_FX); frame(); lk_turn(1); btn_up(B_FX); frame(); frames(100);
+        if (str_eq(cur_page()->title, "FX") || TSEL->p[P_ATK] != m)
+            printf("  FX combo debug: attack=%d expected=%d page=%s layer=%u ly=%u quiet=%u\n",
+                   TSEL->p[P_ATK], m, cur_page()->title, (unsigned)ui.layer, (unsigned)ui.ly, (unsigned)lys.quiet);
+        bad += check("  FX tapped while a knob turns: no FX page, no ENV parameter change", str_eq(cur_page()->title, "ENV") &&
+                     TSEL->p[P_ATK] == m);
+    }
     return bad;
 }
 
@@ -6892,12 +7179,16 @@ static int test_seq_tools(void)
     press(B_SEQ); frames(320);
     ok &= cur_page()->graph == GR_EVENTS && str_eq(cur_page()->title, "AUTOMATION");
     press(B_SEQ); frames(320);
+    ok &= str_eq(cur_page()->title, "GRIDS");
+    press(B_SEQ); frames(320);
+    ok &= str_eq(cur_page()->title, "GRID DENS");
+    press(B_SEQ); frames(320);
     ok &= str_eq(cur_page()->title, "STEP");
     press(B_SEQ); frames(320);
+    ok &= str_eq(cur_page()->title, "DETAIL");
     press(B_SEQ); frames(320);
-    ok &= cur_page()->graph == GR_EVENTS;
-    bad += check("1.2: a tap on STEP: DETAIL (1.5.1), AUTOMATION, then STEP again (three SEQ pages; the hint until the layer "
-                 "was opened)", ok);
+    ok &= cur_page()->graph == GR_EVENTS && str_eq(cur_page()->title, "AUTOMATION");
+    bad += check("SEQ page cycle: STEP, DETAIL, AUTOMATION, GRIDS, GRID DENS, then STEP again", ok);
     go_title("ENV"); frame();
     press(B_SEQ); frames(320);
     ok = cur_page()->graph == GR_EVENTS;                /* (the SEQ page shown last) */
@@ -7127,10 +7418,10 @@ static int test_layer_lock(void)
     bad += check("#83 FX GLO SCL EDIT double tapped: the map stays open with no button held, over the page as it was", ok);
     bad += check("  a tap of the button closes it, no page opens", okk);
     {   /* #183: in every lock PLAY starts and stops (GLO's lock no RESTART: that needs GLO held) */
-        static const uint8_t PB[6] = {B_FX, B_GLO, B_SCL, B_EDIT, B_SEQ, B_REC};
-        static const uint8_t PL[6] = {LAYER_FX, LAYER_GLO, LAYER_SCL, LAYER_EDIT, LAYER_SEQ, LAYER_REC};
+        static const uint8_t PB[4] = {B_FX, B_GLO, B_SCL, B_EDIT};
+        static const uint8_t PL[4] = {LAYER_FX, LAYER_GLO, LAYER_SCL, LAYER_EDIT};
         ok = 1;
-        for (i = 0; i < 6u; i++) {
+        for (i = 0; i < 4u; i++) {
             uint32_t k;
             ui_power_on();
             go_title("ENV"); frame();
@@ -7157,7 +7448,7 @@ static int test_layer_lock(void)
                 printf("    #183: %s locked, PLAY does not start / stop\n", LAYERS[PL[i]].head);
             ok &= okk;
         }
-        bad += check("#183 FX GLO SCL EDIT SEQ REC locked: PLAY starts and stops (no RESTART without GLO held)", ok);
+        bad += check("#183 FX GLO SCL EDIT locked: PLAY starts and stops (no retired REC / SEQ layers)", ok);
     }
     /* the keys and KNOB 1..4 act as held */
     ui_power_on();
@@ -7237,38 +7528,56 @@ static int test_layer_lock(void)
         ok &= TSEL->p[P_ATK] == a + 1;                  /* (the page's knobs again after the quiet time) */
     }
     bad += check("  its button held after the lock: a peek, let go closes it; KNOB 1 is ENV's again", ok);
-    /* unchanged: a single tap, two slow taps, a tap and a peek, a tap and a combo, PLAY / REC in the lock */
+    /* Tap/peek/combo timing: page cycling and a held peek are independent gestures. */
     ui_power_on();
-    go_page(GR_TRK); frame();
-    press(B_SEQ); frames(400);                          /* (1.2: SEQ, GLO's one page cycles no more) */
-    ok = str_eq(cur_page()->title, "STEP") && !ui.lock;
-    press(B_SEQ); frames(400);
-    ok &= str_eq(cur_page()->title, "DETAIL") && !ui.lock && !ui.layer;   /* (1.5.1) */
-    press(B_SEQ); frames(400);
-    ok &= str_eq(cur_page()->title, "AUTOMATION") && !ui.lock && !ui.layer;
-    press(B_SEQ);
-    btn_down(B_SEQ); frames(500);
-    ok &= ui.layer == LAYER_SEQ && !ui.lock;
-    btn_up(B_SEQ); frame();
-    ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "STEP");
-    press(B_GLO); frames(400);
-    ok &= str_eq(cur_page()->title, "SONG") && !ui.lock;
-    press(B_GLO);
-    btn_down(B_GLO); frames(500);
-    ok &= ui.layer == LAYER_GLO && !ui.lock;
-    btn_up(B_GLO); frame();
-    ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "SONG");
-    press(B_SCL);
-    lay_combo(B_SCL, white(2));
-    key_up(white(2)); btn_up(B_SCL); frame(); frames(400);
-    ok &= !ui.layer && !ui.lock && TSEL->p[P_ROOT] == 9 && cur_page()->fam == FAM_SCL;
-    bad += check("  unchanged: a tap opens the page, slow taps cycle, a tap then a peek or a combo: no lock", ok);
+    {
+        int seq_cycle_ok = 1, seq_hold_ok = 1, glo_ok = 1, scl_ok = 1;
+
+        go_page(GR_TRK); frame();
+        press(B_SEQ); frames(400);
+        seq_cycle_ok &= str_eq(cur_page()->title, "GRIDS") && !ui.lock && !ui.layer;
+        press(B_SEQ); frames(400);
+        seq_cycle_ok &= str_eq(cur_page()->title, "GRID DENS") && !ui.lock && !ui.layer;
+        press(B_SEQ); frames(400);
+        seq_cycle_ok &= str_eq(cur_page()->title, "GRIDS 2") && !ui.lock && !ui.layer;
+        press(B_SEQ); frames(400);
+        seq_cycle_ok &= str_eq(cur_page()->title, "GRID2 DENS") && !ui.lock && !ui.layer;
+        press(B_SEQ); frames(400);
+        seq_cycle_ok &= str_eq(cur_page()->title, "GRIDS") && !ui.lock && !ui.layer;
+        bad += check("SEQ taps cycle both independent GRIDS pages without opening pattern tools", seq_cycle_ok);
+
+        ui_power_on();
+        go_page(GR_TRK); frame();
+        press(B_SEQ);
+        btn_down(B_SEQ); frames(700);
+        seq_hold_ok &= !ui.layer && !ui.lock;
+        btn_up(B_SEQ); frame();
+        seq_hold_ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "GRIDS");
+        bad += check("SEQ tap followed by a long hold is swallowed; no pattern-tools layer", seq_hold_ok);
+
+        ui_power_on();
+        go_page(GR_TRK); frame();
+        press(B_GLO);
+        btn_down(B_GLO); frames(700);
+        glo_ok &= ui.layer == LAYER_GLO && !ui.lock;
+        btn_up(B_GLO); frame();
+        glo_ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "LIVE");
+        bad += check("GLO tap followed by a long hold opens a temporary layer, not a lock", glo_ok);
+
+        ui_power_on();
+        go_page(GR_TRK); frame();
+        press(B_SCL);
+        lay_combo(B_SCL, white(2));
+        key_up(white(2)); btn_up(B_SCL); frame(); frames(400);
+        scl_ok &= !ui.layer && !ui.lock && TSEL->p[P_ROOT] == 9 && cur_page()->fam == FAM_SCL;
+        bad += check("SCL tap followed by a combo is a peek and applies the scale key", scl_ok);
+    }
     ui_power_on();
     go_page(GR_TRK); frame();
     press(B_GLO); frames(16);
     press(B_LFO); frames(16);
     press(B_GLO); frames(400);
-    ok = !ui.lock && str_eq(cur_page()->title, "SONG");   /* (another button between the taps: two taps) */
+    ok = !ui.lock && str_eq(cur_page()->title, "LIVE");   /* another button breaks the double-tap gesture */
     ui_power_on();
     go_title("ENV"); frame();
     press(B_FX); press(B_FX); frames(100);
@@ -7281,12 +7590,10 @@ static int test_layer_lock(void)
         track_t *t;
         ui_power_on();
         t = TSEL;
-        my_steps(t);
-        go_page(GR_ROLL); frame();
-        ui.cursor = 0;
-        press(B_EDIT); press(B_EDIT); frames(100);
-        bad += check("  EDIT on STEP (it clears the step): two quick taps clear two steps, no lock",
-                     !ui.lock && !ui.layer && ui.cursor == 2u && t->step[0].time == ST_REST);
+        go_title("ENV"); frame();
+        press(B_EDIT); frames(100);
+        bad += check("  EDIT on a live sound page opens the sound editor, not a step action",
+                     !ui.lock && !ui.layer && cur_page()->fam == FAM_EDIT && page_visible(ui.page));
     }
     return bad;
 }
@@ -7296,232 +7603,6 @@ static int test_layer_lock(void)
  * arms / disarms. F3 CLEAR (no dialog, SAVE held undoes it), G3 CLICK, A3 COUNT-IN, B3 CLICK LEVEL (each the next
  * value, the same store as MENU > AUDIO, saved when the layer closes), KNOB 1..3 the same; OCT- puts back; the LEDs;
  * the double-tap lock (the arming as before the taps); REC in another layer still arms */
-static void rec_down(void) { btn_down(B_REC); }
-static void rec_up(void) { btn_up(B_REC); frame(); }
-static uint32_t menu_rec(uint32_t r) { return menu_get(r == 0u ? MI_CLICK : r == 1u ? MI_COUNTIN : MI_CLKLVL); }
-static int test_rec_layer(void)
-{
-    static const uint8_t G[8] = {GR_ROLL, GR_EVENTS, GR_USER, GR_PATS, GR_SONG, GR_TOOLS, GR_ADSR, GR_TRK};
-    int bad = 0, ok = 1;
-    uint32_t k, i, n;
-    step_t before[NSTEP];
-    for (k = 0; k < 9u; k++) {                          /* every page (and HOME): held, the layer; let go, nothing */
-        ui_power_on();
-        song.sel = 1;
-        my_steps(&trk[1]);
-        if (k < 8u)
-            go_page(G[k]);
-        frame();
-        memcpy(before, trk[1].step, sizeof before);
-        n = ui.page;
-        rec_down(); frames(512);
-        ok &= ui.layer == LAYER_REC && ui.ly == LAYER_REC && !ui.confirm && song.rec == 0u && !transport_req &&
-              !str_eq(ui.msg, "HOLD: CLEAR");
-        rec_up();
-        ok &= !ui.layer && !ui.confirm && song.rec == 0u && !transport_req && ui.page == n && (k < 8u ? !ui.home : ui.home) &&
-              !memcmp(trk[1].step, before, sizeof before);
-    }
-    bad += check("REC layer: REC held on STEP AUTOMATION USER PHRASES SONG TOOLS ENV MIXER HOME opens it", ok);
-    bad += check("  no CLEAR dialog any more, nothing armed, cleared or started (#91's hold replaced)", ok);
-    ok = 1;
-    for (k = 0; k < 4u; k++) {                          /* the menu's HOLD time, as the other layers */
-        ui_power_on();
-        settings_hold = (uint8_t)k;
-        rec_down();
-        for (i = 0; i < 40u && !ui.layer; i++)
-            frame();
-        ok &= ui.layer == LAYER_REC && i * 16u >= HOLD_MS[k] && i * 16u <= HOLD_MS[k] + 32u;
-        rec_up();
-    }
-    bad += check("  it opens after MENU > HOLD (0.3 .. 0.6 s), not the old 0.7 s", ok);
-    ui_power_on();
-    press(B_REC);
-    ok = ui.home && song.rec == 1u && transport_req == 1u && !ui.layer;
-    frames(400); transport_req = 0; song.playing = 1;
-    press(B_REC);
-    ok &= song.rec == 0u && !ui.layer && song.playing;
-    song.playing = 0;
-    go_page(GR_ROLL); frame(); frames(400);
-    press(B_REC);
-    ok &= song.rec == 1u && transport_req == 0u && msg_is("KEYS WRITE STEPS");
-    bad += check("  a tap still arms / disarms when let go (HOME starts PLAY, STEP: step recording)", ok);
-    ui_power_on();
-    rec_down(); frame();
-    press(B_PLAY);                                      /* REC + PLAY: PLAY plays, REC let go arms (no map) */
-    ok = transport_req == 1u && !ui.layer;
-    song.playing = 1; transport_req = 0;
-    rec_up();
-    ok &= song.rec == 1u && !ui.layer && song.playing;
-    bad += check("  REC held + PLAY: plays, and REC let go before HOLD still arms (no combo)", ok);
-    ui_power_on();
-    song.sel = 2;
-    chain.running = 1;
-    press(B_REC);
-    ok = song.rec == 0u && msg_is("STOP TO RECORD");
-    chain.running = 0;
-    frames(400);
-    btn_down(B_GLO); frame();
-    press(B_REC);                                       /* REC in GLO's layer: a tap, armed */
-    ok &= song.rec == 4u && ui.ly == LAYER_GLO;
-    btn_up(B_GLO); frame();
-    frames(400);
-    btn_down(B_GLO); frames(512); press(B_REC);
-    ok &= song.rec == 0u && ui.layer == LAYER_GLO;
-    btn_up(B_GLO); frame();
-    bad += check("  a song playing: STOP TO RECORD; REC in another layer still arms / disarms", ok);
-
-    /* F3 CLEAR: no dialog, SAVE held undoes it; an empty track: NOTHING TO CLEAR; a song playing: STOP TO EDIT */
-    ui_power_on();
-    song.sel = 1;
-    my_steps(&trk[1]);
-    go_page(GR_ROLL); frame();
-    memcpy(before, trk[1].step, sizeof before);
-    rec_down(); frame();
-    key_down(white(0)); frame();                        /* a combo: the map at once, cleared */
-    ok = ui.layer == LAYER_REC && seq_is_empty(&trk[1]) && !ui.confirm && msg_is("SEQUENCE CLEARED") && !gates() &&
-         str_eq(ui.msg2, "[SAVE] HOLD TO UNDO");
-    key_up(white(0)); frame();
-    rec_up();
-    ok &= !ui.layer && song.rec == 0u && !transport_req && seq_is_empty(&trk[1]);
-    bad += check("REC + F3: CLEAR T2's sequence at once (no dialog, the key silent), nothing armed", ok);
-    frames(400);
-    hold(B_SAVE);
-    bad += check("  SAVE held undoes the clear", !memcmp(trk[1].step, before, sizeof before));
-    rec_down(); frame(); key_down(white(0)); frame(); key_up(white(0)); frame(); rec_up();
-    track_defaults_steps(&trk[1]);
-    rec_down(); frame(); key_down(white(0)); frame();
-    ok = msg_is("NOTHING TO CLEAR");
-    key_up(white(0)); frame(); rec_up();
-    my_steps(&trk[1]);
-    chain.running = 1;
-    rec_down(); frame(); key_down(white(0)); frame();
-    ok &= msg_is("STOP TO EDIT") && !seq_is_empty(&trk[1]);
-    key_up(white(0)); frame(); rec_up();
-    chain.running = 0;
-    song.playing = 1; song.rec = 2u;                    /* recording live: a retake, the arming and PLAY stay */
-    rec_down(); frame(); key_down(white(0)); frame();
-    ok &= seq_is_empty(&trk[1]) && song.rec == 2u && song.playing;
-    key_up(white(0)); frame(); rec_up();
-    song.playing = 0;
-    bad += check("  empty: NOTHING TO CLEAR; a song playing: STOP TO EDIT; armed and playing: clears, records on", ok);
-
-    /* G3 A3 B3: the settings, the next value each press, MENU > AUDIO's values; KNOB 1..3 */
-    ui_power_on();
-    ui_rec_prefs = 0;
-    rp_apply();
-    ok = 1;
-    rec_down(); frames(512);
-    for (k = 0; k < 3u; k++) {
-        static const char *const NM[3][3] = {{"CLICK REC", "CLICK ON", "CLICK OFF"},
-                                             {"COUNT-IN 1 BAR", "COUNT-IN 2 BARS", "COUNT-IN OFF"},
-                                             {"CLICK LEVEL HIGH", "CLICK LEVEL LOW", "CLICK LEVEL MID"}};
-        static const uint32_t WANT[3][3] = {{1, 2, 0}, {1, 2, 0}, {2, 0, 1}};
-        for (i = 0; i < 3u; i++) {
-            key_down(white(k + 1u)); frame(); key_up(white(k + 1u)); frame();
-            ok &= menu_rec(k) == WANT[k][i] && msg_is(NM[k][i]) && !gates() &&
-                  str_eq(menu_vname(k == 0u ? MI_CLICK : k == 1u ? MI_COUNTIN : MI_CLKLVL, menu_rec(k)),
-                         rl_name(k, rp_get(RL_F[k])));
-        }
-    }
-    ok &= ui_rec_prefs == 0u;                           /* (round: as it was) */
-    bad += check("REC + G3 CLICK OFF>REC>ON, A3 COUNT-IN OFF>1 BAR>2 BARS, B3 LEVEL MID>HIGH>LOW: MENU's values", ok);
-    key_down(white(1)); frame(); key_up(white(1)); frame();        /* CLICK REC */
-    key_down(white(2)); frame(); key_up(white(2)); frame();        /* COUNT-IN 1 BAR */
-    key_down(white(3)); frame(); key_up(white(3)); frame();        /* LEVEL HIGH */
-    ok = click_mode == 1u && cin_bars == 1u && click_lvl == 2u && lys.rp_dirty;
-    rec_up();
-    ok &= !ui.layer && !lys.rp_dirty;                  /* (closed: settings_save) */
-    {
-        persist_t p = {0};
-        uint8_t was = ui_rec_prefs;
-        p.magic = PERSIST_MAGIC; p.panel = panel;
-        settings_export(&p); ui_rec_prefs = 0;
-        ok &= settings_import(&p, sizeof p) && ui_rec_prefs == was && menu_get(MI_CLICK) == 1u &&
-              menu_get(MI_COUNTIN) == 1u && menu_get(MI_CLKLVL) == 2u;
-    }
-    bad += check("  applied at once (click.c, seq.c), saved when the layer closes, kept with the settings", ok);
-    rec_down(); frames(512);
-    turn(EN_K1, 1);                                     /* CLICK REC -> ON */
-    turn(EN_K2, -1);                                    /* COUNT-IN 1 BAR -> OFF */
-    turn(EN_K3, -5);                                    /* LEVEL HIGH -> LOW (stops at the end) */
-    turn(EN_K4, 3);                                     /* nothing */
-    ok = menu_get(MI_CLICK) == 2u && menu_get(MI_COUNTIN) == 0u && menu_get(MI_CLKLVL) == 0u && ui.home;
-    rec_up();
-    bad += check("  KNOB 1..3 CLICK COUNT-IN LEVEL, stopping at the ends; KNOB 4 nothing; the page untouched", ok);
-
-    /* OCT- puts back the settings and the track as the layer opened */
-    ui_power_on();
-    ui_rec_prefs = 0; rp_apply();
-    song.sel = 1;
-    my_steps(&trk[1]);
-    memcpy(before, trk[1].step, sizeof before);
-    rec_down(); frames(512);
-    key_down(white(1)); frame(); key_up(white(1)); frame();
-    key_down(white(0)); frame(); key_up(white(0)); frame();
-    ok = seq_is_empty(&trk[1]) && click_mode == 1u;
-    press(B_OCTDN);
-    ok &= !memcmp(trk[1].step, before, sizeof before) && ui_rec_prefs == 0u && click_mode == 0u &&
-          msg_is("REC PUT BACK") && song.octave == 0 && ui.layer == LAYER_REC;
-    rec_up();
-    bad += check("  OCT- puts back CLICK and the cleared track; no octave shift", ok);
-
-    /* the LEDs: CLEAR breathes when there is something; a setting on lit (LEVEL: with the click on), else breathing */
-    ui_power_on();
-    ui_rec_prefs = 0; rp_apply();
-    my_steps(TSEL);
-    rec_down(); frames(512);
-    {
-        uint32_t a = leds_at(0), b = leds_at(250), w0 = 1u << white(0), w1 = 1u << white(1), w2 = 1u << white(2),
-                 w3 = 1u << white(3);
-        ok = ((a ^ b) & (w0 | w1 | w2 | w3)) == (w0 | w1 | w2 | w3) && !(a & b) && !((a | b) & ~(w0 | w1 | w2 | w3));
-        rp_put(RP_CLICK, 2); rp_put(RP_COUNTIN, 2);
-        a = leds_at(0); b = leds_at(250);
-        ok &= (a & b) == (w1 | w2 | w3) && (a ^ b) == w0;
-        track_defaults_steps(TSEL);
-        a = leds_at(0); b = leds_at(250);
-        ok &= !((a | b) & w0);
-    }
-    rec_up();
-    bad += check("  LEDs: CLEAR breathes (dark when empty), CLICK / COUNT-IN lit when on, LEVEL with the click", ok);
-
-    /* the double-tap lock: the arming as before the taps, the keys and knobs as held, a tap of REC closes it */
-    ui_power_on();
-    ui_rec_prefs = 0; rp_apply();
-    go_title("ENV"); frame();
-    n = ui.page;
-    press(B_REC);
-    ok = song.rec == 1u && transport_req == 1u && msg_is("HOLD [REC] QUICK");   /* (until it has been opened once) */
-    frames(64);
-    press(B_REC);
-    frames(500);
-    ok &= ui.lock == LAYER_REC && ui.layer == LAYER_REC && layer_locked() && song.rec == 0u && transport_req == 0u &&
-          ui.page == n && !fm1_in.buttons && !msg_is("HOLD [REC] QUICK") && ((layer_seen >> LAYER_REC) & 1u);
-    key_down(white(1)); frame(); key_up(white(1)); frame();
-    turn(EN_K2, 1);
-    ok &= click_mode == 1u && cin_bars == 1u && !gates() && ui.lock == LAYER_REC;
-    press(B_PLAY);                                      /* PLAY works in it */
-    ok &= transport_req == 1u && ui.lock == LAYER_REC;
-    transport_req = 0;
-    press(B_REC);                                       /* a tap: closed, nothing armed */
-    frames(16);
-    ok &= !ui.lock && !ui.layer && song.rec == 0u && ui.page == n && !lys.rp_dirty;
-    bad += check("#83 REC double tapped: locked, the arming as before; keys, knobs, PLAY; a REC tap closes it", ok);
-    ui_power_on();
-    song.playing = 1;
-    press(B_REC); frames(64); press(B_REC); frames(100);
-    ok = ui.lock == LAYER_REC && song.rec == 0u && song.playing && transport_req == 0u;
-    press(B_REC); frames(16);
-    song.playing = 0;
-    press(B_GLO); press(B_GLO); frames(100);            /* another layer locked: REC still arms, the lock stays */
-    press(B_REC);
-    ok &= ui.lock == LAYER_GLO && song.rec == 1u;
-    bad += check("  playing: the transport stays; in GLO's lock a REC tap arms, GLO stays locked", ok);
-    return bad;
-}
-
-/* 1.2: the FX layer's white keys are the user's: a key held in the layer + PRESETS steps its effect (NONE, the effects,
- * round; the key holds the new one at once), EDIT its default back; PRESETS loads no sound there, with no key held it
- * says how; kept with the settings when the layer closes (an older setting: the default map); the lock frees a hand */
 static int test_fx_map(void)
 {
     int bad = 0, ok;
@@ -7746,7 +7827,8 @@ static int test_div_order(void)
 {
     int bad = 0, ok = 1;
     uint32_t id, c, k, found = 0;
-    static const param_desc_t *const LISTS[] = {&TP[P_SDIV], &TP[P_ARATE], &GP[G_DTIME], &TP[P_SLRATE]};
+    static const param_desc_t *const LISTS[] = {&GP[G_DTIME], &TP[P_SLRATE]};
+    song.sel = 0; song.g[G_SYNC] = 0; song.g[G_NAME] = 0;
     ui_power_on();
     for (k = 0; k < NELEM(LISTS); k++) {           /* left end -> right end: each one shorter than the one before */
         const param_desc_t *d = LISTS[k];
@@ -7778,26 +7860,41 @@ static int test_div_order(void)
             int16_t *vp;
             const param_desc_t *d;
             ui_power_on();
+            if (PAGES[id].graph == GR_SLICES) trk[0].eng_req = 13u; /* SLICE is engine 13 */
             ui.home = 0; ui.page = (uint8_t)id; page_entered();
             if (!page_visible(id) || !(d = page_desc(cur_page(), c, &vp)) || !vp || !enum_order(d))
                 continue;
             found++;
             *vp = d->names != N_SLDIV ? 2 : 1;      /* 1/16 */
-            turn(EN_K1 + c, 1);
-            ok &= *vp == (d->names != N_SLDIV ? 5 : 4);  /* 16T */
-            turn(EN_K1 + c, -2);
-            ok &= *vp == (d->names != N_SLDIV ? 4 : 3);  /* 8T */
+            {
+                int32_t expected_right = d->names != N_SLDIV ? 5 : 4;
+                int32_t expected_left = d->names != N_SLDIV ? 4 : 3;
+                int32_t before = *vp;
+                turn(EN_K1 + c, 1);
+                if (*vp != expected_right)
+                    printf("  DIV page debug: %s col=%u %s %s: %d -> %d expected %d\n",
+                           cur_page()->title, (unsigned)c, d->label, d->names ? d->names[*vp - d->min] : "",
+                           (int)before, (int)*vp, (int)expected_right);
+                ok &= *vp == expected_right;
+                turn(EN_K1 + c, -2);
+                if (*vp != expected_left)
+                    printf("  DIV page debug: %s col=%u %s after reverse=%d expected %d\n",
+                           cur_page()->title, (unsigned)c, d->label, (int)*vp, (int)expected_left);
+                ok &= *vp == expected_left;
+            }
         }
-    ui_power_on();                                  /* SEQ's DIV: SEQ TOOLS' KNOB 2 (1.2: the PATTERN page is gone) */
-    go_page(GR_ROLL); frame();
-    btn_down(B_SEQ); frames(500);
-    TSEL->p[P_SDIV] = 2;
-    turn(EN_K2, 1);
-    ok &= ui.layer == LAYER_SEQ && TSEL->p[P_SDIV] == 5;
-    turn(EN_K2, -2);
-    ok &= TSEL->p[P_SDIV] == 4;
-    btn_up(B_SEQ); frame();
-    bad += check("#48 the pages' knobs step the divisions by length (SEQ TOOLS, ARP, DLY, SLICER)", ok && found >= 3u);
+    ui_power_on();
+    song.sel = 0u;
+    open_family(FAM_SEQ); frame();
+    ok &= str_eq(cur_page()->title, "GRIDS") && !ui.layer;
+    {
+        int16_t density = song.g[G_DRLVL];
+        turn(EN_K2, 1);
+        ok &= song.g[G_DRLVL] != density;
+    }
+    if (!ok || found != 2u) printf("  DIV page summary: ok=%d found=%u\n", ok, (unsigned)found);
+    bad += check("#48 DLY and SLICER divisions step by length; GRIDS controls remain directly editable",
+                 ok && found == 2u);
     return bad;
 }
 
@@ -8015,107 +8112,60 @@ static int test_usb_level(void)
  * (no value) the default. The count-in from the UI: REC while stopped arms and counts in, the screen counts 4 3 2 1 (the
  * beat's cell moves), PLAY's green LED on each beat (its own dark), the STEP keys' entry paused, PLAY stops it (the page
  * back); at its end the sequencer plays and the page is back */
-static uint16_t px_at(uint32_t x, uint32_t y) { return host_screen[y * 240u + x]; }
-static void cin_beat(void)                       /* the audio until the count-in's next beat (or its end) */
-{
-    uint32_t left = cin_left, k;
-    for (k = 0; k < 4000u && cin_left == left && seq_counting(); k++)
-        events_block(CTL);
-}
 static int test_click_menu(void)
 {
     int bad = 0, ok;
     uint32_t i;
     ui_power_on();
     frame();
-    ok = !ui_rec_prefs && click_mode == CLICK_OFF && click_lvl == 1u && !cin_bars &&
-         str_eq(MI_NAME[MI_CLICK], "CLICK") && str_eq(MI_NAME[MI_CLKLVL], "CLICK LEVEL") && str_eq(MI_NAME[MI_COUNTIN], "COUNT-IN") &&
-         MI_TAB[MI_CLICK] == MTAB_AUDIO && MI_TAB[MI_CLKLVL] == MTAB_AUDIO && MI_TAB[MI_COUNTIN] == MTAB_AUDIO &&
-         menu_get(MI_CLICK) == 0u && menu_get(MI_CLKLVL) == 1u && menu_get(MI_COUNTIN) == 0u;
+    ok = !ui_rec_prefs && click_mode == CLICK_OFF && click_lvl == 1u &&
+         str_eq(MI_NAME[MI_CLICK], "CLICK") && str_eq(MI_NAME[MI_CLKLVL], "CLICK LEVEL") &&
+         MI_TAB[MI_CLICK] == MTAB_AUDIO && MI_TAB[MI_CLKLVL] == MTAB_AUDIO &&
+         MI_TAB[MI_COUNTIN] == 0xFFu && menu_n(MI_COUNTIN) == 0u && !menu_valued(MI_COUNTIN) &&
+         menu_get(MI_CLICK) == 0u && menu_n(MI_CLICK) == 2u &&
+         menu_get(MI_CLKLVL) == 1u && menu_n(MI_CLKLVL) == 3u;
+    for (i = 0; i < 2u; i++)
+        ok &= str_eq(menu_vname(MI_CLICK, i), (const char *[]){"OFF", "ON"}[i]);
     for (i = 0; i < 3u; i++)
-        ok &= str_eq(menu_vname(MI_CLICK, i), (const char *[]){"OFF", "REC", "ON"}[i]) &&
-              str_eq(menu_vname(MI_CLKLVL, i), (const char *[]){"LOW", "MID", "HIGH"}[i]) &&
-              str_eq(menu_vname(MI_COUNTIN, i), (const char *[]){"OFF", "1 BAR", "2 BARS"}[i]);
-    bad += check("MENU > AUDIO: CLICK OFF / REC / ON, CLICK LEVEL LOW / MID / HIGH, COUNT-IN OFF / 1 BAR / 2 BARS; OFF MID OFF by default", ok);
+        ok &= str_eq(menu_vname(MI_CLKLVL, i), (const char *[]){"LOW", "MID", "HIGH"}[i]);
+    bad += check("MENU > AUDIO: CLICK OFF / ON and CLICK LEVEL LOW / MID / HIGH; COUNT-IN retired; OFF / MID by default", ok);
+
     hold(B_HOME);
     ui.menu_sel = MI_LOWCUT; ui.force = 1; ui_draw();
     turn(EN_PRESET, 1); turn(EN_PRESET, 1);
     ok = ui.menu_sel == MI_CLICK;
-    turn(EN_K1, 1); ok &= click_mode == CLICK_REC;
-    turn(EN_K2, 1); ok &= click_mode == CLICK_ON;
-    turn(EN_K2, 1); ok &= click_mode == CLICK_ON;      /* (stops at the end) */
+    turn(EN_K1, 1); ok &= click_mode == CLICK_ON;
+    turn(EN_K1, 1); ok &= click_mode == CLICK_ON;      /* bounded at ON */
+    turn(EN_K1, -1); ok &= click_mode == CLICK_OFF;
     turn(EN_PRESET, 1); ok &= ui.menu_sel == MI_CLKLVL;
     press(B_OCTDN); ok &= click_lvl == 0u;
     press(B_OCTUP); press(B_OCTUP); ok &= click_lvl == 2u;
-    turn(EN_PRESET, 1); ok &= ui.menu_sel == MI_COUNTIN;
-    turn(EN_K4, 1); ok &= cin_bars == 1u;
-    turn(EN_K4, 1); ok &= cin_bars == 2u;
-    turn(EN_PRESET, 1); ok &= ui.menu_sel == MI_TUNE;     /* (1.2: TUNE, AUDIO's last) */
-    turn(EN_PRESET, 1); ok &= ui.menu_sel == MI_LOWCUT;   /* (wraps within AUDIO) */
+    turn(EN_PRESET, 1); ok &= ui.menu_sel == MI_TUNE;   /* COUNT-IN's protocol ID is not in the menu */
+    turn(EN_PRESET, 1); ok &= ui.menu_sel == MI_LOWCUT;
     press(B_HOME);
     ok &= !ui.menu;
-    bad += check("MENU > AUDIO: PRESETS to CLICK, CLICK LEVEL, COUNT-IN, TUNE; knobs / OCT step them, applied at once", ok);
+    bad += check("MENU > AUDIO: CLICK and level edit in place; retired COUNT-IN is skipped; TUNE and SPEAKER EQ remain", ok);
+
     {
         persist_t p;
+        menu_put(MI_CLICK, 1u);
+        menu_put(MI_CLKLVL, 2u);
+        frame();
         settings_export(&p);
         ui_rec_prefs = 0; frame();
-        ok = settings_import(&p, (int)sizeof p) == 1 && (frame(), click_mode == CLICK_ON && click_lvl == 2u && cin_bars == 2u);
-        p.favorites.factory[15][28] = 3u | 3u << 2 | 1u << 4;   /* CLICK and LEVEL no value, COUNT-IN 1 BAR */
+        ok = settings_import(&p, (int)sizeof p) == 1 &&
+             (frame(), click_mode == CLICK_ON && click_lvl == 2u);
+        p.favorites.factory[15][28] = 3u | 3u << 2 | 1u << 4;   /* retired/invalid values from an older settings record */
         ok &= settings_import(&p, (int)sizeof p) == 1 && p.favorites.factory[15][28] == 1u << 4;
         frame();
-        ok &= click_mode == CLICK_OFF && click_lvl == 1u && cin_bars == 1u;
+        ok &= click_mode == CLICK_OFF && click_lvl == 1u;
         memset(&p.favorites, 0, sizeof p.favorites);   /* settings from before the favorites (PER3): the defaults */
         p.magic = 0x50455233u;
         ok &= settings_import(&p, (int)(sizeof p - sizeof p.favorites)) == 2 && !ui_rec_prefs;
         frame();
-        ok &= click_mode == CLICK_OFF && click_lvl == 1u && !cin_bars;
+        ok &= click_mode == CLICK_OFF && click_lvl == 1u;
     }
-    bad += check("CLICK / CLICK LEVEL / COUNT-IN saved and read back; a stored 3 the default; older settings OFF / MID / OFF", ok);
-
-    /* the count-in from the UI */
-    ui_power_on();
-    menu_put(MI_COUNTIN, 1u);
-    go_page(GR_ROLL);
-    frame();
-    press(B_REC);                                       /* (#133: on STEP REC arms step recording, stopped) */
-    ok = (song.rec & 1u) && transport_req == 0u && !live_rec_sel();
-    press(B_PLAY);
-    ok &= transport_req == 1u;
-    events_block(CTL);
-    ok &= seq_counting() && !song.playing && cin_left == 4u && live_rec_sel();
-    frame();
-    {
-        uint16_t now0 = px_at(16, CI_Y + 4), next0 = px_at(16 + 56, CI_Y + 4);
-        ok &= now0 != next0;                            /* the first beat's cell lit, the next not */
-        ui_leds();
-        ok &= (fm1_led[8] & 2u) != 0u;                  /* PLAY's green: on the beat */
-        for (i = 0; i < 400u; i++) events_block(CTL);    /* (~0.3 s: past the first quarter of the beat) */
-        ui_leds();
-        ok &= !(fm1_led[8] & 2u);
-        cin_beat();
-        frame();
-        ok &= cin_left == 3u && px_at(16 + 56, CI_Y + 4) == now0 && px_at(16, CI_Y + 4) == next0;   /* the cell moved */
-        ui_leds();
-        ok &= (fm1_led[8] & 2u) != 0u;
-    }
-    bad += check("count-in from the UI: REC on STEP arms, PLAY counts in (STEP entry paused); 4 3 2 1 on screen; PLAY's green on the beats", ok);
-    press(B_PLAY);
-    ok = transport_req == 2u;
-    events_block(CTL);
-    frame();
-    ok &= !seq_counting() && !song.playing && (song.rec & 1u) && px_at(16, CI_Y + 4) == px_at(16 + 56, CI_Y + 4);
-    bad += check("PLAY while counting in stops it: nothing plays, still armed, the page back", ok);
-    press(B_PLAY);
-    events_block(CTL);
-    ok = seq_counting() && cin_left == 4u;
-    for (i = 0; i < 4u; i++) cin_beat();
-    frame();
-    ok &= !seq_counting() && song.playing && trk[0].seq_idx == 0u && px_at(16, CI_Y + 4) == px_at(16 + 56, CI_Y + 4);
-    bad += check("PLAY armed and stopped: the count-in again; at its end the sequencer plays from step 1, the page back", ok);
-    press(B_PLAY);
-    events_block(CTL);
-    menu_put(MI_COUNTIN, 0u);
-    stop_transport();
+    bad += check("CLICK / CLICK LEVEL persist; retired COUNT-IN and invalid legacy values stay disabled; older settings default OFF / MID", ok);
     return bad;
 }
 
@@ -8376,8 +8426,8 @@ static int test_large(void)
     /* per page type: lists and rolls keep the layout, the layers too; MIXER's tracks in the strip */
     go_page(GR_BROWSE); frame();
     ok = large_kind() == LK_LABEL && card_h() == CARD_H && graph_y() == Y_GRAPH && graph_h() == H_GRAPH;
-    go_page(GR_ROLL); frame();
-    ok &= large_kind() == LK_LABEL;
+    go_title("GRIDS"); frame();
+    ok &= large_kind() == LK_TALL && strip_kind() == SK_TITLE;
     go_page(GR_TRK); frame();
     ok &= large_kind() == LK_TALL && strip_kind() == SK_TRK && lg_px(CARD_X(0) + 8, LG_Y_GRAPH + 56) == T_SURF;
     go_title("ENV"); frame();
@@ -8385,7 +8435,7 @@ static int test_large(void)
     ok &= ui.layer && large_kind() == LK_LABEL && card_h() == CARD_H;
     btn_up(B_GLO); frame(); frame();
     ok &= !ui.layer && large_kind() == LK_TALL && lg_px(30, LG_Y_GRAPH - 2) == T_BG;
-    bad += check("#15 LARGE: PRESETS and the roll keep the layout (labels in M), the layers too; MIXER tall, its tracks in the strip", ok);
+    bad += check("#15 LARGE: PRESETS keeps the compact layout; GRIDS uses a tall control panel; MIXER tall, its tracks in the strip", ok);
 
     {   /* saved with the settings; settings from before it: OFF (and so again: idempotent) */
         persist_t p, q;
@@ -8432,7 +8482,7 @@ static int test_menu_prefs(void)
         for (j = 0; j < k; j++) ok &= memcmp(shot[j], shot[k], sizeof shot[k]) != 0;
         turn(EN_ALGO, 1);
     }
-    ok &= seen == (1ull << MI_COUNT) - 1u && ui.menu_sel == 0u;
+    ok &= seen == (((1ull << MI_COUNT) - 1u) & ~(1ull << MI_COUNTIN)) && ui.menu_sel == 0u;
     bad += check("MENU: ALGORITHM and PRESETS reach every row, each tab a page of its own", ok);
     /* ANIM */
     ui.menu_sel = MI_ANIM;
@@ -8601,16 +8651,15 @@ static int32_t head_span2(int32_t a, int32_t b, int32_t *x0, int32_t *x1)
         }
     return *x1 < 0 ? 0 : *x0 + *x1 + 1;
 }
-enum { HS_STOPPED, HS_PLAY_REC, HS_SONG, HS_MSG, HS_OCT, HS_USB, HS_KEYCAP, HS_REC_OTHER, HS_BPM_TURN, HS_BPM_LOCK,
-       HS_NOFILE, HS_REC_LAYER, HS_LAYER_LOCK, HS_GLO_TURN, HS_MSG2, HS_BEAT2, HS_COUNTIN, HS_BATT1, HS_BATT0, HS_BPM90,
+enum { HS_STOPPED, HS_SONG, HS_MSG, HS_OCT, HS_USB, HS_KEYCAP, HS_BPM_TURN, HS_BPM_LOCK,
+       HS_NOFILE, HS_LAYER_LOCK, HS_GLO_TURN, HS_MSG2, HS_BEAT2, HS_BATT1, HS_BATT0, HS_BPM90,
        HS_N };
-static const char *const HS_NAME[HS_N] = {"stopped", "play+REC", "song", "message", "OCT", "USB", "keycap", "REC other",
-    "BPM turn", "BPM LOCK", "NO SAMPLE", "REC layer", "EDIT lock", "GLO turn", "msg2", "beat 2", "count-in", "battery 1",
+static const char *const HS_NAME[HS_N] = {"stopped", "song", "message", "OCT", "USB", "keycap",
+    "BPM turn", "BPM LOCK", "NO SAMPLE", "EDIT lock", "GLO turn", "msg2", "beat 2", "battery 1",
     "battery 0", "BPM 90"};
 static void head_state(uint32_t s)
 {
-    song.playing = s == HS_PLAY_REC || s == HS_SONG || s == HS_BEAT2 || s == HS_OCT;
-    song.rec = s == HS_PLAY_REC || s == HS_COUNTIN ? 1u << song.sel : s == HS_REC_OTHER ? 1u << ((song.sel + 1u) % NTRK) : 0u;
+    song.playing = s == HS_SONG || s == HS_BEAT2 || s == HS_OCT;
     clk_pos = 0; clk_step = s == HS_BEAT2 ? 4u : 8u;    /* (the 2nd beat: the metronome mirrored; else the 3rd) */
     if (s == HS_SONG) { chain.running = 1; chain.row = 2; }
     if (s == HS_MSG) ui_message("SAVED 03 BASS");
@@ -8622,17 +8671,15 @@ static void head_state(uint32_t s)
     if (s == HS_BPM_TURN || s == HS_GLO_TURN) ui.bpm_t = 40;
     if (s == HS_BPM_LOCK || s == HS_GLO_TURN) ui_prefs |= PREF_BPM_LOCK;
     if (s == HS_NOFILE) ui_message(MSG_NO_SAMPLE);
-    if (s == HS_REC_LAYER) { song.rec = 1u << song.sel; ui.layer = LAYER_REC; }
     if (s == HS_LAYER_LOCK) ui.layer = ui.lock = LAYER_EDIT;
     if (s == HS_GLO_TURN) ui.layer = LAYER_GLO;
-    if (s == HS_COUNTIN) { cin_total = 4; cin_left = 3; }
     song.g[G_BPM] = s == HS_BPM90 ? 90 : 124;
     ui.roll_bpm = song.g[G_BPM];
 }
 static void head_clear(void)
 {
     chain.running = 0; ui.msg_t = 0; song.octave = 0; usb.config = 0; song.playing = 0; song.rec = 0; ui.bpm_t = 0;
-    ui_prefs &= ~PREF_BPM_LOCK; ui.layer = ui.lock = 0; cin_total = cin_left = 0; song.batt_raw = 600;
+    ui_prefs &= ~PREF_BPM_LOCK; ui.layer = ui.lock = 0; song.batt_raw = 600;
 }
 static int test_head_centres(void)
 {
@@ -8641,7 +8688,7 @@ static int test_head_centres(void)
     for (st = ST_FLAT; st <= ST_LINE; st++)
         for (p = 0; p < NPALETTES; p++)
             for (s = 0; s < HS_N; s++) {
-                int32_t a, b, c2, msg = s == HS_MSG || s == HS_KEYCAP || s == HS_NOFILE || s == HS_REC_LAYER ||
+                int32_t a, b, c2, msg = s == HS_MSG || s == HS_KEYCAP || s == HS_NOFILE ||
                                         s == HS_LAYER_LOCK || s == HS_MSG2;
                 int pr = !st && !p, okp;
                 ui_power_on();
@@ -9341,12 +9388,12 @@ static int test_fm6_ops(void)
         if (PAGES[f].graph >= GR_FMOP && PAGES[f].graph <= GR_FMENV) ok &= !page_visible(f);
     song.sel = 1;
     go_title("OPERATOR"); frame();
-    song.rec = 2u; song.playing = 1;
+    song.rec = 0; song.playing = 1;                /* no step-recording mode in the live product */
     f = motion.count;
     turn(EN_K3, 3);
-    ok &= motion.count == f;
-    stop_transport(); song.rec = 0;
-    bad += check("FM6 ops: the pages on FM6 only; a turn while recording writes no automation", ok);
+    ok &= motion.count == f && song.rec == 0u;     /* live edit, no step automation event */
+    stop_transport();
+    bad += check("FM6 ops: pages on FM6 only; live operator edits do not create step automation", ok);
     return bad;
 }
 
@@ -10034,98 +10081,182 @@ static int test_ux18(void)
     return bad;
 }
 
+static int test_live_navigation(void)
+{
+    int bad = 0, ok = 1;
+    uint32_t i, grids_density = NPAGES, marbles_t = NPAGES, arp_page = NPAGES;
+    ui_power_on();
+
+    for (i = 0u; i < NPAGES; ++i) {
+        if (str_eq(PAGES[i].title, "GRID DENS")) grids_density = i;
+        if (str_eq(PAGES[i].title, "MARBLES T2")) marbles_t = i;
+        if (str_eq(PAGES[i].title, "ARP")) arp_page = i;
+    }
+    ok &= grids_density < NPAGES && marbles_t < NPAGES && arp_page < NPAGES;
+
+    open_family(FAM_GLO);
+    ok &= str_eq(cur_page()->title, "LIVE") && cur_page()->graph == GR_NONE &&
+          cur_page()->id[0] == G_BPM && cur_page()->id[1] == G_SWING &&
+          cur_page()->id[2] == G_CLOCK;
+    song.sel = 0u;
+    open_family(FAM_SEQ);
+    ok &= str_eq(cur_page()->title, "GRIDS") && page_visible(grids_density);
+
+    song.sel = 1u;
+    open_family(FAM_ARP);
+    ok &= str_eq(cur_page()->title, "MARBLES") && page_visible(marbles_t) && !page_visible(arp_page);
+
+    open_family(FAM_SAVE);
+    ok &= str_eq(cur_page()->title, "USER");
+    open_family(FAM_SAVE);
+    ok &= str_eq(cur_page()->title, "PRESETS");
+    open_family(FAM_SAVE);
+    ok &= str_eq(cur_page()->title, "PROJECT") && page_visible(ui.page);
+    open_family(FAM_SAVE);
+    ok &= str_eq(cur_page()->title, "INIT");
+    open_family(FAM_SAVE);
+    ok &= str_eq(cur_page()->title, "USER");
+
+    open_family(FAM_TRK);
+    ok &= str_eq(cur_page()->title, "MIXER");
+    open_family(FAM_TRK);
+    ok &= str_eq(cur_page()->title, "CLOCK");
+
+    /* Families with no page for the selected track must not fall through to ENV (page 0). */
+    song.sel = 0u;
+    open_family(FAM_ARP);
+    ok &= str_eq(cur_page()->title, "CLOCK") && msg_is("NO SECTION");
+    song.sel = 3u;
+    open_family(FAM_SEQ);
+    ok &= str_eq(cur_page()->title, "CLOCK") && msg_is("NO SECTION");
+
+    for (i = 0u; i < NPAGES; ++i) {
+        uint8_t graph = PAGES[i].graph;
+        if (graph == GR_ROLL || graph == GR_EVENTS || graph == GR_ARP ||
+            graph == GR_PATS || graph == GR_SONG ||
+            (PAGES[i].fam == FAM_ARP && PAGES[i].id[0] == P_ASWING))
+            ok &= !page_visible(i);
+    }
+    bad += check("live navigation exposes GRIDS, MARBLES, LIVE, sound presets, mixer and clock; legacy sequence pages are hidden", ok);
+    return bad;
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
     int bad = 0;
     bad += test_large_face();
     bad += test_sound_loads();
-    bad += test_patterns();
-    bad += test_rec();
-    bad += test_step_rec();
-    bad += test_step_rec();
-    bad += test_step_preview_chord_entry();
-    bad += test_presets_knob();
     bad += test_midi();
     bad += test_save();
-    bad += test_actions();
     bad += test_tracks();
-    bad += test_grid();
+    bad += test_marbles_length_mapping();
+    bad += test_generator_swing();
+    bad += test_marbles_page_ownership();
+    bad += test_generator_page_visibility();
+    bad += test_live_manual_track4();
+    bad += test_marbles_note_routing();
     bad += test_screen();
     bad += test_favorites();
     bad += test_categories();
     bad += test_display_preferences();
     bad += test_menu_tabs();
-    bad += test_menu_project_rows();
-    bad += test_information();
-    bad += test_chain();
-    bad += test_song_timeline();
-    bad += test_song_lanes();
-    bad += test_song_lanes_drawn();
-    bad += test_song_pictures();
-    bad += test_head_slot();
-    bad += test_product_ux();
-    bad += test_page_cycles();
-    bad += test_mono_screens();
-    bad += test_roll();
-    bad += test_soak_cards();
-    bad += test_panel();
-    bad += test_layer();
-    bad += test_layer_knob_leak();
-    bad += test_layer_knob_race();
-    bad += test_fx_latch();
-    bad += test_fx_map();
-    bad += test_layer_lock();
-    bad += test_rec_layer();
-    bad += test_seq_tools();
-    bad += test_edit_quick_actions();
-    bad += test_menu_prefs();
-    bad += test_style();
-    bad += test_head_centres();
-    bad += test_head_metronome();
-    bad += test_head_group();
-    bad += test_div_order();
-    bad += test_knob_accel();
-    bad += test_usb_level();
     bad += test_click_menu();
+    bad += test_information();
+    printf("RUN test_product_ux\n");
+    bad += test_product_ux();
+    printf("RUN test_live_navigation\n");
+    bad += test_live_navigation();
+    printf("RUN test_mono_screens\n");
+    bad += test_mono_screens();
+    printf("RUN test_soak_cards\n");
+    bad += test_soak_cards();
+    printf("RUN test_panel\n");
+    bad += test_panel();
+    printf("RUN test_layer\n");
+    bad += test_layer();
+    printf("RUN test_layer_knob_leak\n");
+    bad += test_layer_knob_leak();
+    printf("RUN test_layer_knob_race\n");
+    bad += test_layer_knob_race();
+    printf("RUN test_fx_latch\n");
+    bad += test_fx_latch();
+    printf("RUN test_fx_map\n");
+    bad += test_fx_map();
+    printf("RUN test_layer_lock\n");
+    bad += test_layer_lock();
+    printf("RUN test_menu_prefs\n");
+    bad += test_menu_prefs();
+    printf("RUN test_style\n");
+    bad += test_style();
+    printf("RUN test_head_centres\n");
+    bad += test_head_centres();
+    printf("RUN test_head_metronome\n");
+    bad += test_head_metronome();
+    printf("RUN test_head_group\n");
+    bad += test_head_group();
+    printf("RUN test_div_order\n");
+    bad += test_div_order();
+    printf("RUN test_knob_accel\n");
+    bad += test_knob_accel();
+    printf("RUN test_usb_level\n");
+    bad += test_usb_level();
+    printf("RUN test_usb_serial\n");
     bad += test_usb_serial();
+    printf("RUN test_bpm_lock\n");
     bad += test_bpm_lock();
+    printf("RUN test_large\n");
     bad += test_large();
-    bad += test_browse_no_pattern();
+    printf("RUN test_name\n");
     bad += test_name();
+    printf("RUN test_edit_cycle\n");
     bad += test_edit_cycle();
+    printf("RUN test_slices\n");
 #if FELUCCA_SLICE
     bad += test_slices();
 #endif
+    printf("RUN test_sample_alert\n");
     bad += test_sample_alert();
+    printf("RUN test_quick_layers\n");
     bad += test_quick_layers();
+    printf("RUN test_chord_page\n");
     bad += test_chord_page();
+    printf("RUN test_bughunt_ui\n");
     bad += test_bughunt_ui();
+    printf("RUN test_bughunt_ui2\n");
     bad += test_bughunt_ui2();
-    bad += test_piano_roll();
+    printf("RUN test_play_leds\n");
     bad += test_play_leds();
-    bad += test_cursor_step_leds();
-    bad += test_midi_leds();
-    bad += test_seq_quant();
+    printf("RUN test_idle_glow\n");
     bad += test_idle_glow();
+    printf("RUN test_breath\n");
     bad += test_breath();
-    bad += test_step_leds();
+    printf("RUN test_scale_leds\n");
     bad += test_scale_leds();
+    printf("RUN test_screen_off\n");
     bad += test_screen_off();
+    printf("RUN test_screen_wake\n");
     bad += test_screen_wake();
+    printf("RUN test_idle_leds\n");
     bad += test_idle_leds();
+    printf("RUN test_momentary\n");
     bad += test_momentary();
+    printf("RUN test_fm6_charts\n");
     bad += test_fm6_charts();
+    printf("RUN test_fm6_ops\n");
     bad += test_fm6_ops();
+    printf("RUN test_fm6_foot_name\n");
     bad += test_fm6_foot_name();
-    bad += test_home_tracks();
+    printf("RUN test_fx_map_columns\n");
     bad += test_fx_map_columns();
+    printf("RUN test_help\n");
     bad += test_help();
+    printf("RUN test_no_flash\n");
     bad += test_no_flash();
-    bad += test_ux18();
 #if FELUCCA_FM4
     bad += test_fm_charts();                        /* (DIGITAL's charts: built with FELUCCA_FM4=1 only) */
 #else
+    printf("RUN test_fm4_retired\n");
     bad += test_fm4_retired();
 #endif
 

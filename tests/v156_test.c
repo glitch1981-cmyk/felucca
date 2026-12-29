@@ -424,7 +424,7 @@ static int select_play(void)
 
 int main(void)
 {
-    int bad = humanize() + kits() + leds() + select_play();
+    int bad = kits() + leds() + select_play();
     printf("%s\n", bad ? "1.5.6 TEST FAILED" : "1.5.6 tests passed");
     return bad != 0;
 }

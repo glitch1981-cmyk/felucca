@@ -22,7 +22,23 @@ FUNCS = ["analog_render", "digital_render", "digital_render_legacy", "digital_re
          "dv_rim_run", "dv_bell_run", "dv_cym_run", "dv_out", "dv_metal_mix",
          "slicer_track",
          "slice_render", "slc_rev",                          # SLICE (eng_slice.c): the render, the reverse windows
-         "fm1_alnk0_irq", "fm1_timer5_irq",               # the audio ISR; TIMER5: the key / LED scan (bsp/boards/fm1/fm1_input.h)
+         "fm1_alnk0_irq", "fm1_timer5_irq", "shed_voice",  # audio ISR, TIMER5 and rare overload recovery
+         "audio_block", "mix_block", "events_block", "mi_generators_process",  # separately bounded block work
+         # Marbles event adapter and upstream C++ hot loops, called from the audio block:
+         "mi_generator_marbles_rate_limit", "mi_marbles_emit_lane", "mi_marbles_process_raw",
+         "_ZN7marbles10TGenerator7ProcessEbPbPKhNS_5RampsES1_m",
+         "_ZN7marbles10TGenerator19ConfigureSlaveRampsERKNS0_12RandomVectorE",
+         "_ZN7marbles10TGenerator19GenerateThreeStatesERKNS0_12RandomVectorE",
+         "_ZN7marbles10TGenerator20ScheduleOutputPulsesERKNS0_12RandomVectorEi",
+         "_ZN7marbles10TGenerator28GenerateIndependentBernoulliERKNS0_12RandomVectorE",
+         "_ZN7marbles10TGenerator30GenerateComplementaryBernoulliERKNS0_12RandomVectorE",
+         "_ZN7marbles11RampDivider7ProcessENS_5RatioEPKfPfm",
+         "_ZN7marbles11XYGenerator7ProcessENS_11ClockSourceERKNS_13GroupSettingsES4_PbPKhRKNS_5RampsEPfm",
+         "_ZN7marbles13OutputChannel7ProcessEPNS_14RandomSequenceEPKfPfmm",
+         "_ZN7marbles13RampExtractor7ProcessENS_5RatioEbPbPKhPfm",
+         "_ZN7marbles14RandomSequence10NextVectorEPfm",
+         "_ZN7marbles12RandomStream8GetFloatEv",
+         "_ZN7marbles9Quantizer7ProcessEffb",               # the audio ISR; TIMER5: the key / LED scan (bsp/boards/fm1/fm1_input.h)
          "mix_part",                                        # a part's block (fx.c), on either core since the second
          "uac_tap48",                                       # the USB audio input at 48 kHz: the 44.1 -> 48 resampler (usb.c)
          "click_render",                                    # the metronome's click (click.c), while it sounds

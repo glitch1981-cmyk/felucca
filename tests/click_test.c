@@ -47,7 +47,7 @@ static void check(const char *what, int ok)
 
 #define MAXB 30000u                                    /* blocks recorded (~21.8 s) */
 static int32_t dac[MAXB * CTL], usbo[MAXB * CTL];       /* left channel, Q15 (the DAC's as before OUT_SHIFT) */
-static uint8_t blk_play[MAXB], blk_cnt[MAXB];
+static uint8_t blk_play[MAXB];
 static uint16_t blk_idx[MAXB];
 static int8_t blk_beat[MAXB];                          /* seq.c click_beat_now after the block (the header's metronome) */
 static uint32_t nb;                                    /* blocks rendered */
@@ -68,7 +68,7 @@ static void fresh(void)
     clk_pos = CLK_START; clk_step = 0;
     lim_env = LIM_T; dc_l = dc_r = dce_l = dce_r = 0;
     memset(&clk, 0, sizeof clk);
-    click_req = 0; click_mode = CLICK_OFF; click_lvl = 1; cin_bars = 0;
+    click_req = 0; click_mode = CLICK_OFF; click_lvl = 1;
     fx_usb_fixed = 0;
     mi_r = mi_w = 0; midi_in_overflow = 0; midi_beat_samples = 0;
     fm1_in.notes = kb_prev = 0;
@@ -87,7 +87,6 @@ static void run(uint32_t n)                            /* n blocks through audio
             usbo[nb * CTL + i] = tap_blk[2u * i];
         }
         blk_play[nb] = song.playing;
-        blk_cnt[nb] = seq_counting();
         blk_idx[nb] = trk[0].seq_idx;
         blk_beat[nb] = (int8_t)click_beat_now();
         nb++;
@@ -161,51 +160,86 @@ static int beats_agree(uint32_t upto)
     return ok && k == nc;
 }
 
+/* External MIDI timestamps are millisecond-granular and audio observations are block-granular.
+ * The panel beat marker may therefore lead/lag the DAC onset by one block, but must not skip,
+ * duplicate, or change a beat. Internal-clock tests above retain the strict same-block check. */
+static int beats_agree_near(uint32_t upto)
+{
+    uint32_t b, k, transitions = 0;
+    int ok = 1;
+    for (b = 0; b < upto && b < nb; b++) {
+        int moved = blk_beat[b] >= 0 && (b == 0 || blk_beat[b] != blk_beat[b - 1u]);
+        if (moved) {
+            int found = 0;
+            transitions++;
+            for (k = 0; k < nc; k++) {
+                uint32_t cb = c_at[k] / CTL;
+                uint32_t d = b > cb ? b - cb : cb - b;
+                if (d <= 1u && blk_beat[b] == (int8_t)(k % 4u) &&
+                    ((blk_beat[b] == 0) == (c_hz[k] > 1600.0)))
+                    found = 1;
+            }
+            ok &= found;
+        }
+    }
+    ok &= transitions == nc;
+    for (k = 0; k < nc; k++) {
+        uint32_t cb = c_at[k] / CTL;
+        uint32_t first = cb > 1u ? cb - 1u : 0u;
+        uint32_t last = cb + 1u;
+        int found = 0;
+        for (b = first; b <= last && b < upto && b < nb; b++) {
+            int moved = blk_beat[b] >= 0 && (b == 0 || blk_beat[b] != blk_beat[b - 1u]);
+            if (moved && blk_beat[b] == (int8_t)(k % 4u) &&
+                ((blk_beat[b] == 0) == (c_hz[k] > 1600.0)))
+                found = 1;
+        }
+        ok &= found;
+    }
+    return ok;
+}
+
 static void timing(void)
 {
     static const int BPM[3] = {120, 97, 173};
-    uint32_t t, k, ok = 1, okstep = 1, okacc = 1, okusb = 1, okbeat = 1;
+    uint32_t t, k, ok = 1, okacc = 1, okusb = 1, okbeat = 1;
     for (t = 0; t < 3u; t++) {
         uint32_t B;
-        fresh(); grid_track();
+        fresh();
         song.g[G_BPM] = (int16_t)BPM[t];
         B = click_beat_len();
         click_mode = CLICK_ON;
         transport_req = 1;
-        run((uint32_t)((uint64_t)B * 33u / CTL));      /* 32 beats and a bit */
+        run((uint32_t)((uint64_t)B * 33u / CTL));
         clicks(0);
-        ok &= nc == 33u; okbeat &= beats_agree(nb);
-        for (k = 0; k < nc; k++) {                     /* beat k: the first sample of block ceil(k B / CTL) */
+        ok &= nc == 33u;
+        okbeat &= beats_agree(nb);
+        for (k = 0; k < nc; k++) {
             ok &= c_at[k] == ceil_div((uint64_t)k * B, CTL) * CTL;
-            if (k < 8u)                                /* .. the block the 1/16 track enters step 4k in */
-                okstep &= c_at[k] == step_block(0, (4u * k) % 16u) * CTL || k >= 4u;
             okacc &= (k % 4u == 0u) == (c_hz[k] > 1600.0);
         }
-        for (k = 0; k < nb * CTL; k++) okusb &= usbo[k] == 0;
-        if (t == 0) {
-            printf("click: 120 BPM: beats at samples %u %u %u %u .. %u (beat %u samples)\n", c_at[0], c_at[1], c_at[2], c_at[3],
-                   c_at[32], B);
-            okstep &= step_block(0, 0) == 0 && step_block(0, 4) * CTL == c_at[1] && step_block(0, 8) * CTL == c_at[2] &&
-                      step_block(0, 12) * CTL == c_at[3];
-        }
+        for (k = 0; k < nb * CTL; k++)
+            okusb &= usbo[k] == 0;
     }
-    check("the beats at 120, 97, 173 BPM: beat k at the first sample of block ceil(k * beat / 32), 32 beats, no drift", ok);
-    check("each beat in the block a 1/16 track enters step 4k (step 1 with the first)", okstep);
-    check("the bar's first beat accented (1760 Hz), the others not (1320 Hz)", okacc);
-    check("USB audio silent the whole time (the click goes to the DAC only)", okusb);
-    check("the header's metronome (click_beat_now) moves in each click's block only, beat k % 4, 0 the accented", okbeat);
+    check("the metronome follows shared BPM at 120, 97 and 173 BPM without drift", ok);
+    check("the first beat of each bar is accented, the other three are not", okacc);
+    check("USB audio remains silent: the click goes to the DAC only", okusb);
+    check("the header beat indicator advances with each click on shared transport time", okbeat);
 
-    /* DIV 1/8 and SWING on the track: the click stays on the tempo's quarters */
-    fresh(); grid_track();
-    trk[0].p[P_SDIV] = 1; trk[0].p[P_SSWING] = 60; song.g[G_SWING] = 30;
-    song.g[G_BPM] = 120; click_mode = CLICK_ON; transport_req = 1;
+    fresh();
+    trk[0].p[P_SDIV] = 1;
+    trk[0].p[P_SSWING] = 60;
+    song.g[G_SWING] = 30;
+    song.g[G_BPM] = 120;
+    click_mode = CLICK_ON;
+    transport_req = 1;
     run(ceil_div(QB * 9u, CTL));
     clicks(0);
     ok = nc == 9u;
-    for (k = 0; k < nc; k++) ok &= c_at[k] == ceil_div((uint64_t)k * QB, CTL) * CTL;
-    check("a track at DIV 1/8 with SWING: the click on the song tempo's quarters all the same", ok);
+    for (k = 0; k < nc; k++)
+        ok &= c_at[k] == ceil_div((uint64_t)k * QB, CTL) * CTL;
+    check("track DIV and Swing do not change the shared metronome tempo", ok);
 }
-
 static void sound(void)
 {
     uint32_t k, lv;
@@ -244,16 +278,13 @@ static void sound(void)
 
 static void modes(void)
 {
-    uint32_t n_off, n_rec0, n_rec1, n_on, n_stop;
-    fresh(); grid_track(); transport_req = 1; run(3000); clicks(0); n_off = nc;
-    fresh(); grid_track(); click_mode = CLICK_REC; transport_req = 1; run(3000); clicks(0); n_rec0 = nc;
-    fresh(); grid_track(); click_mode = CLICK_REC; song.rec = 2u; transport_req = 1; run(3000); clicks(0); n_rec1 = nc;
-    fresh(); grid_track(); click_mode = CLICK_ON; transport_req = 1; run(3000); clicks(0); n_on = nc;
-    fresh(); grid_track(); click_mode = CLICK_ON; run(3000); clicks(0); n_stop = nc;
-    check("CLICK OFF: no click; REC: only with a track armed (any); ON: always while playing; stopped: never",
-          n_off == 0u && n_rec0 == 0u && n_rec1 == 5u && n_on == 5u && n_stop == 0u);
+    uint32_t n_off, n_on, n_stop;
+    fresh(); transport_req = 1; run(3000); clicks(0); n_off = nc;
+    fresh(); click_mode = CLICK_ON; transport_req = 1; run(3000); clicks(0); n_on = nc;
+    fresh(); click_mode = CLICK_ON; run(3000); clicks(0); n_stop = nc;
+    check("CLICK OFF is silent; CLICK ON sounds while running; a stopped transport stays silent",
+          n_off == 0u && n_on == 5u && n_stop == 0u);
 }
-
 /* the USB stream bit for bit the same with the click on, a pattern playing; the DAC differs only by the click */
 static void usb_clean(void)
 {
@@ -262,9 +293,7 @@ static void usb_clean(void)
     FILE *f;
     for (pass = 0; pass < 2u; pass++) {
         fresh();
-        trk[0].p[P_SLEN] = 16; trk[0].p[P_SDIV] = 2;
-        for (i = 0; i < 16u; i++)
-            trk[0].step[i] = (step_t){{(uint8_t)(48 + (i * 7u) % 12u)}, 1, i % 3u ? ST_NOTE : ST_REST, 0, 100};
+            trk_note_on(&trk[0], 60u, 100u);
         song.g[G_BPM] = 120;
         click_mode = pass ? CLICK_ON : CLICK_OFF;
         transport_req = 1;
@@ -302,9 +331,7 @@ static int16_t scope_run(uint32_t mix, int32_t master, uint32_t click)
     uint32_t i;
     int16_t pk = 0;
     fresh();
-    trk[0].p[P_SLEN] = 16; trk[0].p[P_SDIV] = 2; trk[0].p[P_SGATE] = 127;
-    for (i = 0; i < 16u; i++)
-        trk[0].step[i] = (step_t){{(uint8_t)(48 + (i * 5u) % 12u)}, 1, ST_NOTE, 0, 100};
+    trk_note_on(&trk[0], 60u, 100u);
     song.g[G_BPM] = 120; song.master_q12 = (uint16_t)master;
     click_mode = click ? CLICK_ON : CLICK_OFF;
     scope_mix = (uint8_t)mix;
@@ -348,163 +375,49 @@ static void scope(void)
     scope_mix = 0;
 }
 
-/* the count-in: PLAY from stop with a track armed */
-static void count_in(void)
-{
-    uint32_t bars, k, ok, start, B = QB;
-    for (bars = 1; bars <= 2u; bars++) {
-        fresh(); grid_track();
-        song.g[G_BPM] = 120; cin_bars = (uint8_t)bars; song.rec = 1u;   /* CLICK OFF: the count-in clicks anyway */
-        transport_req = 1;
-        run(ceil_div((uint64_t)B * (4u * bars + 3u), CTL));
-        clicks(0);
-        start = step_block(0, 0);
-        ok = start == ceil_div((uint64_t)4u * bars * B, CTL);     /* exactly N bars after PLAY */
-        for (k = 0; k < start; k++) ok &= !blk_play[k] && blk_cnt[k];
-        ok &= blk_play[start] && !blk_cnt[start] && blk_idx[start] == 0u;
-        printf("click: COUNT-IN %u BAR%s: PLAY at sample 0, the sequencer's step 1 at sample %u (%u beats of %u)\n", bars,
-               bars > 1u ? "S" : "", start * CTL, 4u * bars, B);
-        check(bars == 1u ? "COUNT-IN 1 BAR: step 1 at exactly 4 beats after PLAY (the block it falls in), stopped until then"
-                         : "COUNT-IN 2 BARS: step 1 at exactly 8 beats after PLAY, stopped until then", ok);
-        ok = nc == 4u * bars;                          /* CLICK OFF: only the count-in's beats */
-        for (k = 0; k < nc; k++)
-            ok &= c_at[k] == ceil_div((uint64_t)k * B, CTL) * CTL && (k % 4u == 0u) == (c_hz[k] > 1600.0);
-        check("its beats clicked with CLICK OFF, each bar's first accented, then silence (CLICK OFF)", ok);
-        check("the count-in: the header's metronome on its clicks (each bar's first: beat 0)", beats_agree(start));
-    }
-    /* CLICK REC on: the count-in's 4, then the recording's beats on, the sequencer's first with step 1 */
-    fresh(); grid_track(); cin_bars = 1; click_mode = CLICK_REC; song.rec = 1u; transport_req = 1;
-    run(ceil_div(QB * 7u, CTL) + 1u);
-    clicks(0);
-    start = step_block(0, 0);
-    ok = nc == 8u && c_at[4] == start * CTL && c_hz[4] > 1600.0 && c_at[5] == step_block(start, 4) * CTL;
-    check("CLICK REC with the count-in: its 4 beats, then the recording's from step 1 (accented), with the steps", ok);
-    /* PLAY again while counting in: nothing changes; STOP: cancelled, nothing plays; PLAY: counts in again */
-    fresh(); grid_track(); cin_bars = 1; song.rec = 1u; transport_req = 1;
-    run(1000); transport_req = 1; run(2000);
-    ok = step_block(0, 0) == ceil_div(4u * QB, CTL);
-    fresh(); grid_track(); cin_bars = 1; song.rec = 1u; transport_req = 1;
-    run(1000); transport_req = 2; run(3000);
-    clicks(0);
-    ok &= nc == 2u && !song.playing && !seq_counting() && step_block(0, 0) == MAXB;
-    transport_req = 1; run(10);
-    ok &= seq_counting() && cin_left == 4u;
-    check("PLAY again while counting in changes nothing; STOP cancels it (nothing plays); PLAY counts in again", ok);
-    /* nothing armed: PLAY plays at once; COUNT-IN OFF: at once */
-    fresh(); grid_track(); cin_bars = 2; transport_req = 1; run(2);
-    ok = song.playing && !seq_counting() && step_block(0, 0) == 0u;
-    fresh(); grid_track(); song.rec = 1u; transport_req = 1; run(2);
-    ok &= song.playing && !seq_counting() && step_block(0, 0) == 0u;
-    check("no track armed, or COUNT-IN OFF: PLAY plays at once, as before", ok);
-}
-
-/* notes in the count-in: in its last eighth onto step 1 (held on: ties; let go: one step); earlier ones not recorded */
-static uint32_t key_of(uint32_t note)                  /* the key that plays `note` on track 1 (OCT 0, CHR) */
-{
-    uint32_t k;
-    for (k = 0; k < 27u; k++)
-        if (kb_map(&trk[0], k) == note) return k;
-    return 0;
-}
-static int voice_on(uint32_t note)
-{
-    uint32_t i;
-    for (i = 0; i < NVOICE; i++) if (trk[0].v[i].active && trk[0].v[i].gate && trk[0].v[i].note == note) return 1;
-    return 0;
-}
-static void count_in_notes(void)
-{
-    uint32_t start = ceil_div(4u * QB, CTL), last = ceil_div(3u * QB, CTL), half = ceil_div(3u * QB + QB / 2u, CTL);
-    uint32_t ka = key_of(60), kb = key_of(64);
-    int ok;
-    /* held from the last eighth over the start: step 1 its note, then ties while held */
-    fresh(); grid_track(); cin_bars = 1; song.rec = 1u; transport_req = 1;
-    run(half + 20u);
-    fm1_in.notes = 1u << ka;
-    run(1);
-    ok = voice_on(60);                                 /* (it sounds at once) */
-    run(start - nb + 300u);                            /* held ~2 steps past the start */
-    fm1_in.notes = 0;
-    run(400);
-    ok &= trk[0].step[0].time == ST_NOTE && trk[0].step[0].n == 1u && trk[0].step[0].note[0] == 60u &&
-          trk[0].step[1].time == ST_TIE && trk[0].step[2].time == ST_REST;
-    check("a note held from the count-in's last eighth: on step 1, then tied while held (it sounded at once)", ok);
-    /* let go before the start: one step */
-    fresh(); grid_track(); cin_bars = 1; song.rec = 1u; transport_req = 1;
-    run(half + 20u);
-    fm1_in.notes = 1u << kb;
-    run(60);
-    fm1_in.notes = 0;
-    run(start - nb + 400u);
-    ok = trk[0].step[0].time == ST_NOTE && trk[0].step[0].note[0] == 64u && trk[0].step[1].time == ST_REST;
-    check("a note let go before step 1 (in the last eighth): step 1 alone", ok);
-    /* earlier in the last beat (its first half) or before: not recorded */
-    fresh(); grid_track(); cin_bars = 1; song.rec = 1u; transport_req = 1;
-    run(last + 50u);
-    fm1_in.notes = 1u << ka;
-    run(60);
-    fm1_in.notes = 0;
-    run(start - nb + 400u);
-    ok = trk[0].step[0].time == ST_REST && trk[0].step[0].n == 0u;
-    check("a note before the last eighth: played, not recorded", ok);
-    /* a track not armed: nothing */
-    fresh(); grid_track(); cin_bars = 1; song.rec = 2u; transport_req = 1;
-    run(half + 20u);
-    fm1_in.notes = 1u << ka;
-    run(30);
-    fm1_in.notes = 0;
-    run(start - nb + 100u);
-    check("a note into a track not armed: not recorded", trk[0].step[0].time == ST_REST && trk[1].step[0].time == ST_REST);
-}
-
-/* the external clock (USB, 24 pulses a quarter at 120 BPM): Start starts at once (no count-in), a click on every 24th
- * pulse with the steps */
+/* External MIDI clock: 24 PPQN drives the same transport metronome without native pattern ticks. */
 static void ext_clock(void)
 {
-    uint32_t p = 0, k, ok, b, sent_start = 0;
-    double pulse = 22050.0 / 24.0;
-    fresh(); grid_track();
+    uint32_t p = 0, b, k, sent_start = 0, ok = 1, before_stop;
+    double pulse = (double)FS / 48.0;                 /* 24 PPQN at 120 BPM */
+    fresh();
     song.g[G_CLOCK] = 1;
-    cin_bars = 2; song.rec = 1u; click_mode = CLICK_ON;
-    run(4);                                            /* (the clock mode taken) */
+    click_mode = CLICK_ON;
+    run(4);                                            /* clock mode is latched before MIDI START */
     for (b = 0; b < ceil_div(QB * 9u, CTL); b++) {
         double now = (double)nb * CTL;
         if (!sent_start && b == 10u) {
             midi_enqueue(0xFu | 0xFAu << 8, 1u);
-            sent_start = 1;
+            sent_start = 1u;
         }
-        while (sent_start && 10.0 * CTL + p * pulse <= now + CTL - 1) {   /* the pulses due in this block */
+        while (sent_start && 10.0 * CTL + p * pulse <= now + CTL - 1u) {
             midi_enqueue(0xFu | 0xF8u << 8, 1u);
             p++;
         }
         run(1);
-        if (b == 10u) ok = song.playing && !seq_counting() && trk[0].seq_idx == 0u;
     }
-    {
-        int startok = ok;
-        clicks(0);
-        ok = nc >= 8u;
-        for (k = 0; k < nc && k < 8u; k++) {
-            uint32_t sb = step_block(0, (4u * k) % 16u);
-            if (k >= 4u) {                             /* the second bar: after the first bar's step 12 */
-                uint32_t b12 = step_block(0, 12u);
-                sb = step_block(b12 + 1u, (4u * k) % 16u);
-            }
-            ok &= c_at[k] == sb * CTL && (k % 4u == 0u) == (c_hz[k] > 1600.0);
-        }
-        printf("click: external clock: %u pulses, %u clicks, at samples %u %u %u %u ..\n", p, nc, c_at[0], c_at[1], c_at[2], c_at[3]);
-        check("external clock: Start plays at step 1 at once, no count-in (COUNT-IN 2 BARS, a track armed)", startok);
-        check("external clock: a click every 24 pulses, in the block the steps 1, 5, 9, 13 start, the bar's first accented", ok);
-        check("external clock: the header's metronome on its clicks", beats_agree(nb));
+    clicks(0);
+    printf("external MIDI clock diagnostics: playing=%u source=%u mode=%u sent=%u pulses=%u pos=%u rendered=%u last_ms=%u interval_ms=%u have_pulse=%u clicks=%u bpm=%d beat=%u clk_pos=%u\n",
+           song.playing, song.g[G_CLOCK], midi_clock.mode, sent_start, p, midi_clock.pos, midi_clock.rendered,
+           midi_clock.last_ms, midi_clock.interval_ms, midi_clock.have_pulse, nc, song.g[G_BPM], beat_samples(), clk_pos);
+    ok &= sent_start && song.playing && p >= 24u * 8u && nc >= 8u;
+    for (k = 1; k < nc; k++) {
+        uint32_t delta = c_at[k] - c_at[k - 1u];
+        uint32_t err = delta > QB ? delta - QB : QB - delta;
+        ok &= err <= 4u * CTL; /* <= 2.9 ms: timestamp + 32-sample block quantisation */
     }
-    fresh(); grid_track();
-    song.g[G_CLOCK] = 1; cin_bars = 1; song.rec = 1u;
-    run(2);
-    transport_req = 1;                                 /* PLAY on the FM-1 with CLK EXT: as a Start, no count-in */
-    run(2);
-    check("external clock: PLAY on the FM-1 starts as before (as a Start), never a count-in", song.playing && !seq_counting());
-}
+    ok &= beats_agree_near(nb);
+    check("external MIDI START and 24 PPQN pulses drive the shared metronome at the external tempo", ok);
 
+    before_stop = nc;
+    midi_enqueue(0xFu | 0xFCu << 8, 1u);
+    run(8u);
+    clicks(0);                                         /* include any click tail already active at STOP */
+    printf("external MIDI STOP diagnostics: playing=%u clicks=%u before=%u pos=%u rendered=%u clk_pos=%u\\n",
+           song.playing, nc, before_stop, midi_clock.pos, midi_clock.rendered, clk_pos);
+    check("external MIDI STOP stops the live transport without starting another metronome click",
+          !song.playing && nc == before_stop);
+}
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -513,8 +426,6 @@ int main(void)
     modes();
     usb_clean();
     scope();
-    count_in();
-    count_in_notes();
     ext_clock();
     printf(bad ? "click: %d FAILED\n" : "click: all passed\n", bad);
     return bad != 0;

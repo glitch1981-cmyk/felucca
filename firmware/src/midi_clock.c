@@ -24,9 +24,7 @@ static __attribute__((noinline)) void midi_clock_transport(uint32_t status, uint
         midi_clock.have_pulse = midi_clock.tempo_valid = 0;
         midi_clock.interval_ms = 0;
         midi_clock.start_ms = ms;
-        if (!song.playing)
-            motion_begin();
-        song.playing = 1;
+        live_transport_continue();
     } else if (status == 0xFCu) {
         seq_stop();
     }
@@ -71,28 +69,9 @@ static __attribute__((noinline)) void midi_clock_pulse(uint32_t ms)
                 uint32_t new_beat = old_pub ? (7u * old_pub + measured) / 8u : measured;
                 uint32_t old_beat = beat_samples();
                 if (song.playing && new_beat != old_beat) {
-                    uint32_t i;
-                    /* Preserve each track's fractional step phase when the master
-                     * changes tempo. The next pulse then lands on its new boundary. */
-                    for (i = 0; i < NTRK; i++) {
-                        uint32_t div = (uint32_t)trk[i].p[P_SDIV];
-                        uint32_t old_period = midi_clock_period(old_beat, div), new_period = midi_clock_period(new_beat, div);
-                        if (trk[i].seq_pos < 0x7FFFFFFFu)
-                            trk[i].seq_pos = midi_clock_scale_phase(trk[i].seq_pos, new_period, old_period, &midi_seq_grid[i]);
-                        if (trk[i].seq_off)
-                            trk[i].seq_off = midi_clock_scale(trk[i].seq_off, new_period, old_period);
-                        if (trk[i].nd_late)            /* (NUDGE: the latched plays, seq_pos + 1, with the step) */
-                            trk[i].nd_late = midi_clock_scale(trk[i].nd_late - 1u, new_period, old_period) + 1u;
-                        if (trk[i].nd_early)
-                            trk[i].nd_early = midi_clock_scale(trk[i].nd_early - 1u, new_period, old_period) + 1u;
-                        div = (uint32_t)trk[i].p[P_ARATE];
-                        old_period = midi_clock_period(old_beat, div); new_period = midi_clock_period(new_beat, div);
-                        if (trk[i].arp_pos < 0xFFFFFFFu)
-                            trk[i].arp_pos = midi_clock_scale_phase(trk[i].arp_pos, new_period, old_period, &midi_arp_grid[i]);
-                        if (trk[i].arp_off)
-                            trk[i].arp_off = midi_clock_scale(trk[i].arp_off, new_period, old_period);
-                    }
-                    if (clk_pos != CLK_START)          /* (the metronome's beat as the steps) */
+                    /* Keep only the shared metronome and beat phases; no per-track
+                     * sequence or arpeggiator phase exists in live mode. */
+                    if (clk_pos != CLK_START)
                         clk_pos = midi_clock_scale_phase(clk_pos, new_beat / 4u, old_beat / 4u, &midi_click_grid);
                     beat_pos = midi_clock_scale_phase(beat_pos, new_beat, old_beat, &midi_beat_grid);
                 }
@@ -102,14 +81,6 @@ static __attribute__((noinline)) void midi_clock_pulse(uint32_t ms)
         }
     }
     if (song.playing) {
-        if (!midi_clock.have_pulse) {
-            /* Enter a fresh start before later clocks in the same queue are
-             * consumed; the start sentinel must not discard their progress. */
-            for (uint32_t i = 0; i < NTRK; i++) {
-                seq_tick(&trk[i], 0);
-                if (trk[i].arp_pos == 0xFFFFFFFu) arp_step(&trk[i], 0, 0);
-            }
-        }
         if (midi_clock.have_pulse) {
             uint32_t interval = ms - midi_clock.last_ms;
             if (interval >= 8u && interval <= 80u)
