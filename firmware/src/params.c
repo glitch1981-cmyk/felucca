@@ -27,7 +27,6 @@ static const char *const N_M_T_X_DEJA[] = {"T0X0", "T0X1", "T0X2", "T1X0", "T1X1
 static const char *const N_M_TLEN[] = {"1", "2", "2", "2", "2", "2", "2", "2", "2", "2", "2", "2", "3", "3", "3", "3", "3", "3", "3", "3", "3", "3", "3", "4", "4", "4", "4", "4", "4", "4", "4", "4", "4", "4", "4", "5", "5", "5", "5", "6", "6", "6", "6", "6", "6", "6", "6", "6", "6", "6", "6", "7", "7", "8", "8", "8", "8", "8", "8", "8", "8", "8", "10", "10", "10", "12", "12", "12", "12", "12", "12", "12", "14", "14", "16"};
 static const char *const N_M_YDIV[] = {"1/64", "1/48", "1/32", "1/24", "1/16", "1/12", "1/8", "1/6", "1/4", "1/3", "1/2", "1/1"};
 static const char *const N_ONOFF[] = {"OFF", "ON"};
-static const char *const N_GRIDMODE[] = {"OFF", "DRUM", "EUCL"};
 /* ANALOG's filter TYPE (1.5, #104; eng_analog.c): the SVF's low-pass (as always), band-pass, high-pass output */
 static const char *const N_FTYPE[] = {"LP", "BP", "HP"};
 /* ENV SYNC (1.5, #175; voice.c esync_coef): ATK DEC REL as note values of the tempo, shortest first. 0..127 split
@@ -234,7 +233,7 @@ static const param_desc_t GP[G_COUNT] = {
     /* Legacy global slots reused by Grids/Marbles: G_MIDI is Y range, G_SYNC is Grids enable,
      * G_DRLVL / G_DRREV are Grids X/Y, G_INFO is randomness. These slots were inert before this feature. */
     [G_MIDI] = PE("Y RNG", N_M_XYRANGE, 2),    /* Marbles Y voltage range; legacy global slot was inert */
-    [G_SYNC] = PE("MODE", N_GRIDMODE, 0),             /* Grids enable; legacy SYNC placeholder was never used */
+    [G_SYNC] = PE("GRID", N_ONOFF, 0),             /* Grids enable; legacy SYNC placeholder was never used */
 
     /* MIDI IN's routing, edited on MENU > MIDI > MIDI IN (1.2: menu_items.c MI_MIDIIN; up to 1.1.5 GLO > SYSTEM ROUT),
      * stored with the project as before. (was "--": stored 0 = CH1-4, as MIDI IN always was) */
@@ -559,20 +558,12 @@ static const param_desc_t marbles_x_desc[3] = {
 static const param_desc_t grids_density_desc[3] = {
     PD("BD", F_PCT, 0, 127, 64), PD("SD", F_PCT, 0, 127, 64), PD("HH", F_PCT, 0, 127, 64)
 };
-static const param_desc_t grids_euclidean_length_desc[3] = {
-    PD("BDL", F_INT, 0, 127, 64), PD("SDL", F_INT, 0, 127, 64), PD("HHL", F_INT, 0, 127, 64)
-};
-
 static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **valp)
 {
     uint32_t id = pg->id[slot];
     if (id == 0xFFu) {
         *valp = 0;
         return 0;
-    }
-    if (pg->fam == FAM_SEQ && pg->id[0] == G_SYNC && song.g[G_SYNC] == 2 && slot > 0u && slot <= 3u) {
-        *valp = &song.g[id];
-        return &grids_euclidean_length_desc[slot - 1u];
     }
     if (pg->fam == FAM_SEQ && pg->id[0] == P_GRIDS_BD) {
         *valp = &mi_gen[0][id - P_GRIDS_BD];

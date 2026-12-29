@@ -1376,8 +1376,7 @@ static void mi_marbles_release(void)
 static void mi_grids_update_enable(void)
 {
     track_t *t = &trk[0];
-    uint8_t mode = (uint8_t)clamp(song.g[G_SYNC], 0, 2);
-    uint8_t enabled = (uint8_t)(mode != 0u);
+    uint8_t enabled = (uint8_t)(song.g[G_SYNC] != 0);
     if (enabled && !mi_grids_initialized) {
         mi_grids_init(&mi_grids, (uint16_t)rng());
         mi_grids_initialized = 1u;
@@ -1396,7 +1395,6 @@ static void mi_grids_update_enable(void)
     }
     if (!enabled)
         return;
-    mi_grids_set_output_mode(&mi_grids, mode == 2u ? MI_GRIDS_OUTPUT_EUCLIDEAN : MI_GRIDS_OUTPUT_DRUMS);
     {
         uint8_t settings[6] = {
             mi_grids_param_u8(song.g[G_DRLVL]),
@@ -1411,7 +1409,6 @@ static void mi_grids_update_enable(void)
             memcpy(mi_grids_settings, settings, sizeof settings);
             mi_grids_settings_valid = 1u;
         }
-        mi_grids_set_euclidean_lengths(&mi_grids, settings);
     }
 }
 
