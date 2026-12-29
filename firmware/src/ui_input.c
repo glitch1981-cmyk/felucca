@@ -1094,13 +1094,10 @@ static void act_do(void)
         return;
     }
     if (cur_page()->graph == GR_TOOLS) {
+        if (c != 1u) return;                              /* only INIT / CLEAN remain */
         if (chain_busy()) { ui_message("STOP TO EDIT"); return; }
-        if (!act_ready()) {                               /* nothing there to clear or delete */
-            ui_message(c == 2u ? "NOTHING TO DELETE" : "NOTHING TO CLEAR");
-            return;
-        }
-        confirm_open(c == 0u ? CF_CLEAR_SEQ : c == 1u ? (ui.tl_clean ? CF_CLEAN_SOUND : CF_INIT_SOUND) :
-                     c == 2u ? CF_DEL_ROW : CF_CLEAR_SONG, c == 2u ? ui.song_row : song.sel);
+        if (!act_ready()) { ui_message("NOTHING TO INIT"); return; }
+        confirm_open(ui.tl_clean ? CF_CLEAN_SOUND : CF_INIT_SOUND, song.sel);
         return;
     }
     if (cur_page()->graph == GR_SONG) {
