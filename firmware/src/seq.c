@@ -83,7 +83,7 @@ static void mi_grids_release(void);
 static void mi_marbles_release(void);
 static void mi_grids_update_enable(void);
 static void mi_marbles_update_enable(void);
-static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance);
+static __attribute__((noinline)) void mi_generators_process(uint32_t block_samples, uint32_t clock_advance);
 static int mi_generator_owns_track(const track_t *t);
 static int mi_generator_owns_track(const track_t *t)
 {
