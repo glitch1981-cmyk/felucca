@@ -67,6 +67,7 @@ static uint32_t trk_index(const track_t *t) { return (uint32_t)(t - trk); }
 
 static mi_grids_t mi_grids;
 static uint8_t mi_grids_initialized, mi_grids_enabled, mi_grids_gate_mask;
+static uint8_t mi_grids_settings_valid, mi_grids_settings[6];
 static uint8_t mi_marbles_initialized, mi_marbles_enabled, mi_marbles_reset_pending;
 static uint8_t mi_marbles_gate_active[2], mi_marbles_gate_release_pending[2];
 static uint8_t mi_marbles_note[2] = {60u, 60u};
@@ -1387,24 +1388,27 @@ static void mi_grids_update_enable(void)
             arp_off(t);
             seq_release(t);
             mi_grids_reset(&mi_grids);
+            /* Felucca's shared Swing shifts the generator clock below. Keep
+             * Grids' own option off; never apply a second swing. */
+            mi_grids_set_options(&mi_grids, 0u, 0u, 0u);
         }
     }
     if (!enabled)
         return;
     {
-        uint8_t density[MI_GRIDS_PARTS] = {
+        uint8_t settings[6] = {
+            mi_grids_param_u8(song.g[G_DRLVL]),
+            mi_grids_param_u8(song.g[G_DRREV]),
+            mi_grids_param_u8(song.g[G_INFO]),
             mi_grids_param_u8(mi_gen[0][0]),
             mi_grids_param_u8(mi_gen[0][1]),
             mi_grids_param_u8(mi_gen[0][2])
         };
-        mi_grids_set_drum_settings(&mi_grids,
-            mi_grids_param_u8(song.g[G_DRLVL]),
-            mi_grids_param_u8(song.g[G_DRREV]),
-            mi_grids_param_u8(song.g[G_INFO]), density);
-        /* Felucca's shared Swing shifts the generator clock below. Keep Grids' own
-         * option off: upstream uses it to suppress random perturbation and to
-         * derive a separate swing CV, not as a second swing amount. */
-        mi_grids_set_options(&mi_grids, 0u, 0u, 0u);
+        if (!mi_grids_settings_valid || memcmp(settings, mi_grids_settings, sizeof settings)) {
+            mi_grids_set_drum_settings(&mi_grids, settings[0], settings[1], settings[2], &settings[3]);
+            memcpy(mi_grids_settings, settings, sizeof settings);
+            mi_grids_settings_valid = 1u;
+        }
     }
 }
 
@@ -1525,6 +1529,7 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
         if (mi_generators_was_active) {
             mi_grids_release();
             mi_marbles_release();
+            mi_marbles_clock_fall_pending = 0u;
             /* STOP must reset both MI engines before the next transport START.
              * Keep the reset edge pending for Marbles' T and X/Y algorithms. */
             mi_grids_clock_reset();
