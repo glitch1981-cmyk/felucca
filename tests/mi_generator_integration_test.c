@@ -157,6 +157,41 @@ static int test_grids2_track_routing(uint32_t lane, uint8_t expected_note)
            trk[2].mono_note == 0u && trk[3].mono_note == 0u;
 }
 
+static int test_grids2_algorithm_matches_grids1(void)
+{
+    static const uint8_t cases[][6] = {
+        {  0u,   0u,   0u,   0u,   0u,   0u},
+        { 32u,  48u,  16u,  24u,  64u,  96u},
+        { 64u,  64u,  64u, 127u,   0u, 127u},
+        { 96u,  32u,  80u, 127u, 127u, 127u},
+        {127u, 127u, 127u,   0u, 127u,   0u}
+    };
+    uint32_t c, pulse;
+    int ok = 1;
+
+    for (c = 0; c < sizeof cases / sizeof cases[0]; ++c) {
+        uint16_t seed = (uint16_t)(0x1357u + c * 0x1111u);
+        mi_grids_init(&mi_grids, seed);
+        mi_grids_init(&mi_grids2, seed);
+        mi_grids_reset(&mi_grids);
+        mi_grids_reset(&mi_grids2);
+        mi_grids_set_options(&mi_grids, 0u, 0u, 0u);
+        mi_grids_set_options(&mi_grids2, 0u, 0u, 0u);
+        mi_grids_set_drum_settings(&mi_grids, cases[c][0], cases[c][1],
+                                   cases[c][2], &cases[c][3]);
+        mi_grids_set_drum_settings(&mi_grids2, cases[c][0], cases[c][1],
+                                   cases[c][2], &cases[c][3]);
+        for (pulse = 0; pulse < 96u; ++pulse) {
+            mi_grids_tick_clock(&mi_grids, 1u);
+            mi_grids_tick_clock(&mi_grids2, 1u);
+            if (mi_grids_state(&mi_grids) != mi_grids_state(&mi_grids2))
+                ok = 0;
+        }
+    }
+    expect("GRIDS 2 matches GRIDS 1's original MI algorithm for equal X/Y/RAND and density", ok);
+    return ok;
+}
+
 static int test_grids2_page_bindings(void)
 {
     uint32_t i, page = NPAGES, dens = NPAGES;
@@ -434,6 +469,7 @@ int main(void)
     ok &= test_grids2_track_routing(0u, 45u);
     ok &= test_grids2_track_routing(1u, 39u);
     ok &= test_grids2_track_routing(2u, 37u);
+    ok &= test_grids2_algorithm_matches_grids1();
     ok &= test_grids2_page_bindings();
     ok &= test_marbles_tracks_and_manual_track4();
     ok &= test_marbles_quick_page_bindings();
