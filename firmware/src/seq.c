@@ -82,7 +82,7 @@ static float mi_marbles_cv[CTL * 4u] __attribute__((section(".pool")));
 static uint32_t mi_grids_clock_remainder, mi_grids_last_interval;
 static void mi_grids_clock_reset(void);
 static const uint8_t MI_GRIDS_NOTE[MI_GRIDS_PARTS] = {36u, 38u, 42u}; /* BD, SD, closed HH */
-static const uint8_t MI_GRIDS2_NOTE[MI_GRIDS_PARTS] = {39u, 45u, 37u}; /* CLAP, TOM, RIM */
+static const uint8_t MI_GRIDS2_NOTE[MI_GRIDS_PARTS] = {45u, 39u, 37u}; /* TOM, CLAP, RIM */
 static void mi_grids_release(void);
 static void mi_grids2_release(void);
 static void mi_marbles_release(void);
