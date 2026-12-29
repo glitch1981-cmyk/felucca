@@ -1810,10 +1810,12 @@ static void track_select(uint32_t i)
     /* Track changes can make a generator page unavailable (GRIDS only on T1,
      * MARBLES only on T2/T3). Never leave the editor showing a hidden page. */
     if (!ui.home && !page_visible(ui.page)) {
-        uint32_t first = page_first(FAM_ENV);
-        if (first < NPAGES) {
+        /* Operator pages are not valid on non-FM engines. Return to that track's
+         * engine editor, not the global ADSR/ENV page family. */
+        uint32_t first = page_first(FAM_EDIT);
+        if (first < NPAGES && PAGES[first].fam == FAM_EDIT && page_visible(first)) {
             ui.page = (uint8_t)first;
-            ui.fam_last[FAM_ENV] = ui.page;
+            ui.fam_last[FAM_EDIT] = ui.page;
             page_entered();
         }
     }
