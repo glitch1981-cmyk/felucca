@@ -907,7 +907,9 @@ static int test_save(void)
     bad += check("SAVE reaches PROJECT after PRESETS; legacy PHRASES stays hidden",
                  cur_page()->graph == GR_SLOTS);
     press(B_SAVE);
-    bad += check("SAVE cycles from PROJECT back to USER", cur_page()->graph == GR_USER);
+    bad += check("SAVE reaches sound INIT after PROJECT", str_eq(cur_page()->title, "INIT") && cur_page()->graph == GR_TOOLS);
+    press(B_SAVE);
+    bad += check("SAVE cycles from INIT back to USER", cur_page()->graph == GR_USER);
     go_home();
     press(B_SAVE);
     bad += check("SAVE from HOME opens USER directly", cur_page()->graph == GR_USER && ui.act == 4u);
@@ -2996,7 +2998,7 @@ static int test_song_timeline(void)
  * and canvas, including all pages, both fonts and every shipped palette. */
 /* Discussions #92 / #94: the PRESETS knob on every page. STEP and the DRUM grid: the step cursor (a step held: its
  * NUDGE, 1.2: tests/fun10_test.c), the sound and the steps untouched; AUTOMATION, USER, PROJECT, PHRASES, SONG: the
- * selection, as KNOB 1; TOOLS: nothing; HOME, PRESETS and every other page: the next sound, the steps untouched, SAVE
+ * selection, as KNOB 1; INIT: the sound is unchanged; HOME, PRESETS and every other page: the next sound, the steps untouched, SAVE
  * held undoes it */
 static int test_presets_knob(void)
 {
@@ -3046,7 +3048,7 @@ static int test_presets_knob(void)
     }
     bad += check("#92 PRESETS on STEP (and 1.5.1's DETAIL): the step cursor; the sound and the steps stay", cur_ok && n_cur == 2u);
     bad += check("#94 PRESETS on USER, PROJECT, PHRASES, SONG, AUTOMATION: the selection (KNOB 1's); nothing loaded", sel_ok);
-    bad += check("#94 PRESETS on TOOLS does nothing", tools_ok);
+    bad += check("#94 PRESETS on INIT does not change the sound", tools_ok);
     bad += check("#94 PRESETS elsewhere (EDIT, ENV, LFO, FX, SCL, ARP, MIXER, GLOBAL, ...): the next sound, the steps stay",
                  snd_ok && n_snd >= 15u);
     bad += check("#94   SAVE held undoes each of those loads", undo_ok);
@@ -4639,7 +4641,7 @@ static int test_bughunt_ui(void)
             int init_page = 0;
             for (i = 0; i < NPAGES; ++i) {
                 if (str_eq(PAGES[i].title, "INIT") && PAGES[i].graph == GR_TOOLS)
-                    init_page = page_visible(i) && PAGES[i].fam == FAM_EDIT &&
+                    init_page = page_visible(i) && PAGES[i].fam == FAM_SAVE &&
                                 PAGES[i].id[0] == 0xFFu && PAGES[i].id[1] == G_INITSND;
                 if (PAGES[i].id[0] == G_CLRSEQ || PAGES[i].id[1] == G_CLRSEQ ||
                     PAGES[i].id[2] == G_CLRSEQ || PAGES[i].id[3] == G_CLRSEQ)
@@ -4647,7 +4649,7 @@ static int test_bughunt_ui(void)
             }
             hidden &= init_page;
         }
-        bad += check("legacy sequence tools are gone; sound INIT / CLEAN remains under EDIT", hidden);
+        bad += check("legacy sequence tools are gone; sound INIT / CLEAN remains under SAVE", hidden);
         ui_power_on();
         go_title("ENV"); frame();
         uint32_t message_before = ui.msg_t;
@@ -10105,6 +10107,8 @@ static int test_live_navigation(void)
     ok &= str_eq(cur_page()->title, "PRESETS");
     open_family(FAM_SAVE);
     ok &= str_eq(cur_page()->title, "PROJECT") && page_visible(ui.page);
+    open_family(FAM_SAVE);
+    ok &= str_eq(cur_page()->title, "INIT");
     open_family(FAM_SAVE);
     ok &= str_eq(cur_page()->title, "USER");
 
