@@ -845,3 +845,136 @@ static int tracks_test(const char *dir)
     return fail;
 }
 
+int main(int argc, char **argv)
+{
+    int eng = argc > 1 ? atoi(argv[1]) : 0, preset = argc > 2 ? atoi(argv[2]) : 4;
+    int mono = argc > 3 ? atoi(argv[3]) : 1;
+    const char *out = argc > 4 ? argv[4] : "out.wav";
+    uint32_t i, frames = FS * (getenv("SWEEP") ? 4 : 2), f, nk = 0;
+    clock_t c0;
+    FILE *w = fopen(out, "wb");
+    if (getenv("SECS"))
+        frames = FS * (uint32_t)atoi(getenv("SECS"));
+    if (getenv("CHORD"))
+        nk = atoi(getenv("CHORD")) > 4 ? (uint32_t)atoi(getenv("CHORD")) : 4u;
+    for (i = 0; i < G_COUNT; i++) song.g[i] = GP[i].def;
+    for (i = 0; i < P_E0; i++) inst.p[i] = TP[i].def;
+    inst.eng_req = inst.engine = (uint8_t)eng;
+    eng_mem_claim(&inst);
+    for (i = 0; i < 8; i++) inst.p[P_E0 + i] = ENGINES[eng]->edit[i].def;
+    if (ENGINES[eng]->npresets) {
+        const preset_t *p = &ENGINES[eng]->presets[preset % ENGINES[eng]->npresets];
+        for (i = 0; i < 8; i++) inst.p[P_E0 + i] = p->e[i];
+        inst.p[P_ATK] = p->env[0]; inst.p[P_DEC] = p->env[1];
+        inst.p[P_SUS] = p->env[2]; inst.p[P_REL] = p->env[3]; inst.p[P_ED_FLT] = p->fenv;
+    }
+    fm6_track_loaded(&inst);                            /* FM6: the preset's patch */
+    inst.p[P_VOICE] = (int16_t)mono;
+    inst.p[P_CHOR] = argc > 5 ? atoi(argv[5]) : 24;      /* as felucca_init */
+    inst.p[P_DLY] = argc > 5 ? atoi(argv[5]) : 28;
+    inst.p[P_REV] = argc > 5 ? atoi(argv[5]) : 36;
+    if (getenv("PRESET"))                               /* PRESET=1: sends, voice mode too (then SENDS, PSET) */
+        host_preset(&inst, (uint32_t)eng, (uint32_t)preset);
+    if (getenv("SENDS"))                                 /* SENDS=chorus,delay,reverb */
+        sscanf(getenv("SENDS"), "%hd,%hd,%hd", &inst.p[P_CHOR], &inst.p[P_DLY], &inst.p[P_REV]);
+    if (getenv("OCT"))                                   /* OCT=o: keyboard octave shift (key 7 = C4 + 12 o) */
+        song.octave = (int8_t)atoi(getenv("OCT"));
+    if (getenv("PSET")) {                               /* PSET=id:value,... (track parameter ids, P_E0 = 61) */
+        const char *s = getenv("PSET");
+        int id, val, k;
+        while (sscanf(s, "%d:%d%n", &id, &val, &k) == 2) {
+            if (id >= 0 && id < P_COUNT)
+                inst.p[id] = (int16_t)val;
+            s += k;
+            if (*s == ',')
+                s++;
+        }
+    }
+    if (getenv("STEPS")) {                              /* STEPS=n,n,...: a pattern (0 = rest) played by the sequencer */
+        const char *s = getenv("STEPS");
+        int nt, k, c = 0;
+        while (c < NSTEP && sscanf(s, "%d%n", &nt, &k) == 1) {
+            uint8_t u = (uint8_t)nt;
+            put_step(&inst, (uint32_t)c++, nt ? 1u : 0u, &u, nt ? ST_NOTE : ST_REST, 0);
+            s += k;
+            if (*s == ',')
+                s++;
+        }
+        inst.p[P_SLEN] = (int16_t)c;
+        transport_req = 1;
+    }
+    song.master_q12 = 4096;
+    if (getenv("TRACKS")) {
+        fclose(w);
+        remove(out);
+        return tracks_test(getenv("TRACKS"));
+    }
+    wav_hdr(w, frames);
+    c0 = clock();
+    for (f = 0; f < frames; f += CTL) {
+        int32_t o[2 * CTL];
+        uint32_t fp = f % (2u * FS);    /* position in the repeating 2 s pattern */
+        {   /* C4 0.1-0.5 s, E4 0.45-0.8 s (overlap: legato/steal), G4 0.9-1.2 s */
+            uint32_t n = 0, f = fp;
+            if (f > FS / 10 && f < FS / 2) n |= 1u << 7;
+            if (f > FS * 45 / 100 && f < FS * 8 / 10) n |= 1u << 11;
+            if (f > FS * 9 / 10 && f < FS * 12 / 10) n |= 1u << 14;
+            fm1_in.notes = getenv("STEPS") ? 0u : n;   /* STEPS: only the sequencer plays */
+        }
+        if (nk) {                       /* keys held 0.1-1.5 s (C E G B, then D F A C) */
+            static const uint8_t K[8] = {7, 11, 14, 18, 9, 12, 16, 19};
+            uint32_t n = 0, k;
+            for (k = 0; k < nk && k < 8u; k++)
+                n |= 1u << K[k];
+            fm1_in.notes = (fp > FS / 10 && fp < FS * 3 / 2) ? n : 0;
+        }
+        if (getenv("DRUMS") && fp % (FS / 8u) < CTL) {   /* part 4 DRUM: drum_hit on 16ths */
+            if (!f)
+                host_drums(&trk[3]);
+            drum_hit(f / (FS / 8u));
+        }
+        if (getenv("DIST"))
+            inst.p[P_DIST] = (int16_t)atoi(getenv("DIST"));
+        if (getenv("LEVEL"))
+            inst.p[P_LEVEL] = (int16_t)atoi(getenv("LEVEL"));
+        if (getenv("SWEEP")) {          /* cutoff and resonance sweeps while a note is held */
+            uint32_t t = f * 1000 / FS;  /* ms */
+            inst.p[P_E4] = (int16_t)((t / 4) % 256 < 128 ? (t / 4) % 128 : 127 - (t / 4) % 128);
+            inst.p[P_E5] = (int16_t)((t / 7) % 256 < 128 ? (t / 7) % 128 : 127 - (t / 7) % 128);
+            fm1_in.notes = (f > FS / 20) ? (1u << 7) : 0;
+        }
+        if (getenv("NOTE"))             /* NOTE=k: one key (7 = C4, see OCT) held to 0.5 s before the end */
+            fm1_in.notes = (f > FS / 20 && f + FS / 2 < frames) ? 1u << atoi(getenv("NOTE")) : 0;
+        if (getenv("VSWEEP"))           /* VSWEEP=1: EDIT 1 (P_E0) from 0 to 127 over the render */
+            inst.p[P_E0] = (int16_t)((uint64_t)f * 128u / frames);
+        if (getenv("PSWEEP")) {         /* PSWEEP=id:from:to: a track parameter from .. to over the render */
+            int id, a, b;
+            if (sscanf(getenv("PSWEEP"), "%d:%d:%d", &id, &a, &b) == 3 && id >= 0 && id < P_COUNT)
+                inst.p[id] = (int16_t)(a + (int64_t)(b - a) * f / frames);
+        }
+        mix_block(o, CTL);
+        {   /* VOICES=1: report the most voices active at once (engine voice caps) */
+            static uint32_t vmax, hi;
+            uint32_t k, a = 0;
+            for (k = 0; k < NVOICE; k++)
+                if (inst.v[k].active) {
+                    a++;
+                    hi |= 1u << k;
+                }
+            if (a > vmax)
+                vmax = a;
+            if (getenv("VOICES") && f + CTL >= frames)
+                fprintf(stderr, "voices: at most %u active, slots used 0x%02X\n", vmax, hi);
+        }
+        for (i = 0; i < 2 * CTL; i++) {
+            int16_t s = (int16_t)(o[i] > 32767 ? 32767 : o[i] < -32768 ? -32768 : o[i]);
+            fwrite(&s, 2, 1, w);
+        }
+    }
+    if (getenv("BENCH"))
+        fprintf(stderr, "%.1f s audio in %.1f ms (%.2f %% of real time)\n", (double)frames / FS,
+                (double)(clock() - c0) * 1000.0 / CLOCKS_PER_SEC,
+                (double)(clock() - c0) * 100.0 / CLOCKS_PER_SEC / ((double)frames / FS));
+    fclose(w);
+    return 0;
+}
