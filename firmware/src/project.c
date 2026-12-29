@@ -138,7 +138,7 @@ typedef struct {
     uint8_t fm6[NTRK][FM6_PACKED];             /* each track's FM6 patch, packed (eng_fm6.c) */
     uint8_t mch[NTRK];                         /* 1.5.5: MIDI IN TRACK's channels, as song.mch (PROJ_MIDI_OFF) */
     uint8_t user[NTRK], utag[NTRK];            /* User Bank slot + tag for each track */
-    uint8_t grids2[7];                         /* independent second Grids controls */
+    uint8_t grids2[3];                         /* independent second Grids X/Y/RAND */
     char name[PROJ_NAME_LEN];                  /* the project's name: upper-case ASCII 32..126, 0-padded; "" = none */
     uint32_t sum;
 } project_t;
@@ -177,7 +177,9 @@ _Static_assert(sizeof(project_v5_t) == 3352u && sizeof(project_v6_t) == 3388u, "
  * channels make, else CH1-4), which is all a firmware before 1.5.5 reads (these bytes it never did): a TRACK project plays
  * there as that block. Every project before has them 0: channels 1..4, MIDI IN as its G_ROUTE says */
 #define PROJ_MIDI_OFF (PROJ_FM6_OFF - 3u)
-#define PROJ_GRID2_OFF (PROJ_MIDI_OFF - 8u)     /* second Grids controls + marker in reserved FUN10 gap */
+#define PROJ_GRID2_HEADER_MARK 0x01u            /* b[67]: second Grids X/Y/RAND metadata follows */
+#define PROJ_GRID2_HIGH_START 241u              /* unused FM6 patch high bits after generator marker */
+#define PROJ_GRID2_HIGH_BITS 14u
 #define PROJ_GENERATORS_MIGRATED 0x01u
 #define PROJ_GEN_PARAMS_PACKED 0x02u
 #define PROJ_BASE_E0 P_M_TMODEL
@@ -191,9 +193,10 @@ _Static_assert(sizeof(project_v5_t) == 3352u && sizeof(project_v6_t) == 3388u, "
 #define PROJ_GEN_META_MARK (PROJ_GEN_META_START + PROJ_GEN_META_BITS)
 _Static_assert(P_E0 - PROJ_BASE_E0 == PROJ_MARBLES_PARAM_COUNT && P_COUNT == 127u,
                "Marbles controls stay below the 7-bit motion-ID boundary");
-_Static_assert(PROJ_GEN_META_MARK < NTRK * FM6_PACKED,
-               "Marbles and generator metadata fit in unused FM6 patch high bits");
-_Static_assert(68u + NTRK * (PROJ_BASE_NP + 2u + NSTEP * 9u) + sizeof(chain_config_t) + sizeof(motion_store_t) <= PROJ_GRID2_OFF,
+_Static_assert(PROJ_GEN_META_MARK < NTRK * FM6_PACKED &&
+               PROJ_GRID2_HIGH_START + PROJ_GRID2_HIGH_BITS <= NTRK * FM6_PACKED,
+               "generator and second Grids metadata fit in FM6 patch high bits");
+_Static_assert(68u + NTRK * (PROJ_BASE_NP + 2u + NSTEP * 9u) + sizeof(chain_config_t) + sizeof(motion_store_t) <= PROJ_MIDI_OFF,
                "base track parameters, chain and motion must fit before MIDI metadata");
 /* 1.8.6 (#357): the User Bank sound of each track: 8 bytes, four slots + 1 (0 none), then four tags of the sounds
  * (proj_user_tag: a slot saved over since names nothing). No 8 spare bytes are left, so they ride in bit 7 of the first
@@ -775,6 +778,35 @@ static void proj_gen_unpack(project_t *q, const uint8_t *b)
         }
 }
 
+/* Second Grids X/Y/RAND use the seven spare bits in FUN10's header byte 67
+ * and fourteen high bits after the generator metadata marker. The original
+ * User Bank, Marbles and generator metadata positions remain backward-safe. */
+static int proj_grids2_pack(uint8_t *b, const project_t *q)
+{
+    uint32_t packed, i;
+    if (q->grids2[0] > 127u || q->grids2[1] > 127u || q->grids2[2] > 127u)
+        return 0;
+    packed = (uint32_t)q->grids2[0] | (uint32_t)q->grids2[1] << 7 |
+             (uint32_t)q->grids2[2] << 14;
+    b[67] = (uint8_t)(PROJ_GRID2_HEADER_MARK | ((packed & 0x7Fu) << 1));
+    for (i = 0; i < PROJ_GRID2_HIGH_BITS; i++)
+        if ((packed >> (7u + i)) & 1u)
+            b[PROJ_FM6_OFF + PROJ_GRID2_HIGH_START + i] |= 0x80u;
+    return 1;
+}
+static void proj_grids2_unpack(project_t *q, const uint8_t *b)
+{
+    uint32_t packed, i;
+    if (!(b[67] & PROJ_GRID2_HEADER_MARK))
+        return;                             /* old FUN10: defaults remain 64/64/0 */
+    packed = (b[67] >> 1) & 0x7Fu;
+    for (i = 0; i < PROJ_GRID2_HIGH_BITS; i++)
+        packed |= (uint32_t)((b[PROJ_FM6_OFF + PROJ_GRID2_HIGH_START + i] >> 7) & 1u) << (7u + i);
+    q->grids2[0] = (uint8_t)(packed & 0x7Fu);
+    q->grids2[1] = (uint8_t)((packed >> 7) & 0x7Fu);
+    q->grids2[2] = (uint8_t)((packed >> 14) & 0x7Fu);
+}
+
 /* A stable serialized schema: first header retains FUN6's fields; at byte66
  * np, format flags, then four byte-param tracks and nine-byte steps; FUN8: the patches at PROJ_FM6_OFF. */
 static int proj_pack(project_store_t *out, const project_t *q)
@@ -785,7 +817,7 @@ static int proj_pack(project_store_t *out, const project_t *q)
             if (q->fm6[t][i] > 127u) return 0;
     if (!chain_valid(&q->chain) || !motion_valid(&q->motion) || P_COUNT > 127u ||
         !(q->rsv & PROJ_GENERATORS_MIGRATED)) return 0;
-    for (i = 0; i < 7u; i++) if (q->grids2[i] > 127u) return 0;
+    for (i = 0; i < 3u; i++) if (q->grids2[i] > 127u) return 0;
     memset(out, 0, sizeof *out); memcpy(b, &magic, 4); memcpy(b + 4, &size, 4);
     memcpy(b + 8, q->g, sizeof q->g); b[62] = q->sel; b[63] = q->parts; b[64] = q->phys; b[65] = q->rsv | PROJ_GEN_PARAMS_PACKED; b[66] = PROJ_BASE_NP;
     for (t = 0; t < NTRK; t++) {
@@ -816,7 +848,7 @@ static int proj_pack(project_store_t *out, const project_t *q)
             b[pos++] = (uint8_t)(s->probability | (r >> 1) << 7);
         }
     }
-    if (pos + sizeof q->chain + sizeof q->motion > PROJ_GRID2_OFF) return 0;
+    if (pos + sizeof q->chain + sizeof q->motion > PROJ_MIDI_OFF) return 0;
     memcpy(b + pos, &q->chain, sizeof q->chain); pos += sizeof q->chain;
     {
         motion_store_t stored_motion = q->motion;
@@ -824,12 +856,10 @@ static int proj_pack(project_store_t *out, const project_t *q)
         memcpy(b + pos, &stored_motion, sizeof stored_motion);
     }
     proj_midi_pack(b, q);
-    memcpy(b + PROJ_GRID2_OFF, q->grids2, 7u);
-    b[PROJ_GRID2_OFF + 7u] = 0xA5u;
     memcpy(b + PROJ_FM6_OFF, q->fm6, sizeof q->fm6);
     for (i = 0; i < 16u * NTRK; i++)                    /* (PROJ_FM6_OFF: the User Bank sounds) */
         b[PROJ_FM6_OFF + i] |= (uint8_t)(((i / 8u < NTRK ? q->user[i / 8u] : q->utag[i / 8u - NTRK]) >> (i % 8u) & 1u) << 7);
-    if (!proj_marbles_pack(b, q) || !proj_gen_pack(b, q)) return 0;
+    if (!proj_marbles_pack(b, q) || !proj_gen_pack(b, q) || !proj_grids2_pack(b, q)) return 0;
     {   /* the name (0-padded; stops at the first 0) */
         char n[PROJ_NAME_LEN + 1u];
         memcpy(b + PROJ_NAME_OFF, n, proj_name_get(n, (const uint8_t *)q->name));
@@ -904,8 +934,7 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
         68u + NTRK * (np + 2u + NSTEP * 9u) + chn + mot > end)
         return 0;
     memset(q, 0, sizeof *q); q->magic = PROJ_MAGIC; q->size = sizeof *q;
-    q->grids2[0] = 0u; q->grids2[1] = 64u; q->grids2[2] = 64u;
-    q->grids2[3] = 0u; q->grids2[4] = q->grids2[5] = q->grids2[6] = 64u;
+    q->grids2[0] = 64u; q->grids2[1] = 64u; q->grids2[2] = 0u;
     for (t = 0; t < NTRK; t++)
         q->t[t].mi_gen[0] = q->t[t].mi_gen[1] = q->t[t].mi_gen[2] = 64;
     memcpy(q->g, b + 8, sizeof q->g); q->sel = b[62]; q->parts = b[63]; q->phys = b[64]; q->rsv = v10 ? b[65] : 0u;
@@ -953,12 +982,6 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
     if (!proj_motion_ids(&q->motion, np) || !chain_valid(&q->chain) || !motion_valid(&q->motion)) return 0;
     if (v10) {
         proj_midi_unpack(q, b);                         /* (1.5.5: 0 in every FUN10 before, FUN9..FUN7 have none) */
-        if (b[PROJ_GRID2_OFF + 7u] == 0xA5u) {
-            for (i = 0; i < 7u; i++) {
-                if (b[PROJ_GRID2_OFF + i] > 127u) return 0;
-                q->grids2[i] = b[PROJ_GRID2_OFF + i];
-            }
-        }
         for (i = 0; i < 16u * NTRK; i++)                /* (1.8.6: 0 in every FUN10 before; proj_user_of checks) */
             *(i / 8u < NTRK ? &q->user[i / 8u] : &q->utag[i / 8u - NTRK]) |= (uint8_t)((b[PROJ_FM6_OFF + i] >> 7) << (i % 8u));
     }
@@ -972,6 +995,7 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
     if (v10) {
         proj_marbles_unpack(q, b);
         if (q->rsv & PROJ_GEN_PARAMS_PACKED) proj_gen_unpack(q, b);
+        proj_grids2_unpack(q, b);
     }
     {
         char n[PROJ_NAME_LEN + 1u];
@@ -1084,7 +1108,7 @@ static void project_capture(project_t *p)
     p->phys = PROJ_PHYS;
     p->rsv = PROJ_GENERATORS_MIGRATED | PROJ_GEN_PARAMS_PACKED;
     p->chain = chain_config;
-    for (i = 0; i < 7u; i++) p->grids2[i] = (uint8_t)clamp(mi_grids2_params[i], 0, 127);
+    for (i = 0; i < 3u; i++) p->grids2[i] = (uint8_t)clamp(mi_grids2_params[i], 0, 127);
     for (i = 0; i < NTRK; i++) {
         for (uint32_t j = 0; j < P_COUNT; j++) p->t[i].p[j] = motion_base_value(&trk[i], j);
         memcpy(p->t[i].mi_gen, mi_gen[i], sizeof p->t[i].mi_gen);
@@ -1302,7 +1326,7 @@ static int project_restore_runtime(const project_t *input)
     for (i = 0; i < G_COUNT; i++)
         if (i != G_SLOT && i != G_LOAD && i != G_SAVE)
             song.g[i] = (int16_t)clamp(p->g[i], GP[i].min, GP[i].max);
-    for (i = 0; i < 7u; i++) mi_grids2_params[i] = p->grids2[i];
+    for (i = 0; i < 3u; i++) mi_grids2_params[i] = p->grids2[i];
     for (k = 0; k < NTRK; k++)                          /* MIDI IN TRACK's channels (1.5.5; 0, channels 1..4, before) */
         song.mch[k] = (uint8_t)(p->mch[k] < MCH_N ? p->mch[k] : 0u);
     midi_route = MIDI_ROUTE_AGAIN;                      /* (events_block: what the channels no longer hear let go) */
