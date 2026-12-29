@@ -216,6 +216,42 @@ static int test_marbles_tracks_and_manual_track4(void)
            trk[3].seq_idx == t4_seq && ok;
 }
 
+static int test_marbles_quick_page_bindings(void)
+{
+    uint32_t i, page = NPAGES;
+    int16_t *value = 0;
+    int ok = 1;
+
+    for (i = 0; i < NPAGES; ++i)
+        if (PAGES[i].fam == FAM_ARP && PAGES[i].id[0] == G_NAME) {
+            page = i;
+            break;
+        }
+    ok &= page < NPAGES;
+    if (page < NPAGES) {
+        ok &= PAGES[page].id[1] == P_GRIDS_BD &&
+              PAGES[page].id[2] == P_GRIDS_SD &&
+              PAGES[page].id[3] == P_GRIDS_HH;
+        song.sel = 0u;
+        ok &= !page_visible(page);
+        song.sel = 1u;
+        ok &= page_visible(page);
+        song.sel = 2u;
+        ok &= page_visible(page);
+
+        for (i = 0; i < 4u; ++i) {
+            const param_desc_t *desc = page_desc(&PAGES[page], i, &value);
+            if (i == 0u)
+                ok &= desc == &GP[G_NAME] && value == &song.g[G_NAME];
+            else
+                ok &= desc == &marbles_t_desc[i - 1u] &&
+                      value == &mi_gen[1][i - 1u];
+        }
+    }
+    expect("MARBLES first page maps K1 ON/OFF and K2-K4 to original T RATE/BIAS/JITTER", ok);
+    return ok;
+}
+
 static int test_manual_track4_bypasses_arp_and_recording(void)
 {
     track_t *t;
@@ -314,6 +350,7 @@ int main(void)
     ok &= test_grids_track_routing(1u, 38u);
     ok &= test_grids_track_routing(2u, 42u);
     ok &= test_marbles_tracks_and_manual_track4();
+    ok &= test_marbles_quick_page_bindings();
     ok &= test_manual_track4_bypasses_arp_and_recording();
     ok &= test_live_transport_preserves_sound_state();
     puts(ok ? "MI GENERATOR INTEGRATION PASSED" : "MI GENERATOR INTEGRATION FAILED");
