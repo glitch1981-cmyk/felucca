@@ -1906,7 +1906,7 @@ static __attribute__((noinline)) void events_block(uint32_t n)
                 seq_n = midi_clock_advance(fm1_ms);
         }
     }
-    if ((song.playing && (mi_grids_enabled || mi_marbles_enabled)) || mi_generators_was_active)
+    if ((song.playing && (mi_grids_enabled || mi_grids2_enabled || mi_marbles_enabled)) || mi_generators_was_active)
         mi_generators_process(n, seq_n);
     if (song.playing)
         click_tick(seq_n);
