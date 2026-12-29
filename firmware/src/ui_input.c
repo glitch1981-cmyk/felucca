@@ -1035,7 +1035,7 @@ static void edit_param(uint32_t slot, int32_t steps)
         return;
     }
 #endif
-    if (pg->graph == GR_TOOLS && slot == 1u) {           /* EDIT > INIT: KNOB 2 picks INIT / CLEAN INIT; */
+    if (pg->graph == GR_TOOLS && slot == 1u) {           /* SAVE > INIT: KNOB 2 picks INIT / CLEAN INIT; */
         if (steps > 0) {                                  /* left back, then none */
             ui.tl_clean = ui.act == 2u;
             ui.act = 2;
