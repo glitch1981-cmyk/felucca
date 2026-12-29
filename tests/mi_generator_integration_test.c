@@ -17,10 +17,15 @@ static void expect(const char *name, int ok)
 static void reset_generator_runtime(void)
 {
     mi_grids_release();
+    mi_grids2_release();
     mi_marbles_release();
     mi_grids_initialized = mi_grids_enabled = mi_grids_gate_mask = 0u;
     mi_grids_settings_valid = 0u;
     memset(mi_grids_settings, 0, sizeof mi_grids_settings);
+    mi_grids2_initialized = mi_grids2_enabled = mi_grids2_gate_mask = 0u;
+    mi_grids2_settings_valid = 0u;
+    memset(mi_grids2_settings, 0, sizeof mi_grids2_settings);
+    memset(&mi_grids2, 0, sizeof mi_grids2);
     mi_marbles_initialized = mi_marbles_enabled = mi_marbles_reset_pending = 0u;
     memset(&mi_grids, 0, sizeof mi_grids);
     memset(mi_marbles_gate_active, 0, sizeof mi_marbles_gate_active);
@@ -48,6 +53,8 @@ static void setup_tracks(void)
         host_preset(&trk[i], 0u, 0u);
         trk[i].p[P_VOICE] = V_MONO;
         mi_gen[i][0] = mi_gen[i][1] = mi_gen[i][2] = 64;
+    mi_grids2_params[0] = 0; mi_grids2_params[1] = mi_grids2_params[2] = 64;
+    mi_grids2_params[3] = 0; mi_grids2_params[4] = mi_grids2_params[5] = mi_grids2_params[6] = 64;
     }
     song.g[G_BPM] = 240;
     song.g[G_CLOCK] = 0;
