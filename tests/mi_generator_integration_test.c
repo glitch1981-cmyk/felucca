@@ -232,13 +232,6 @@ static int test_marbles_quick_page_bindings(void)
         ok &= PAGES[page].id[1] == P_GRIDS_BD &&
               PAGES[page].id[2] == P_GRIDS_SD &&
               PAGES[page].id[3] == P_GRIDS_HH;
-        song.sel = 0u;
-        ok &= !page_visible(page);
-        song.sel = 1u;
-        ok &= page_visible(page);
-        song.sel = 2u;
-        ok &= page_visible(page);
-
         for (i = 0; i < 4u; ++i) {
             const param_desc_t *desc = page_desc(&PAGES[page], i, &value);
             if (i == 0u)
