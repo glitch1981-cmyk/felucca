@@ -527,8 +527,7 @@ static const page_t PAGES[] = {
                                                                              * list, PLAY and CLEAR (ui_events.c) */
     {"GRIDS", FAM_SEQ, SC_GLOBAL, GR_NONE, {G_SYNC, G_DRLVL, G_DRREV, G_INFO}},
     {"GRID DENS", FAM_SEQ, SC_TRACK, GR_NONE, {P_GRIDS_BD, P_GRIDS_SD, P_GRIDS_HH, 0xFF}},
-    {"MARBLES", FAM_ARP, SC_GLOBAL, GR_NONE, {G_NAME, G_MIDI, 0xFF, 0xFF}},
-    {"MARBLES T", FAM_ARP, SC_TRACK, GR_NONE, {P_GRIDS_BD, P_GRIDS_SD, P_GRIDS_HH, 0xFF}},
+    {"MARBLES", FAM_ARP, SC_GLOBAL, GR_NONE, {G_NAME, P_GRIDS_BD, P_GRIDS_SD, P_GRIDS_HH}},
     {"MARBLES T2", FAM_ARP, SC_TRACK, GR_NONE, {P_M_TMODEL, P_M_TRANGE, P_M_TDEJA, P_M_TLEN}},
     {"MARBLES T3", FAM_ARP, SC_TRACK, GR_NONE, {P_M_TPW, P_M_TPWS, P_M_DV, 0xFF}},
     {"MARBLES X", FAM_ARP, SC_TRACK, GR_NONE, {P_GRIDS_HH, P_GRIDS_SD, P_GRIDS_BD, 0xFF}},
@@ -568,6 +567,16 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
     }
     /* Marbles owns fixed lanes: T controls live on Track 2, X controls on
      * Track 3. Bind their pages to those owners, not to the selected track. */
+    /* The first MARBLES page is the live quick-control surface: K1 enables
+     * the generator; K2-K4 edit the original T RATE / BIAS / JITTER controls. */
+    if (pg->fam == FAM_ARP && pg->scope == SC_GLOBAL && pg->id[0] == G_NAME) {
+        if (slot == 0u) {
+            *valp = &song.g[G_NAME];
+            return &GP[G_NAME];
+        }
+        *valp = &mi_gen[1][slot - 1u];
+        return &marbles_t_desc[slot - 1u];
+    }
     if (pg->fam == FAM_ARP && pg->id[0] == P_GRIDS_BD) {
         *valp = &mi_gen[1][id - P_GRIDS_BD];
         if (slot == 0u) {
