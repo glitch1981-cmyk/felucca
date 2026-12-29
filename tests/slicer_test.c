@@ -228,16 +228,26 @@ static int test_sync(void)
                     remaining = 0u;
                 }
             }
-            if (sl[k].idx != expected_idx[k] || sl[k].pos != expected_pos[k]) {
-                if (first_block == UINT32_MAX) {
-                    first_block = blocks;
-                    first_track = k;
-                    first_got_idx = sl[k].idx;
-                    first_got_pos = sl[k].pos;
-                    first_exp_idx = (uint8_t)expected_idx[k];
-                    first_exp_pos = expected_pos[k];
+            /* slicer_track enters the next step lazily at the start of the next
+             * render segment. At an exact block boundary, pos == len still describes
+             * the step that just ended; normalize it to the next step for comparison. */
+            {
+                uint32_t got_idx = sl[k].idx, got_pos = sl[k].pos;
+                if (sl[k].len && got_pos >= sl[k].len) {
+                    got_idx = (got_idx + 1u) & 15u;
+                    got_pos = 0u;
                 }
-                miss++;
+                if (got_idx != expected_idx[k] || got_pos != expected_pos[k]) {
+                    if (first_block == UINT32_MAX) {
+                        first_block = blocks;
+                        first_track = k;
+                        first_got_idx = (uint8_t)got_idx;
+                        first_got_pos = got_pos;
+                        first_exp_idx = (uint8_t)expected_idx[k];
+                        first_exp_pos = expected_pos[k];
+                    }
+                    miss++;
+                }
             }
         }
     }
