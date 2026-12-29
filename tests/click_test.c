@@ -357,6 +357,9 @@ static void ext_clock(void)
         }
         run(1);
     }
+    printf("external MIDI clock diagnostics: playing=%u source=%u mode=%u sent=%u pulses=%u pos=%u rendered=%u last_ms=%u interval_ms=%u have_pulse=%u clicks=%u bpm=%d beat=%u clk_pos=%u\\n",
+           song.playing, song.g[G_CLOCK], midi_clock.mode, sent_start, p, midi_clock.pos, midi_clock.rendered,
+           midi_clock.last_ms, midi_clock.interval_ms, midi_clock.have_pulse, nc, song.g[G_BPM], beat_samples(), clk_pos);
     clicks(0);
     ok &= sent_start && song.playing && p >= 24u * 8u && nc >= 8u;
     for (k = 1; k < nc; k++) {
