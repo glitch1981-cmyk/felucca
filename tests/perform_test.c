@@ -570,6 +570,10 @@ static int test_misc(void)
         int32_t before = 0, during = 0;
         song_setup();
         perf_reset();                         /* isolate the mute test from the preceding THROW stage */
+        memset(dly_buf, 0, sizeof dly_buf);
+        memset(cho_buf, 0, sizeof cho_buf);
+        memset(&fx, 0, sizeof fx);
+        rev_clear();                            /* no reverb tail from the preceding bus tests */
         trk[0].p[P_CHOR] = trk[0].p[P_DLY] = trk[0].p[P_REV] = 0;
         trk[0].p[P_VOICE] = V_MONO;
         trk[0].p[P_SUS] = 127;
