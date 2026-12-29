@@ -746,7 +746,10 @@ int main(void)
         for (i = 0; i < PROJ_MARBLES_META_BITS; i++)
             st.raw[PROJ_FM6_OFF + PROJ_MARBLES_META_START + i] &= 0x7Fu;
         st.raw[PROJ_FM6_OFF + PROJ_GEN_META_MARK] &= 0x7Fu;
-        st.raw[PROJ_GRID2_OFF + 7u] = 0u;
+        st.raw[67] &= 0xFEu;             /* no legacy three-value Grids marker */
+        for (i = 0; i < PROJ_GRID2_HIGH_BITS; i++)
+            st.raw[PROJ_FM6_OFF + PROJ_GRID2_HIGH_START + i] &= 0x7Fu;
+        st.raw[PROJ_FM6_OFF + PROJ_GRID2_HIGH_MARK] &= 0x7Fu;
         for (i = 0; i < PROJ_GEN_META_BITS; i++)
             st.raw[PROJ_FM6_OFF + PROJ_GEN_META_START + i] &= 0x7Fu;
         sum = proj_hash(st.raw, PROJ_STORE_SIZE - 4u);
