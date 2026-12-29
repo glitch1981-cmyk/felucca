@@ -1152,16 +1152,15 @@ static int test_generator_swing(void)
 static int test_marbles_page_ownership(void)
 {
     static const char *const page_names[] = {
-        "MARBLES T", "MARBLES T2", "MARBLES T3", "MARBLES T4",
-        "MARBLES X", "MARBLES X2", "MARBLES X3", "MARBLES Y", "MARBLES Y2"
+        "MARBLES T", "MARBLES T2", "MARBLES T3",
+        "MARBLES X", "MARBLES X2", "MARBLES Y"
     };
     static const uint8_t first_ids[] = {
-        P_GRIDS_BD, P_M_TMODEL, P_M_TPW, P_M_DV,
-        P_GRIDS_HH, P_M_XMODE, P_M_XSCALE, P_M_YSPREAD, G_MIDI
+        P_GRIDS_BD, P_M_TMODEL, P_M_TPW, P_GRIDS_HH, P_M_XMODE, P_M_YBIAS
     };
-    static const uint8_t owners[] = {1u, 1u, 1u, 1u, 2u, 2u, 2u, 2u, 2u};
+    static const uint8_t owners[] = {1u, 1u, 1u, 2u, 2u, 2u};
     int bad = 0, ok = 1, bind_ok, visible_ok = 1, limit_ok, preserve_ok;
-    uint32_t i, j, pages[sizeof page_names / sizeof page_names[0]];
+    uint32_t i, j, pages[6];
     int16_t *value = 0;
     const param_desc_t *desc;
     track_t saved_t, saved_x, saved_4;
@@ -1175,7 +1174,7 @@ static int test_marbles_page_ownership(void)
     saved_bpm = song.g[G_BPM];
     saved_midi = song.g[G_MIDI];
     saved_name = song.g[G_NAME];
-    for (j = 0; j < sizeof page_names / sizeof page_names[0]; ++j) {
+    for (j = 0; j < 6u; ++j) {
         pages[j] = NPAGES;
         for (i = 0; i < NPAGES; ++i)
             if (str_eq(PAGES[i].title, page_names[j])) pages[j] = i;
@@ -1184,21 +1183,18 @@ static int test_marbles_page_ownership(void)
     mi_gen[1][0] = 11;
     trk[1].p[P_M_TMODEL] = 5;
     trk[1].p[P_M_TPW] = 13;
-    trk[1].p[P_M_DV] = 14;
     mi_gen[2][2] = 22;
     trk[2].p[P_M_XMODE] = 23;
-    trk[2].p[P_M_XSCALE] = 24;
-    trk[2].p[P_M_YSPREAD] = 25;
+    trk[2].p[P_M_YBIAS] = 25;
     song.g[G_MIDI] = 26;
     mi_gen[3][0] = 33;
     mi_gen[3][2] = 44;
-    song.sel = 3;                                    /* deliberately select Track 4 */
-    for (j = 0; j < sizeof page_names / sizeof page_names[0] && ok; ++j) {
+    song.sel = 3u;                                  /* deliberately select Track 4 */
+    for (j = 0; j < 6u && ok; ++j) {
         desc = page_desc(&PAGES[pages[j]], 0u, &value);
         {
-            int16_t *expected = j == 8u ? &song.g[G_MIDI] :
-                               j == 0u ? &mi_gen[1][0] :
-                               j == 4u ? &mi_gen[2][2] :
+            int16_t *expected = j == 0u ? &mi_gen[1][0] :
+                               j == 3u ? &mi_gen[2][2] :
                                &trk[owners[j]].p[first_ids[j]];
             ok &= value == expected;
         }
@@ -1207,24 +1203,19 @@ static int test_marbles_page_ownership(void)
     }
     ok &= mi_gen[1][0] == 60 &&
           trk[1].p[P_M_TMODEL] == 61 && trk[1].p[P_M_TPW] == 62 &&
-          trk[1].p[P_M_DV] == 63 &&
-          mi_gen[2][2] == 64 && trk[2].p[P_M_XMODE] == 65 &&
-          trk[2].p[P_M_XSCALE] == 66 && trk[2].p[P_M_YSPREAD] == 67 &&
-          song.g[G_MIDI] == 68 &&
+          mi_gen[2][2] == 63 && trk[2].p[P_M_XMODE] == 64 &&
+          trk[2].p[P_M_YBIAS] == 65 &&
+          song.g[G_MIDI] == 26 &&
           mi_gen[3][0] == 33 && mi_gen[3][2] == 44;
     bind_ok = ok;
     ok = 1;
-    song.g[G_NAME] = 1;                         /* enable Marbles before checking its track pages */
+    song.g[G_NAME] = 1;
     song.sel = 1u;
-    for (j = 0u; j < 4u; ++j)
-        ok &= page_visible(pages[j]);
-    for (j = 4u; j < sizeof page_names / sizeof page_names[0]; ++j)
-        ok &= !page_visible(pages[j]);
+    for (j = 0u; j < 3u; ++j) ok &= page_visible(pages[j]);
+    for (j = 3u; j < 6u; ++j) ok &= !page_visible(pages[j]);
     song.sel = 2u;
-    for (j = 0u; j < 4u; ++j)
-        ok &= !page_visible(pages[j]);
-    for (j = 4u; j < sizeof page_names / sizeof page_names[0]; ++j)
-        ok &= page_visible(pages[j]);
+    for (j = 0u; j < 3u; ++j) ok &= !page_visible(pages[j]);
+    for (j = 3u; j < 6u; ++j) ok &= page_visible(pages[j]);
     visible_ok = ok;
     ok = 1;
 
@@ -1234,23 +1225,25 @@ static int test_marbles_page_ownership(void)
     mi_gen[1][0] = 127;
     desc = page_desc(&PAGES[pages[0]], 0u, &value);
     ok &= desc == &marbles_t_rate_limited_desc;
-    trk[1].p[P_M_TMODEL] = 1;
     desc = page_desc(&PAGES[pages[1]], 1u, &value);
     ok &= desc == &marbles_t_range_limited_desc;
     trk[1].p[P_M_TMODEL] = 5;
-    song.sel = 1u;                              /* T pages are visible on their owning Track 2 */
+    song.sel = 1u;
     desc = page_desc(&PAGES[pages[1]], 0u, &value);
     ok &= NELEM(N_M_TMODEL) == 6u && str_eq(N_M_TMODEL[5], "3STATE") &&
           value == &trk[1].p[P_M_TMODEL] && desc != 0 && desc->min == 0 && desc->max == 5 &&
           page_visible(pages[1]);
     trk[1].p[P_M_TMODEL] = 4;
     song.g[G_BPM] = 215;
-    desc = page_desc(&PAGES[pages[0]], 0u, &value);
-    ok &= desc == &marbles_t_rate_limited_desc;
-    desc = page_desc(&PAGES[pages[7]], 3u, &value);
+    desc = page_desc(&PAGES[pages[5]], 2u, &value);
     ok &= value == &trk[2].p[P_ED_FX] && desc == &TP[P_ED_FX] && desc->max == 11;
-    desc = page_desc(&PAGES[pages[8]], 0u, &value);
-    ok &= value == &song.g[G_MIDI] && desc == &GP[G_MIDI] && desc->max == 2;
+    {
+        uint32_t global_page = NPAGES;
+        for (i = 0u; i < NPAGES; ++i)
+            if (str_eq(PAGES[i].title, "MARBLES")) global_page = i;
+        desc = global_page < NPAGES ? page_desc(&PAGES[global_page], 1u, &value) : 0;
+        ok &= value == &song.g[G_MIDI] && desc == &GP[G_MIDI] && desc->max == 2;
+    }
     limit_ok = ok;
     ok = 1;
     {
@@ -1263,7 +1256,7 @@ static int test_marbles_page_ownership(void)
     preserve_ok = ok;
     ok = bind_ok && visible_ok && limit_ok && preserve_ok;
     if (!ok) printf("  Marbles page debug: bind=%d visible=%d limits=%d preserve=%d\n", bind_ok, visible_ok, limit_ok, preserve_ok);
-    bad += check("Marbles T pages bind to Tracks 2/3, Y controls bind correctly, and sound loads preserve generator settings", ok);
+    bad += check("Marbles' six pages bind T to Track 2 and X/Y to Track 3; global range and sound preservation", ok);
     trk[1] = saved_t;
     trk[2] = saved_x;
     trk[3] = saved_4;
@@ -1273,17 +1266,15 @@ static int test_marbles_page_ownership(void)
     memcpy(&mi_gen[1], saved_gen, sizeof saved_gen);
     song.sel = 0;
     return bad;
-}
-
-/* Shared helpers used by live-track UI regressions before their definitions below. */
-static void key_down(uint32_t k);
+}static void key_down(uint32_t k);
 static void key_up(uint32_t k);
 static uint32_t gated(const track_t *t, uint32_t note);
 
 static int test_generator_page_visibility(void)
 {
     static const char *const names[] = {
-        "GRIDS", "GRID DENS", "MARBLES", "STEP", "ARP", "ARP 2",
+        "GRIDS", "GRID DENS", "MARBLES", "MARBLES T", "MARBLES T2", "MARBLES T3",
+        "MARBLES X", "MARBLES X2", "MARBLES Y", "STEP", "ARP", "ARP 2",
         "PRESETS", "EDIT 1", "DLY", "REVERB", "MIXER", "LIVE"
     };
     uint32_t page[sizeof names / sizeof names[0]];
@@ -1325,40 +1316,32 @@ static int test_generator_page_visibility(void)
     own_ok &= !mi_generator_owns_track(&trk[0]) && mi_generator_owns_track(&trk[1]) &&
               mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
 
-    /* Legacy STEP/ARP controls are hidden independently of generator ownership. */
-    for (j = 3u; j <= 5u; ++j)
-        vis_ok &= !page_visible(page[j]);
-
+    /* Legacy step and arp parameter pages stay hidden; the native live ARP runs separately on Track 4. */
+    vis_ok &= !page_visible(page[9]) && !page_visible(page[10]) && !page_visible(page[11]);
     song.sel = 0u;
-    vis_ok &= page_visible(page[0]) && page_visible(page[1]) && !page_visible(page[2]) &&
-              page_visible(page[6]) && page_visible(page[7]) && page_visible(page[8]) &&
-              page_visible(page[9]) && page_visible(page[10]) && page_visible(page[11]);
-
+    vis_ok &= page_visible(page[0]) && page_visible(page[1]);
+    for (j = 3u; j <= 8u; ++j) vis_ok &= !page_visible(page[j]);
     song.sel = 1u;
-    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) && page_visible(page[2]) &&
-              page_visible(page[6]) && page_visible(page[7]) && page_visible(page[8]) &&
-              page_visible(page[9]) && page_visible(page[10]) && page_visible(page[11]);
-
+    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]);
+    for (j = 3u; j <= 5u; ++j) vis_ok &= page_visible(page[j]);
+    for (j = 6u; j <= 8u; ++j) vis_ok &= !page_visible(page[j]);
     song.sel = 2u;
-    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) && page_visible(page[2]) &&
-              page_visible(page[6]) && page_visible(page[7]) && page_visible(page[8]) &&
-              page_visible(page[9]) && page_visible(page[10]) && page_visible(page[11]);
-
+    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]);
+    for (j = 3u; j <= 5u; ++j) vis_ok &= !page_visible(page[j]);
+    for (j = 6u; j <= 8u; ++j) vis_ok &= page_visible(page[j]);
     song.sel = 3u;
-    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) && !page_visible(page[2]) &&
-              page_visible(page[6]) && page_visible(page[7]) && page_visible(page[8]) &&
-              page_visible(page[9]) && page_visible(page[10]) && page_visible(page[11]);
+    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]);
+    for (j = 3u; j <= 8u; ++j) vis_ok &= !page_visible(page[j]);
+    for (j = 12u; j <= 17u; ++j) vis_ok &= page_visible(page[j]);
 
     ok = own_ok && vis_ok;
     if (!ok) printf("  live pages: ownership=%d visibility=%d\n", own_ok, vis_ok);
-    bad += check("live pages: STEP/ARP removed; GRIDS and MARBLES stay on their tracks; all sounds, FX, mixer and transport remain visible", ok);
+    bad += check("live pages: GRIDS Track 1, MARBLES Tracks 2/3, native ARP reserved for Track 4; sound/FX/mixer/transport visible", ok);
     mi_grids_enabled = saved_grids_enabled;
     mi_marbles_enabled = saved_marbles_enabled;
     song = saved_song;
     return bad;
-}
-
-static int test_live_manual_track4(void)
+}static int test_live_manual_track4(void)
 {
     int bad = 0, ok, started, released;
     track_t *t;
