@@ -226,7 +226,7 @@ static int test_sync(void)
     seq_stop();
     snprintf(what, sizeof what, "shared live transport: 4 independent SLICER clocks follow their own + global swing at %u blocks",
              blocks);
-    return check(what, !miss && blocks > 1000u && song.tick > 0u);
+    return check(what, !miss && blocks > 1000u && beat_pos > 0u);
 }
 
 /* ------------------------------------------------------- 4. OFF / STUT --- */
