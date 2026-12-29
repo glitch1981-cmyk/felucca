@@ -340,7 +340,7 @@ static void scope(void)
 static void ext_clock(void)
 {
     uint32_t p = 0, b, k, sent_start = 0, ok = 1;
-    double pulse = (double)FS / 24.0;
+    double pulse = (double)FS / 48.0;                 /* 24 PPQN at 120 BPM: half a second per 24 pulses */
     fresh();
     song.g[G_CLOCK] = 1;
     click_mode = CLICK_ON;
