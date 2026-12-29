@@ -345,6 +345,9 @@ static int autosave_test(void)
     mi_gen[0][0] = 12; mi_gen[0][1] = 34; mi_gen[0][2] = 56;
     mi_gen[1][0] = 78; mi_gen[1][1] = 90; mi_gen[1][2] = 101;
     mi_gen[2][0] = 111; mi_gen[2][1] = 122; mi_gen[2][2] = 127;
+    song.g[G_ENGGO] = 1;
+    mi_grids2_params[0] = 23; mi_grids2_params[1] = 45; mi_grids2_params[2] = 67;
+    mi_gen[3][0] = 89; mi_gen[3][1] = 101; mi_gen[3][2] = 112;
     as_run(70000u);
     memcpy(st, trk[0].step, sizeof st);
     b0 = as_erases;
@@ -358,7 +361,9 @@ static int autosave_test(void)
           trk[2].p[P_M_XMODE] == 2 && trk[2].p[P_M_XRANGE] == 1 &&
           mi_gen[0][0] == 12 && mi_gen[0][1] == 34 && mi_gen[0][2] == 56 &&
           mi_gen[1][0] == 78 && mi_gen[1][1] == 90 && mi_gen[1][2] == 101 &&
-          mi_gen[2][0] == 111 && mi_gen[2][1] == 122 && mi_gen[2][2] == 127;
+          mi_gen[2][0] == 111 && mi_gen[2][1] == 122 && mi_gen[2][2] == 127 &&
+          song.g[G_ENGGO] == 1 && mi_grids2_params[0] == 23 && mi_grids2_params[1] == 45 &&
+          mi_grids2_params[2] == 67 && mi_gen[3][0] == 89 && mi_gen[3][1] == 101 && mi_gen[3][2] == 112;
     as_run(300000u);
     bad += check("autosave: power-on restores steps, tempo, name, instrument sound and Grids/Marbles controls; no extra write",
                  ok && !as.writes && as_erases == b0);
