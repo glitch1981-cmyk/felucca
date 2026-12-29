@@ -448,8 +448,8 @@ static int clean_init(void)
     press(B_OCTUP);
     ok &= msg_is("CLEAN INIT") && clean_is(TSEL, TSEL->eng_req, 77, -30);
     go_page(GR_TOOLS);
-    ok &= str_eq(help_page(), "[K1]CLEAR[K2]INIT, CLEAN[OCT+]DO") && help_fits(help_page());
-    bad += check("  EDIT + the key after INIT (F5): the dialog \"CLEAN INIT T1 SOUND?\"; TOOLS' HELP hint", ok);
+    ok &= str_eq(cur_page()->title, "INIT") && str_eq(help_page(), "[K2]INIT, CLEAN[OCT+]DO") && help_fits(help_page());
+    bad += check("  EDIT + the key after INIT (F5): the dialog \"CLEAN INIT T1 SOUND?\"; SAVE INIT HELP hint", ok);
     return bad;
 }
 
