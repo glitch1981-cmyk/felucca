@@ -575,6 +575,14 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
             return &GP[G_NAME];
         }
         *valp = &mi_gen[1][slot - 1u];
+        if (slot == 1u) {
+            uint8_t model = (uint8_t)clamp(trk[1].p[P_M_TMODEL], 0, 5);
+            uint8_t range = (uint8_t)clamp(trk[1].p[P_M_TRANGE], 0, 2);
+            uint16_t bpm = (uint16_t)clamp(song.g[G_BPM], 40, 240);
+            uint8_t rate = (uint8_t)clamp(mi_gen[1][0], 0, 127);
+            if (mi_generator_marbles_rate_limit(rate, range, bpm, model) != rate)
+                return &marbles_t_rate_limited_desc;
+        }
         return &marbles_t_desc[slot - 1u];
     }
     if (pg->fam == FAM_ARP && pg->id[0] == P_GRIDS_BD) {
