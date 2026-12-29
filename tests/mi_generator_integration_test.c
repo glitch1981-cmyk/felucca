@@ -312,7 +312,8 @@ static int test_marbles_quick_page_bindings(void)
             if (i == 0u)
                 ok &= desc == &GP[G_NAME] && value == &song.g[G_NAME];
             else
-                ok &= desc == &marbles_t_desc[i - 1u] &&
+                ok &= (desc == &marbles_t_desc[i - 1u] ||
+                       (i == 1u && desc == &marbles_t_rate_limited_desc)) &&
                       value == &mi_gen[1][i - 1u];
         }
     }
@@ -320,12 +321,12 @@ static int test_marbles_quick_page_bindings(void)
     return ok;
 }
 
-static int test_manual_track4_bypasses_arp_and_recording(void)
+static int test_manual_track4_keeps_arp_and_avoids_immediate_recording(void)
 {
     track_t *t;
     step_t before;
     uint32_t seq_idx;
-    int started, released, untouched;
+    int held, untouched, released;
 
     reset_generator_runtime();
     setup_tracks();
@@ -334,24 +335,24 @@ static int test_manual_track4_bypasses_arp_and_recording(void)
     memset(mchord, 0, sizeof mchord);
     memset(midi_owners, 0, sizeof midi_owners);
     memset(midi_ch, 0, sizeof midi_ch);
-    t->p[P_AMODE] = 1;                 /* legacy ARP setting must not intercept live input */
-    song.rec = (uint8_t)(1u << 3);     /* legacy REC state must not record live input */
+    t->p[P_AMODE] = 1;                 /* Track 4's native ARP remains available */
+    song.rec = (uint8_t)(1u << 3);     /* recording may occur on an ARP step, not on key-down */
     step_record_mask = 0u;
     before = t->step[0];
     seq_idx = t->seq_idx;
 
     input_on(t, 60u, 100u);
-    started = t->mono_note == 60u && t->v[0].gate;
-    untouched = !memcmp(&before, &t->step[0], sizeof before) &&
-                t->seq_idx == seq_idx && t->nheld == 0u;
+    held = t->nheld == 1u && t->held[0] == 60u && t->arp_phys == 1u &&
+           t->arp_pos == 0xFFFFFFFu;
+    untouched = !memcmp(&before, &t->step[0], sizeof before) && t->seq_idx == seq_idx;
     input_off(t, 60u);
-    released = t->mono_note == 0u;
+    released = t->nheld == 0u && t->arp_phys == 0u;
 
-    expect("Track 4 manual key input sounds directly even with legacy ARP/REC flags", started);
-    expect("manual input never writes pattern data or advances a sequence", untouched);
-    expect("manual note-off releases the exact live note", released);
+    expect("Track 4 manual key input still feeds its native ARP", held);
+    expect("manual key-down does not write pattern data or advance a sequence", untouched);
+    expect("manual note-off releases the held ARP key", released);
     song.rec = 0u;
-    return started && untouched && released;
+    return held && untouched && released;
 }
 
 static int test_live_transport_preserves_sound_state(void)
@@ -423,7 +424,7 @@ int main(void)
     ok &= test_grids2_page_bindings();
     ok &= test_marbles_tracks_and_manual_track4();
     ok &= test_marbles_quick_page_bindings();
-    ok &= test_manual_track4_bypasses_arp_and_recording();
+    ok &= test_manual_track4_keeps_arp_and_avoids_immediate_recording();
     ok &= test_live_transport_preserves_sound_state();
     puts(ok ? "MI GENERATOR INTEGRATION PASSED" : "MI GENERATOR INTEGRATION FAILED");
     return ok ? 0 : 1;
