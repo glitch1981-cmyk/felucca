@@ -1810,6 +1810,13 @@ static __attribute__((noinline)) void events_block(uint32_t n)
         mi_generators_process(n, seq_n);
     if (song.playing)
         click_tick(seq_n);
+    /* Keep Felucca's native live ARP on the manual keyboard track only.
+     * Tracks 1-3 are owned by GRIDS / MARBLES and must never receive ARP notes. */
+    {
+        uint32_t arp_n = clock_mode ?
+            midi_grid_advance(&midi_arp_grid[3], seq_n, (uint32_t)trk[3].p[P_ARATE]) : n;
+        arp_step(&trk[3], arp_n, clock_mode && song.playing ? arp_n : n);
+    }
     beat_pos += clock_mode ? midi_grid_advance(&midi_beat_grid, seq_n, 0u) : n; /* shared beat phase */
     if (beat_pos >= beat_samples()) {
         beat_pos -= beat_samples();
