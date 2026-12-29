@@ -92,6 +92,13 @@ enum {                          /* per-track parameters */
 #define P_GRIDS_BD 0xF0u
 #define P_GRIDS_SD 0xF1u
 #define P_GRIDS_HH 0xF2u
+#define P_GRIDS2_ON 0xF3u
+#define P_GRIDS2_X 0xF4u
+#define P_GRIDS2_Y 0xF5u
+#define P_GRIDS2_RAND 0xF6u
+#define P_GRIDS2_CLAP 0xF7u
+#define P_GRIDS2_TOM 0xF8u
+#define P_GRIDS2_RIM 0xF9u
 
 enum {                          /* global parameters */
     G_BPM, G_SWING, G_CLOCK, G_TUNE,
@@ -381,6 +388,7 @@ static track_t trk[NTRK];        /* the instrument: four parts */
 static int16_t mi_gen[NTRK][3] = {
     {64, 64, 64}, {64, 64, 64}, {64, 64, 64}, {64, 64, 64}
 };                                  /* generator controls, separate from Felucca's sound/sequence parameters */
+static uint8_t mi_grids2_params[7] = {0u, 64u, 64u, 0u, 64u, 64u, 64u}; /* ON, X, Y, RAND, CLAP/TOM/RIM density */
 static song_t song;
 #define TSEL (&trk[song.sel])    /* the selected track */
 /* MIDI IN TRACK: track i's channel 0..15, MCH_OMNI or MCH_OFF (song.mch), and set */
