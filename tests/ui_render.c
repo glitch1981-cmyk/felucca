@@ -697,7 +697,7 @@ static void state(void)                          /* a playing song with steps on
     if (large_on) ui_prefs |= PREF_LARGE;
     song.playing = 1;
     song.g[G_BPM] = 124;
-    clk_pos = 0; clk_step = 8; cin_total = cin_left = 0;   /* the bar's 3rd beat: the header's metronome at rest */
+    clk_pos = 0; clk_step = 8;                              /* the bar's 3rd beat: the header's metronome at rest */
     for (i = 0; i < NTRK; i++) trk[i].seq_idx = 5;
     my_steps(&trk[1]);
     trk[0].step[2].flags |= SF_ACCENT;
@@ -1046,31 +1046,22 @@ static void setup(int s)
         motion_set_event(TSEL, 1, P_REV, 40); motion_set_lock(TSEL, 2, P_REV, 100); step_set_chance(&TSEL->step[3], 50);
         go_auto_top();
         break;
-    /* 1.1.5, the REC layer (REC held): over HOME, the settings as they come (CLICK OFF, COUNT-IN OFF, LEVEL MID);
-     * over STEP armed, CLICK REC, COUNT-IN 2 BARS, LEVEL HIGH (KNOB 2 just turned); a song playing on an empty
-     * track (CLEAR dimmed: STOP TO EDIT) */
-    case S_REC_LAYER: go_home(); ui.layer = LAYER_REC; break;
-    case S_REC_LAYER_SET: song.rec = 1; go_page(GR_ROLL); ui.cursor = 6; rp_put(RP_CLICK, 1u); rp_put(RP_COUNTIN, 2u);
-        rp_put(RP_LEVEL, 2u); ui.layer = LAYER_REC; ui.hot_col = 1; ui.hot_t = 30; break;
-    case S_REC_LAYER_SONG: drum(1); track_defaults_steps(TSEL); go_page(GR_SONG); chain.running = 1; ui.layer = LAYER_REC;
-        break;
-    /* 1.1 (Discussion #131): the count-in over the page: 1 BAR on its second beat (3 to go); 2 BARS, the first bar's
-     * first beat (STEP under it); the MENU's AUDIO tab with CLICK REC selected, COUNT-IN 1 BAR */
-    case S_COUNTIN: song.playing = 0; song.rec = 1; cin_total = 4; cin_left = 3; go_home(); break;
-    case S_COUNTIN2: song.playing = 0; song.rec = 1; cin_total = 8; cin_left = 8; go_page(GR_ROLL); break;
-    case S_MENU_AUDIO: ui.menu = 1; ui.menu_sel = MI_CLICK; rp_put(RP_CLICK, 1u); rp_put(RP_COUNTIN, 1u); break;
-    /* 1.2: the header's three slots (ui_draw.c draw_head): playing with the selected track armed; another track armed;
-     * the BPM being turned (the accent's); BPM LOCK ON (the lock right of the BPM), and its message after a turn;
-     * GLO with the tempo turned and BPM LOCK ON (the label right of the lock); the metronome on the bar's 1st beat
-     * (the accent's) and its 2nd (mirrored) */
-    case S_HEAD_PLAY_REC: song.rec = 1u << song.sel; go_home(); break;
-    case S_HEAD_REC_OTHER: song.rec = 1u << ((song.sel + 2u) % NTRK); go_home(); break;
+    /* Retired REC / count-in render fixtures now exercise the live generator and shared transport views. */
+    case S_REC_LAYER: go_home(); ui.layer = LAYER_GLO; break;
+    case S_REC_LAYER_SET: go_page(GR_GRID); ui.layer = LAYER_GLO; ui.hot_col = 1; ui.hot_t = 30; break;
+    case S_REC_LAYER_SONG: go_page(GR_GRID); ui.layer = LAYER_SCL; break;
+    case S_COUNTIN: song.playing = 1; go_home(); break;
+    case S_COUNTIN2: song.playing = 1; go_page(GR_CLOCK); break;
+    case S_MENU_AUDIO: ui.menu = 1; ui.menu_sel = MI_CLICK; rp_put(RP_CLICK, 1u); break;
+    /* Shared transport header states: active playback, BPM edit / lock and downbeat indicators. */
+    case S_HEAD_PLAY_REC: song.playing = 1; go_home(); break;
+    case S_HEAD_REC_OTHER: song.playing = 1; song.sel = (uint8_t)((song.sel + 2u) % NTRK); go_home(); break;
     case S_HEAD_BPM_TURN: song.g[G_BPM] = 128; ui.roll_bpm = 128; ui.bpm_t = 40; go_home(); break;
     case S_HEAD_BPM_LOCK: ui_prefs |= PREF_BPM_LOCK; go_home(); break;
     case S_HEAD_BPM_LOCKED: ui_prefs |= PREF_BPM_LOCK; go_home(); ui_message("BPM LOCKED"); break;
     case S_HEAD_GLO_TURN: ui_prefs |= PREF_BPM_LOCK; go_home(); ui.layer = LAYER_GLO; ui.bpm_t = 40; break;
-    case S_HEAD_DOWNBEAT: clk_step = 1; song.rec = 1u << song.sel; go_home(); break;
-    case S_HEAD_BEAT_2: clk_step = 5; song.rec = 1u << song.sel; go_home(); break;
+    case S_HEAD_DOWNBEAT: clk_step = 1; song.playing = 1; go_home(); break;
+    case S_HEAD_BEAT_2: clk_step = 5; song.playing = 1; go_home(); break;
     /* 1.2: SONG's lanes (ui_graph.c graph_song): four lanes, runs of one slot merged, "-" gaps, the cell selected (section
      * 3, T2); playing (section 2, its playhead across the lanes); the cursor on a "-" cell (T1 silent in section 2: the
      * section counts T2's loop) */
@@ -2131,15 +2122,13 @@ static void align_sweeps(void)
                 mt.pos = (int16_t)(k * 4u); mt.frame = ui.frame - 1u; ui.force = 1;
                 draw_menu();
             }
-        ui.menu = 0; ui_prefs = 0; ui_rec_prefs = 0; settings_hold = 0; settings.lowcut = 0; settings_leds = 0;
-        cur_name = st ? "sweep LINE: REC layer values" : "sweep FLAT: REC layer values";
-        ui.home = 1; ui.layer = LAYER_REC;              /* (the map and the cards: every value of the three, each track) */
-        for (k = 0; k < 27u * 2u; k++) {
-            rp_put(RP_CLICK, k % 3u); rp_put(RP_COUNTIN, k / 3u % 3u); rp_put(RP_LEVEL, k / 9u % 3u);
-            song.sel = (uint8_t)(k % NTRK); ui_prefs = k >= 27u ? PREF_LARGE : 0u;
-            ui.force = 1; draw_layer(); ui.force = 0;
+        ui.menu = 0; ui_prefs = 0; settings_hold = 0; settings.lowcut = 0; settings_leds = 0;
+        cur_name = st ? "sweep LINE: live generator layers" : "sweep FLAT: live generator layers";
+        ui.home = 1;
+        for (k = LAYER_FX; k < LAYER_N; k++) {
+            ui.layer = (uint8_t)k; ui.force = 1; draw_layer(); ui.force = 0;
         }
-        ui.layer = 0; song.sel = 0; ui_prefs = 0; ui_rec_prefs = 0;
+        ui.layer = 0; song.sel = 0; ui_prefs = 0;
         cur_name = st ? "sweep LINE: HELP hints" : "sweep FLAT: HELP hints";   /* (1.5: every page's, HOME's, every layer's) */
         ui_prefs2 |= PREF_HELP >> 16;
         for (i = 0; i <= NPAGES + HV_COUNT; i++) {
@@ -2152,13 +2141,6 @@ static void align_sweeps(void)
             ui.layer = (uint8_t)k; ui.force = 1; draw_layer(); ui.force = 0;
         }
         ui.layer = 0; ui.home = 1; ui.help_t = 0; ui_home_view = 0; ui_prefs2 &= (uint8_t)~(PREF_HELP >> 16);
-        cur_name = st ? "sweep LINE: count-in" : "sweep FLAT: count-in";
-        for (i = 1; i <= 2u; i++)                       /* 1 and 2 bars, every beat */
-            for (k = 4u * i; k >= 1u; k--) {
-                cin_total = (uint8_t)(4u * i); cin_left = (uint8_t)k; ui.force = 1;
-                draw_countin();
-            }
-        cin_total = cin_left = 0;
         state(); pal(UI_GREY_INDEX);
         cur_name = st ? "sweep LINE: NAME" : "sweep FLAT: NAME";
         song.playing = 0; go_page(GR_USER); name_open(NK_USER_SAVE, 6);
