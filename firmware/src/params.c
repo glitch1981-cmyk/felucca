@@ -532,7 +532,7 @@ static const page_t PAGES[] = {
     {"MARBLES T3", FAM_ARP, SC_TRACK, GR_NONE, {P_M_TPW, P_M_TPWS, P_M_DV, 0xFF}},
     {"MARBLES X", FAM_ARP, SC_TRACK, GR_NONE, {P_GRIDS_HH, P_GRIDS_SD, P_GRIDS_BD, 0xFF}},
     {"MARBLES X2", FAM_ARP, SC_TRACK, GR_NONE, {P_M_XMODE, P_M_XRANGE, P_M_XSCALE, P_M_YSPREAD}},
-    {"MARBLES Y", FAM_ARP, SC_TRACK, GR_NONE, {P_M_YBIAS, P_M_YSTEPS, P_ED_FX, 0xFF}},
+    {"MARBLES Y", FAM_ARP, SC_TRACK, GR_NONE, {P_M_YBIAS, P_M_YSTEPS, P_ED_FX, G_MIDI}},
     /* HOME's pages (1.2): HOME tapped on HOME the MIXER (up to 1.1.5 GLO's; LEVEL PAN REV MUTE), again CLOCK (up to 1.1.5
      * GLO > GLOBAL; its TUNE is MENU > AUDIO's now), again HOME (ui.c home_tap) */
     {"MIXER", FAM_TRK, SC_TRK, GR_TRK, {0, 1, 2, 3}},
@@ -608,6 +608,11 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
     if (pg->fam == FAM_ARP && pg->id[0] >= P_M_XMODE && pg->id[0] <= P_M_YSTEPS) {
         *valp = &trk[2].p[id];
         return track_desc(&trk[2], id);
+    }
+    /* The original Marbles Y voltage range stays available on the fourth knob of the Y page. */
+    if (pg->fam == FAM_ARP && pg->id[0] == P_M_YBIAS && id == G_MIDI) {
+        *valp = &song.g[G_MIDI];
+        return &GP[G_MIDI];
     }
     /* Y DIV is shared with the track's existing envelope destination parameter. */
     if (pg->fam == FAM_ARP && pg->id[0] == P_M_YBIAS && id == P_ED_FX) {
