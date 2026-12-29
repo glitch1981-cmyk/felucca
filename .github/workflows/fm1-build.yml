@@ -77,7 +77,9 @@ jobs:
           path: |
             build/felucca.dis
             build/felucca.map
-          if-no-files-found: error
+            build/ui_new/report.txt
+            build/ui_fm4/report.txt
+          if-no-files-found: warn
           retention-days: 7
 
       - name: Upload flashable package
