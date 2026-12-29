@@ -177,7 +177,9 @@ _Static_assert(sizeof(project_v5_t) == 3352u && sizeof(project_v6_t) == 3388u, "
  * channels make, else CH1-4), which is all a firmware before 1.5.5 reads (these bytes it never did): a TRACK project plays
  * there as that block. Every project before has them 0: channels 1..4, MIDI IN as its G_ROUTE says */
 #define PROJ_MIDI_OFF (PROJ_FM6_OFF - 3u)
-#define PROJ_GRID2_OFF (PROJ_MIDI_OFF - 8u)     /* second Grids controls + marker in reserved FUN10 gap */
+#define PROJ_GRID2_HIGH_START 241u              /* unused FM6 patch high bits after generator metadata */
+#define PROJ_GRID2_HIGH_BITS 49u                /* seven independent 7-bit controls */
+#define PROJ_GRID2_HIGH_MARK (PROJ_GRID2_HIGH_START + PROJ_GRID2_HIGH_BITS)
 #define PROJ_GENERATORS_MIGRATED 0x01u
 #define PROJ_GEN_PARAMS_PACKED 0x02u
 #define PROJ_BASE_E0 P_M_TMODEL
@@ -191,9 +193,9 @@ _Static_assert(sizeof(project_v5_t) == 3352u && sizeof(project_v6_t) == 3388u, "
 #define PROJ_GEN_META_MARK (PROJ_GEN_META_START + PROJ_GEN_META_BITS)
 _Static_assert(P_E0 - PROJ_BASE_E0 == PROJ_MARBLES_PARAM_COUNT && P_COUNT == 127u,
                "Marbles controls stay below the 7-bit motion-ID boundary");
-_Static_assert(PROJ_GEN_META_MARK < NTRK * FM6_PACKED,
+_Static_assert(PROJ_GEN_META_MARK < NTRK * FM6_PACKED && PROJ_GRID2_HIGH_MARK < NTRK * FM6_PACKED,
                "Marbles and generator metadata fit in unused FM6 patch high bits");
-_Static_assert(68u + NTRK * (PROJ_BASE_NP + 2u + NSTEP * 9u) + sizeof(chain_config_t) + sizeof(motion_store_t) <= PROJ_GRID2_OFF,
+_Static_assert(68u + NTRK * (PROJ_BASE_NP + 2u + NSTEP * 9u) + sizeof(chain_config_t) + sizeof(motion_store_t) <= PROJ_MIDI_OFF,
                "base track parameters, chain and motion must fit before MIDI metadata");
 /* 1.8.6 (#357): the User Bank sound of each track: 8 bytes, four slots + 1 (0 none), then four tags of the sounds
  * (proj_user_tag: a slot saved over since names nothing). No 8 spare bytes are left, so they ride in bit 7 of the first
@@ -775,6 +777,45 @@ static void proj_gen_unpack(project_t *q, const uint8_t *b)
         }
 }
 
+/* Second Grids settings share the unused high-bit plane of FM6 patch bytes.
+ * New files use a 49-bit payload plus an extension marker. Older FUN10 files
+ * used b[67] and 14 high bits for X/Y/RAND; keep reading that layout. */
+static int proj_grids2_pack(uint8_t *b, const project_t *q)
+{
+    uint32_t i, j;
+    for (i = 0; i < 7u; i++) {
+        uint8_t v = q->grids2[i];
+        if (v > 127u) return 0;
+        for (j = 0; j < 7u; j++)
+            if ((v >> j) & 1u)
+                b[PROJ_FM6_OFF + PROJ_GRID2_HIGH_START + i * 7u + j] |= 0x80u;
+    }
+    b[PROJ_FM6_OFF + PROJ_GRID2_HIGH_MARK] |= 0x80u;
+    return 1;
+}
+static void proj_grids2_unpack(project_t *q, const uint8_t *b)
+{
+    static const uint8_t defaults[7] = {0u, 64u, 64u, 0u, 64u, 64u, 64u};
+    uint32_t i, j;
+    memcpy(q->grids2, defaults, sizeof defaults);
+    if (b[PROJ_FM6_OFF + PROJ_GRID2_HIGH_MARK] & 0x80u) {
+        for (i = 0; i < 7u; i++) {
+            uint16_t v = 0;
+            for (j = 0; j < 7u; j++)
+                v |= (uint16_t)((b[PROJ_FM6_OFF + PROJ_GRID2_HIGH_START + i * 7u + j] >> 7) & 1u) << j;
+            q->grids2[i] = (uint8_t)v;
+        }
+    } else if (b[67] & 0x01u) {
+        /* Legacy layout: X/Y/RAND in b[67] plus the first 14 FM6 high bits. */
+        uint32_t packed = (b[67] >> 1) & 0x7Fu;
+        for (i = 0; i < 14u; i++)
+            packed |= (uint32_t)((b[PROJ_FM6_OFF + PROJ_GRID2_HIGH_START + i] >> 7) & 1u) << (7u + i);
+        q->grids2[1] = (uint8_t)(packed & 0x7Fu);
+        q->grids2[2] = (uint8_t)((packed >> 7) & 0x7Fu);
+        q->grids2[3] = (uint8_t)((packed >> 14) & 0x7Fu);
+    }
+}
+
 /* A stable serialized schema: first header retains FUN6's fields; at byte66
  * np, format flags, then four byte-param tracks and nine-byte steps; FUN8: the patches at PROJ_FM6_OFF. */
 static int proj_pack(project_store_t *out, const project_t *q)
@@ -816,7 +857,7 @@ static int proj_pack(project_store_t *out, const project_t *q)
             b[pos++] = (uint8_t)(s->probability | (r >> 1) << 7);
         }
     }
-    if (pos + sizeof q->chain + sizeof q->motion > PROJ_GRID2_OFF) return 0;
+    if (pos + sizeof q->chain + sizeof q->motion > PROJ_MIDI_OFF) return 0;
     memcpy(b + pos, &q->chain, sizeof q->chain); pos += sizeof q->chain;
     {
         motion_store_t stored_motion = q->motion;
@@ -824,12 +865,10 @@ static int proj_pack(project_store_t *out, const project_t *q)
         memcpy(b + pos, &stored_motion, sizeof stored_motion);
     }
     proj_midi_pack(b, q);
-    memcpy(b + PROJ_GRID2_OFF, q->grids2, 7u);
-    b[PROJ_GRID2_OFF + 7u] = 0xA5u;
     memcpy(b + PROJ_FM6_OFF, q->fm6, sizeof q->fm6);
     for (i = 0; i < 16u * NTRK; i++)                    /* (PROJ_FM6_OFF: the User Bank sounds) */
         b[PROJ_FM6_OFF + i] |= (uint8_t)(((i / 8u < NTRK ? q->user[i / 8u] : q->utag[i / 8u - NTRK]) >> (i % 8u) & 1u) << 7);
-    if (!proj_marbles_pack(b, q) || !proj_gen_pack(b, q)) return 0;
+    if (!proj_marbles_pack(b, q) || !proj_gen_pack(b, q) || !proj_grids2_pack(b, q)) return 0;
     {   /* the name (0-padded; stops at the first 0) */
         char n[PROJ_NAME_LEN + 1u];
         memcpy(b + PROJ_NAME_OFF, n, proj_name_get(n, (const uint8_t *)q->name));
@@ -953,12 +992,7 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
     if (!proj_motion_ids(&q->motion, np) || !chain_valid(&q->chain) || !motion_valid(&q->motion)) return 0;
     if (v10) {
         proj_midi_unpack(q, b);                         /* (1.5.5: 0 in every FUN10 before, FUN9..FUN7 have none) */
-        if (b[PROJ_GRID2_OFF + 7u] == 0xA5u) {
-            for (i = 0; i < 7u; i++) {
-                if (b[PROJ_GRID2_OFF + i] > 127u) return 0;
-                q->grids2[i] = b[PROJ_GRID2_OFF + i];
-            }
-        }
+        proj_grids2_unpack(q, b);
         for (i = 0; i < 16u * NTRK; i++)                /* (1.8.6: 0 in every FUN10 before; proj_user_of checks) */
             *(i / 8u < NTRK ? &q->user[i / 8u] : &q->utag[i / 8u - NTRK]) |= (uint8_t)((b[PROJ_FM6_OFF + i] >> 7) << (i % 8u));
     }
