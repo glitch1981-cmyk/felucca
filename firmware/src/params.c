@@ -527,16 +527,13 @@ static const page_t PAGES[] = {
                                                                              * list, PLAY and CLEAR (ui_events.c) */
     {"GRIDS", FAM_SEQ, SC_GLOBAL, GR_NONE, {G_SYNC, G_DRLVL, G_DRREV, G_INFO}},
     {"GRID DENS", FAM_SEQ, SC_TRACK, GR_NONE, {P_GRIDS_BD, P_GRIDS_SD, P_GRIDS_HH, 0xFF}},
-    {"MARBLES", FAM_ARP, SC_GLOBAL, GR_NONE, {G_NAME, 0xFF, 0xFF, 0xFF}},
+    {"MARBLES", FAM_ARP, SC_GLOBAL, GR_NONE, {G_NAME, G_MIDI, 0xFF, 0xFF}},
     {"MARBLES T", FAM_ARP, SC_TRACK, GR_NONE, {P_GRIDS_BD, P_GRIDS_SD, P_GRIDS_HH, 0xFF}},
     {"MARBLES T2", FAM_ARP, SC_TRACK, GR_NONE, {P_M_TMODEL, P_M_TRANGE, P_M_TDEJA, P_M_TLEN}},
-    {"MARBLES T3", FAM_ARP, SC_TRACK, GR_NONE, {P_M_TPW, P_M_TPWS, 0xFF, 0xFF}},
-    {"MARBLES T4", FAM_ARP, SC_TRACK, GR_NONE, {P_M_DV, 0xFF, 0xFF, 0xFF}},
+    {"MARBLES T3", FAM_ARP, SC_TRACK, GR_NONE, {P_M_TPW, P_M_TPWS, P_M_DV, 0xFF}},
     {"MARBLES X", FAM_ARP, SC_TRACK, GR_NONE, {P_GRIDS_HH, P_GRIDS_SD, P_GRIDS_BD, 0xFF}},
-    {"MARBLES X2", FAM_ARP, SC_TRACK, GR_NONE, {P_M_XMODE, P_M_XRANGE, 0xFF, 0xFF}},
-    {"MARBLES X3", FAM_ARP, SC_TRACK, GR_NONE, {P_M_XSCALE, 0xFF, 0xFF, 0xFF}},
-    {"MARBLES Y", FAM_ARP, SC_TRACK, GR_NONE, {P_M_YSPREAD, P_M_YBIAS, P_M_YSTEPS, P_ED_FX}},
-    {"MARBLES Y2", FAM_ARP, SC_GLOBAL, GR_NONE, {G_MIDI, 0xFF, 0xFF, 0xFF}},
+    {"MARBLES X2", FAM_ARP, SC_TRACK, GR_NONE, {P_M_XMODE, P_M_XRANGE, P_M_XSCALE, P_M_YSPREAD}},
+    {"MARBLES Y", FAM_ARP, SC_TRACK, GR_NONE, {P_M_YBIAS, P_M_YSTEPS, P_ED_FX, 0xFF}},
     /* HOME's pages (1.2): HOME tapped on HOME the MIXER (up to 1.1.5 GLO's; LEVEL PAN REV MUTE), again CLOCK (up to 1.1.5
      * GLO > GLOBAL; its TUNE is MENU > AUDIO's now), again HOME (ui.c home_tap) */
     {"MIXER", FAM_TRK, SC_TRK, GR_TRK, {0, 1, 2, 3}},
@@ -600,6 +597,11 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
         return track_desc(&trk[1], id);
     }
     if (pg->fam == FAM_ARP && pg->id[0] >= P_M_XMODE && pg->id[0] <= P_M_YSTEPS) {
+        *valp = &trk[2].p[id];
+        return track_desc(&trk[2], id);
+    }
+    /* Y DIV is shared with the track's existing envelope destination parameter. */
+    if (pg->fam == FAM_ARP && pg->id[0] == P_M_YBIAS && id == P_ED_FX) {
         *valp = &trk[2].p[id];
         return track_desc(&trk[2], id);
     }
