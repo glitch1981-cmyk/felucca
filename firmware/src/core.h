@@ -388,7 +388,7 @@ static track_t trk[NTRK];        /* the instrument: four parts */
 static int16_t mi_gen[NTRK][3] = {
     {64, 64, 64}, {64, 64, 64}, {64, 64, 64}, {64, 64, 64}
 };                                  /* generator controls, separate from Felucca's sound/sequence parameters */
-static uint8_t mi_grids2_params[7] = {0u, 64u, 64u, 0u, 64u, 64u, 64u}; /* ON, X, Y, RAND, CLAP/TOM/RIM density */
+static int16_t mi_grids2_params[7] = {0, 64, 64, 0, 64, 64, 64}; /* ON, X, Y, RAND, CLAP/TOM/RIM density */
 static song_t song;
 #define TSEL (&trk[song.sel])    /* the selected track */
 /* MIDI IN TRACK: track i's channel 0..15, MCH_OMNI or MCH_OFF (song.mch), and set */
