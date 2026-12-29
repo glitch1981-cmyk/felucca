@@ -1035,7 +1035,7 @@ static void edit_param(uint32_t slot, int32_t steps)
         return;
     }
 #endif
-    if (pg->graph == GR_TOOLS && slot == 1u) {           /* TOOLS' KNOB 2 (1.5.5, #190): right INIT, on CLEAN INIT; */
+    if (pg->graph == GR_TOOLS && slot == 1u) {           /* EDIT > INIT: KNOB 2 picks INIT / CLEAN INIT; */
         if (steps > 0) {                                  /* left back, then none */
             ui.tl_clean = ui.act == 2u;
             ui.act = 2;
@@ -1094,7 +1094,7 @@ static void act_do(void)
         return;
     }
     if (cur_page()->graph == GR_TOOLS) {
-        if (c != 1u) return;                              /* only INIT / CLEAN remain */
+        if (c != 1u) return;                              /* only the sound INIT / CLEAN action remains */
         if (chain_busy()) { ui_message("STOP TO EDIT"); return; }
         if (!act_ready()) { ui_message("NOTHING TO INIT"); return; }
         confirm_open(ui.tl_clean ? CF_CLEAN_SOUND : CF_INIT_SOUND, song.sel);
