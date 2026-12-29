@@ -360,6 +360,16 @@ static int autosave_test(void)
           mi_gen[1][0] == 78 && mi_gen[1][1] == 90 && mi_gen[1][2] == 101 &&
           mi_gen[2][0] == 111 && mi_gen[2][1] == 122 && mi_gen[2][2] == 127;
     as_run(300000u);
+    if (!ok || as.writes || as_erases != b0) {
+        printf("persist DEBUG: steps=%d bpm=%d name=%d msg=%d engine=%d preset=%u level=%d e2=%d T=%d/%d/%d X=%d/%d gen0=%d/%d/%d gen1=%d/%d/%d gen2=%d/%d/%d writes=%u erases=%u before=%u\n",
+               !memcmp(st, trk[0].step, sizeof st), song.g[G_BPM], str_eq(proj_name, "MY TUNE"),
+               ui.msg_t && str_eq(ui.msg, "RESTORED"), trk[1].engine, trk[1].preset,
+               trk[1].p[P_LEVEL], trk[1].p[P_E0 + 2u], trk[1].p[P_M_TMODEL],
+               trk[1].p[P_M_TRANGE], trk[1].p[P_M_TDEJA], trk[2].p[P_M_XMODE],
+               trk[2].p[P_M_XRANGE], mi_gen[0][0], mi_gen[0][1], mi_gen[0][2],
+               mi_gen[1][0], mi_gen[1][1], mi_gen[1][2], mi_gen[2][0], mi_gen[2][1],
+               mi_gen[2][2], as.writes, as_erases, b0);
+    }
     bad += check("autosave: power-on restores steps, tempo, name, instrument sound and Grids/Marbles controls; no extra write",
                  ok && !as.writes && as_erases == b0);
     as_power_on();
