@@ -139,6 +139,15 @@ static uint64_t now_ns(void)
 static void host_tracks_init(void)                /* as felucca_init: defaults, empty patterns */
 {
     uint32_t i, k;
+    /* Every host render/test is an isolated instrument boot. The live MIDI clock
+     * can retain a measured external tempo across transport stops on hardware;
+     * do not leak that tempo or phase into the next synthetic render. */
+    memset(&midi_clock, 0, sizeof midi_clock);
+    midi_clock.mode = 0u;
+    midi_beat_samples = 0u;
+    transport_req = 0u;
+    beat_pos = beat_n = 0u;
+    clk_pos = CLK_START;
     for (i = 0; i < G_COUNT; i++)
         song.g[i] = GP[i].def;
     song.g[G_RTYPE] = 0;                          /* ROOM, the power-on reverb until 1.2: the renders (goldens) as
