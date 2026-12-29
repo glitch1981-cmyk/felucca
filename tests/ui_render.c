@@ -2146,18 +2146,24 @@ static void align_sweeps(void)
         cur_name = st ? "sweep LINE: live generator layers" : "sweep FLAT: live generator layers";
         ui.home = 1;
         for (k = LAYER_FX; k < LAYER_N; k++) {
+            /* Each pass is a distinct screen: do not lint a new layer against
+             * stale text boxes left by the preceding layer. */
+            nscr = nrules = npend = 0;
             ui.layer = (uint8_t)k; ui.force = 1; draw_layer(); ui.force = 0;
         }
         ui.layer = 0; song.sel = 0; ui_prefs = 0;
         cur_name = st ? "sweep LINE: HELP hints" : "sweep FLAT: HELP hints";   /* (1.5: every page's, HOME's, every layer's) */
         ui_prefs2 |= PREF_HELP >> 16;
         for (i = 0; i <= NPAGES + HV_COUNT; i++) {
+            /* The page footer and each layer map are separate UI states. */
+            nscr = nrules = npend = 0;
             ui.home = i >= NPAGES; ui.page = (uint8_t)(i < NPAGES ? i : 0u);
             ui_home_view = (uint8_t)(i > NPAGES ? i - NPAGES - 1u : 0u);
             ui.help_t = HELP_FRAMES; ui.force = 1;
             draw_foot();
         }
         for (k = LAYER_FX; k < LAYER_N; k++) {
+            nscr = nrules = npend = 0;
             ui.layer = (uint8_t)k; ui.force = 1; draw_layer(); ui.force = 0;
         }
         ui.layer = 0; ui.home = 1; ui.help_t = 0; ui_home_view = 0; ui_prefs2 &= (uint8_t)~(PREF_HELP >> 16);
