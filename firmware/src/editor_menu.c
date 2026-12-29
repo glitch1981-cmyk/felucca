@@ -85,8 +85,14 @@ static int ed_menu_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
         else
             for (i = 0; i < k; i++)
                 ed_str(menu_vname(row, i), 12);
-        ed_b(MI_TAB[row]);                             /* (after the names: an older editor stops before it) */
-        ed_str(MTAB_NAME[MI_TAB[row]], 12);
+        /* COUNT-IN keeps its append-only editor ID but is retired from the visible menu. Its
+         * MI_TAB entry is 0xFF so it does not consume a visible row; protocol clients still
+         * need a valid historical tab. It originally belonged to AUDIO. */
+        {
+            uint32_t tab = MI_TAB[row] < MTAB_COUNT ? MI_TAB[row] : MTAB_AUDIO;
+            ed_b(tab);                                  /* (after the names: an older editor stops before it) */
+            ed_str(MTAB_NAME[tab], 12);
+        }
         return 1;
     }
     if (cmd != ED_MENU_SET)
