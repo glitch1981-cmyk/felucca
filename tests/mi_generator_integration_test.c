@@ -147,8 +147,8 @@ static int test_grids2_track_routing(uint32_t lane, uint8_t expected_note)
         if (trk[0].mono_note == expected_note) saw = 1u;
         if (trk[0].mono_note && trk[0].mono_note != expected_note) wrong = 1u;
     }
-    expect(lane == 0u ? "GRIDS 2 CLAP routes MIDI 39" :
-           lane == 1u ? "GRIDS 2 TOM routes MIDI 45" : "GRIDS 2 RIM routes MIDI 37",
+    expect(lane == 0u ? "GRIDS 2 TOM routes MIDI 45" :
+           lane == 1u ? "GRIDS 2 CLAP routes MIDI 39" : "GRIDS 2 RIM routes MIDI 37",
            saw && !wrong);
     expect("GRIDS 2 produces audio while GRIDS 1 is disabled", audio_peak > 0);
     expect("GRIDS 2 sends no notes to Tracks 2-4",
@@ -164,7 +164,7 @@ static int test_grids2_page_bindings(void)
     int ok = 1;
     for (i = 0; i < NPAGES; ++i) {
         if (PAGES[i].fam == FAM_SEQ && PAGES[i].id[0] == P_GRIDS2_ON) page = i;
-        if (PAGES[i].fam == FAM_SEQ && PAGES[i].id[0] == P_GRIDS2_CLAP) dens = i;
+        if (PAGES[i].fam == FAM_SEQ && PAGES[i].id[0] == P_GRIDS2_TOM) dens = i;
     }
     ok &= page < NPAGES && dens < NPAGES;
     if (page < NPAGES) {
@@ -176,7 +176,7 @@ static int test_grids2_page_bindings(void)
         }
     }
     if (dens < NPAGES) {
-        const uint8_t ids[3] = {P_GRIDS2_CLAP, P_GRIDS2_TOM, P_GRIDS2_RIM};
+        const uint8_t ids[3] = {P_GRIDS2_TOM, P_GRIDS2_CLAP, P_GRIDS2_RIM};
         for (i = 0; i < 3u; ++i) {
             const param_desc_t *desc = page_desc(&PAGES[dens], i, &value);
             ok &= PAGES[dens].id[i] == ids[i] && desc == &grids2_desc[i + 4u] &&
