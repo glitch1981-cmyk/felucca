@@ -23,6 +23,7 @@ FUNCS = ["analog_render", "digital_render", "digital_render_legacy", "digital_re
          "slicer_track",
          "slice_render", "slc_rev",                          # SLICE (eng_slice.c): the render, the reverse windows
          "fm1_alnk0_irq", "fm1_timer5_irq", "shed_voice",  # audio ISR, TIMER5 and rare overload recovery
+         "audio_block", "mix_block", "events_block", "mi_generators_process",  # separately bounded block work
          # Marbles event adapter and upstream C++ hot loops, called from the audio block:
          "mi_generator_marbles_rate_limit", "mi_marbles_emit_lane", "mi_marbles_process_raw",
          "_ZN7marbles10TGenerator7ProcessEbPbPKhNS_5RampsES1_m",
