@@ -528,7 +528,7 @@ static const page_t PAGES[] = {
     {"GRIDS", FAM_SEQ, SC_GLOBAL, GR_NONE, {G_SYNC, G_DRLVL, G_DRREV, G_INFO}},
     {"GRID DENS", FAM_SEQ, SC_TRACK, GR_NONE, {P_GRIDS_BD, P_GRIDS_SD, P_GRIDS_HH, 0xFF}},
     {"GRIDS 2", FAM_SEQ, SC_GLOBAL, GR_NONE, {P_GRIDS2_ON, P_GRIDS2_X, P_GRIDS2_Y, P_GRIDS2_RAND}},
-    {"GRID2 DENS", FAM_SEQ, SC_GLOBAL, GR_NONE, {P_GRIDS2_CLAP, P_GRIDS2_TOM, P_GRIDS2_RIM, 0xFF}},
+    {"GRID2 DENS", FAM_SEQ, SC_GLOBAL, GR_NONE, {P_GRIDS2_TOM, P_GRIDS2_CLAP, P_GRIDS2_RIM, 0xFF}},
     {"MARBLES", FAM_ARP, SC_GLOBAL, GR_NONE, {G_NAME, P_GRIDS_BD, P_GRIDS_SD, P_GRIDS_HH}},
     {"MARBLES T2", FAM_ARP, SC_TRACK, GR_NONE, {P_M_TMODEL, P_M_TRANGE, P_M_TDEJA, P_M_TLEN}},
     {"MARBLES T3", FAM_ARP, SC_TRACK, GR_NONE, {P_M_TPW, P_M_TPWS, P_M_DV, 0xFF}},
@@ -558,8 +558,8 @@ static const param_desc_t grids_density_desc[3] = {
 };
 static const param_desc_t grids2_desc[7] = {
     PE("GRID", N_ONOFF, 0), PD("X", F_INT, 0, 127, 64), PD("Y", F_INT, 0, 127, 64),
-    PD("RAND", F_PCT, 0, 127, 0), PD("CLAP", F_PCT, 0, 127, 64),
-    PD("TOM", F_PCT, 0, 127, 64), PD("RIM", F_PCT, 0, 127, 64)
+    PD("RAND", F_PCT, 0, 127, 0), PD("TOM", F_PCT, 0, 127, 64),
+    PD("CLAP", F_PCT, 0, 127, 64), PD("RIM", F_PCT, 0, 127, 64)
 };
 static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **valp)
 {
@@ -569,7 +569,7 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
         return 0;
     }
     if (pg->fam == FAM_SEQ &&
-        (pg->id[0] == P_GRIDS2_ON || pg->id[0] == P_GRIDS2_CLAP)) {
+        (pg->id[0] == P_GRIDS2_ON || pg->id[0] == P_GRIDS2_TOM)) {
         uint32_t index = pg->id[0] == P_GRIDS2_ON ? slot : 4u + slot;
         *valp = &mi_grids2_params[index];
         return &grids2_desc[index];
