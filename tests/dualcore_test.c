@@ -52,7 +52,7 @@ static int test_mix_split_equivalence(void)
             part_cost[i] = (uint16_t)(seed >> 16);
         }
         if (mix_split() != mix_split_reference()) {
-            printf("dualcore: optimized exact partition differs from exhaustive search (case %u) FAIL\\n", n);
+            printf("dualcore: optimized exact partition differs from exhaustive search (case %u) FAIL\n", n);
             return 1;
         }
     }
