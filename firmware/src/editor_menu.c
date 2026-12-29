@@ -69,7 +69,7 @@ static uint32_t ed_menu_n(uint32_t row)
 }
 static uint32_t ed_menu_get(uint32_t row)
 {
-    return row == MI_CLICK ? (click_mode == CLICK_ON ? 2u : 0u) :
+    return row == MI_CLICK ? (menu_get(row) ? 2u : 0u) :
            row == MI_COUNTIN ? 0u : menu_get(row);
 }
 static const char *ed_menu_vname(uint32_t row, uint32_t value)
