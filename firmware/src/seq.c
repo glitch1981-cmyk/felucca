@@ -1716,7 +1716,7 @@ static int32_t click_beat_now(void)
 }
 
 /* everything that happens between two rendered blocks */
-static void events_block(uint32_t n)
+static __attribute__((noinline)) void events_block(uint32_t n)
 {
     uint32_t i, pr, seq_n = n;
     uint32_t clock_mode = (uint32_t)song.g[G_CLOCK];
