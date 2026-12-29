@@ -1477,8 +1477,8 @@ static void mi_grids2_update_enable(void)
         return;
     {
         uint8_t settings[6] = {
-            mi_grids2_params[1], mi_grids2_params[2], mi_grids2_params[3],
-            mi_grids2_params[4], mi_grids2_params[5], mi_grids2_params[6]
+            mi_grids_param_u8(mi_grids2_params[1]), mi_grids_param_u8(mi_grids2_params[2]), mi_grids_param_u8(mi_grids2_params[3]),
+            mi_grids_param_u8(mi_grids2_params[4]), mi_grids_param_u8(mi_grids2_params[5]), mi_grids_param_u8(mi_grids2_params[6])
         };
         if (!mi_grids2_settings_valid || memcmp(settings, mi_grids2_settings, sizeof settings)) {
             mi_grids_set_drum_settings(&mi_grids2, settings[0], settings[1], settings[2], &settings[3]);
@@ -1597,7 +1597,7 @@ static void mi_marbles_emit_lane(uint32_t lane, uint32_t cv_lane, uint32_t block
 
 static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance)
 {
-    uint32_t samples, beat, step_len, interval, consumed = 0u, remaining, grids_cursor = 0u;
+    uint32_t samples, beat, step_len, interval, consumed = 0u, remaining, grids_cursor = 0u, grids2_cursor = 0u;
     uint32_t sample_pos_reciprocal, total;
     uint8_t grids_block_hits = 0u, grids2_block_hits = 0u;
     uint8_t active = (uint8_t)(mi_grids_enabled || mi_grids2_enabled || mi_marbles_enabled);
@@ -1696,7 +1696,10 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
             }
         }
         if (mi_grids2_enabled) {
-            mi_grids_advance_pulse_counter(&mi_grids2, sample_index > grids_cursor ? sample_index - grids_cursor : 0u);
+            if (sample_index > grids2_cursor) {
+                mi_grids_advance_pulse_counter(&mi_grids2, sample_index - grids2_cursor);
+                grids2_cursor = sample_index;
+            }
             mi_grids_tick_clock(&mi_grids2, 1u);
             state = mi_grids_state(&mi_grids2);
             hits = (uint8_t)(state & 0x07u);
@@ -1727,7 +1730,7 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
         grids_cursor = block_samples;
     }
     if (mi_grids2_enabled)
-        mi_grids_advance_pulse_counter(&mi_grids2, block_samples - grids_cursor);
+        mi_grids_advance_pulse_counter(&mi_grids2, block_samples - grids2_cursor);
     mi_grids_gate_mask |= grids_block_hits;
     mi_grids2_gate_mask |= grids2_block_hits;
 
