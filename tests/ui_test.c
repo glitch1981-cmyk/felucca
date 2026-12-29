@@ -1239,8 +1239,8 @@ static int test_marbles_page_ownership(void)
     desc = page_desc(&PAGES[pages[5]], 2u, &value);
     ok &= value == &trk[2].p[P_ED_FX] && desc == &TP[P_ED_FX] && desc->max == 11;
     {
-        /* 64 is below the current rate ceiling; verify the normal descriptor independently of the clamp case above. */
-        mi_gen[1][0] = 64;
+        /* Zero is always below the current rate ceiling, including the fastest model/range. */
+        mi_gen[1][0] = 0;
         uint32_t global_page = NPAGES;
         for (i = 0u; i < NPAGES; ++i)
             if (str_eq(PAGES[i].title, "MARBLES")) global_page = i;
