@@ -746,7 +746,7 @@ int main(void)
         for (i = 0; i < PROJ_MARBLES_META_BITS; i++)
             st.raw[PROJ_FM6_OFF + PROJ_MARBLES_META_START + i] &= 0x7Fu;
         st.raw[PROJ_FM6_OFF + PROJ_GEN_META_MARK] &= 0x7Fu;
-        st.raw[PROJ_GRID2_OFF + 7u] = 0u;
+        st.raw[67] = 0u;
         for (i = 0; i < PROJ_GEN_META_BITS; i++)
             st.raw[PROJ_FM6_OFF + PROJ_GEN_META_START + i] &= 0x7Fu;
         sum = proj_hash(st.raw, PROJ_STORE_SIZE - 4u);
@@ -758,15 +758,13 @@ int main(void)
                      c.g[G_NAME] == 0 && c.g[G_MIDI] == 2 && c.t[2].p[P_ED_FX] == 6 &&
                       c.t[0].mi_gen[0] == 64 && c.t[1].mi_gen[1] == 64 &&
                       c.t[2].mi_gen[2] == 64 && c.t[3].mi_gen[0] == 64 &&
-                      c.grids2[0] == 0 && c.grids2[1] == 64 && c.grids2[2] == 64 &&
-                      c.grids2[3] == 0 && c.grids2[4] == 64 && c.grids2[5] == 64 && c.grids2[6] == 64);
+                      c.grids2[0] == 64 && c.grids2[1] == 64 && c.grids2[2] == 0);
         ok = proj_import(&d, &c, sizeof c);
         bad += check("generator migration is idempotent on the next project load",
                      ok && !memcmp(&c, &d, sizeof c));
 
         c.g[G_SYNC] = 1; c.g[G_NAME] = 1;
-        c.grids2[0] = 1; c.grids2[1] = 12; c.grids2[2] = 34; c.grids2[3] = 56;
-        c.grids2[4] = 78; c.grids2[5] = 90; c.grids2[6] = 123;
+        c.grids2[0] = 12; c.grids2[1] = 34; c.grids2[2] = 56;
         c.g[G_DRLVL] = 17; c.g[G_DRREV] = 91; c.g[G_INFO] = 55; c.g[G_MIDI] = 1;
         c.t[0].mi_gen[0] = 17; c.t[0].mi_gen[1] = 28; c.t[0].mi_gen[2] = 39;
         c.t[1].mi_gen[0] = 40; c.t[1].mi_gen[1] = 51; c.t[1].mi_gen[2] = 62;
@@ -787,8 +785,7 @@ int main(void)
                       d.t[3].mi_gen[0] == 106 && d.t[3].mi_gen[1] == 117 && d.t[3].mi_gen[2] == 126 &&
                       d.g[G_SYNC] == 1 && d.g[G_NAME] == 1 &&
                      d.g[G_DRLVL] == 17 && d.g[G_DRREV] == 91 && d.g[G_INFO] == 55 && d.g[G_MIDI] == 1 &&
-                     d.grids2[0] == 1 && d.grids2[1] == 12 && d.grids2[2] == 34 &&
-                     d.grids2[3] == 56 && d.grids2[4] == 78 && d.grids2[5] == 90 && d.grids2[6] == 123 &&
+                     d.grids2[0] == 12 && d.grids2[1] == 34 && d.grids2[2] == 56 &&
                      d.t[1].p[P_M_TMODEL] == 5 && d.t[1].p[P_M_TRANGE] == 2 && d.t[1].p[P_M_TDEJA] == 8 &&
                      d.t[1].p[P_M_TLEN] == 74 && d.t[1].p[P_M_TPW] == 100 && d.t[1].p[P_M_TPWS] == 25 &&
                      d.t[2].p[P_M_XMODE] == 2 && d.t[2].p[P_M_XRANGE] == 1 && d.t[1].p[P_M_DV] == 77 &&
