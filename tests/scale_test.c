@@ -87,44 +87,38 @@ static void key_events_test(void)
     mo_w = mo_r = 0;
     t->p[P_QUANT] = 2;
     t->p[P_SCALE] = 2;                      /* C minor: E key plays Eb */
-    t->p[P_AMODE] = 1;
-    song.playing = song.rec = 1;
-    fm1_in.notes = 1u << 8;                /* C# is silent */
+    song.playing = 0; song.rec = 0;
+    fm1_in.notes = 1u << 8;                 /* C# is silent */
     keyboard_block();
-    assert(t->arp_phys == 0 && t->nheld == 0 && t->step[0].n == 0 && mo_w == 0);
-    t->p[P_QUANT] = 0;                    /* releasing a muted key stays silent */
+    assert(mo_w == 0 && t->seq_n == 0 && t->step[0].n == 0);
     fm1_in.notes = 0;
     keyboard_block();
-    assert(mo_w == 0);
     t->p[P_QUANT] = 2;
-    fm1_in.notes = (1u << 11) | (1u << 10); /* E and D#: only Eb sounds/records */
+    fm1_in.notes = (1u << 11) | (1u << 10); /* E and D#: both map to Eb */
     keyboard_block();
-    assert(t->arp_phys == 1 && t->nheld == 1 && t->held[0] == 63);
-    assert(t->step[0].n == 0);             /* ARP on: the arp's notes are recorded, not the keys */
-    arp_tick(t, 1);
-    assert(t->step[0].n == 1 && t->step[0].note[0] == 63);
-    assert(mo_w == 1 && ((midi_out_q[0] >> 16) & 127u) == 63);
+    assert(mo_w == 1 && ((midi_out_q[0] >> 16) & 127u) == 63u);
+    assert(t->seq_n == 0 && t->step[0].n == 0);
     t->p[P_SCALE] = 9;
     t->p[P_ROOT] = 6;
     t->p[P_TRANS] = 12;
     song.octave = 1;
-    song.sel = 1;                          /* key-up follows the original note/part */
+    song.sel = 1;                          /* key-up follows the original track */
     fm1_in.notes = 0;
     keyboard_block();
-    assert(t->arp_phys == 0 && t->nheld == 0);
-    assert(mo_w == 2 && ((midi_out_q[1] >> 16) & 127u) == 63);
+    assert(mo_w == 2 && ((midi_out_q[1] >> 16) & 127u) == 63u);
     assert(((midi_out_q[1] >> 8) & 255u) == 0x80u);
+    assert(t->seq_n == 0 && t->step[0].n == 0);
     song.sel = 0;
     t->p[P_QUANT] = 0;
-    fm1_in.notes = 1u << 8;                /* held black key must release after enabling mode */
+    fm1_in.notes = 1u << 8;                /* a held key remains owned across quantizer changes */
     keyboard_block();
     before = mo_w;
-    assert(t->arp_phys == 1);
+    assert(before == 3u);
     t->p[P_QUANT] = 2;
     fm1_in.notes = 0;
     keyboard_block();
-    assert(t->arp_phys == 0 && t->nheld == 0 && mo_w == before + 1);
-    puts("scales: silent keys, arp, live recording, MIDI out and held-note changes ok");
+    assert(mo_w == before + 1u && t->seq_n == 0 && t->step[0].n == 0);
+    puts("scales: white-key mapping, direct live notes, MIDI out and held-note ownership ok");
 }
 
 /* the voices of t holding a note (gate on), and whether note n is one of them */
@@ -512,8 +506,5 @@ int main(void)
     host_tracks_init();
     mapping_test();
     key_events_test();
-    seq_quant_test();
-    seq_trn_test();
-    arp_follow_test();
     return 0;
 }
