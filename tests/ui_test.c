@@ -1319,22 +1319,22 @@ static int test_generator_page_visibility(void)
               mi_generator_owns_track(&trk[2]) && !mi_generator_owns_track(&trk[3]);
 
     /* Legacy step and arp parameter pages stay hidden; the native live ARP runs separately on Track 4. */
-    vis_ok &= !page_visible(page[9]) && !page_visible(page[10]) && !page_visible(page[11]);
+    vis_ok &= !page_visible(page[8]) && !page_visible(page[9]) && !page_visible(page[10]);
     song.sel = 0u;
-    vis_ok &= page_visible(page[0]) && page_visible(page[1]);
-    for (j = 3u; j <= 8u; ++j) vis_ok &= !page_visible(page[j]);
+    vis_ok &= page_visible(page[0]) && page_visible(page[1]) && !page_visible(page[2]);
+    for (j = 3u; j <= 7u; ++j) vis_ok &= !page_visible(page[j]);
     song.sel = 1u;
-    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]);
-    for (j = 3u; j <= 5u; ++j) vis_ok &= page_visible(page[j]);
-    for (j = 6u; j <= 8u; ++j) vis_ok &= !page_visible(page[j]);
+    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) && page_visible(page[2]);
+    for (j = 3u; j <= 4u; ++j) vis_ok &= page_visible(page[j]);
+    for (j = 5u; j <= 7u; ++j) vis_ok &= !page_visible(page[j]);
     song.sel = 2u;
-    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]);
-    for (j = 3u; j <= 5u; ++j) vis_ok &= !page_visible(page[j]);
-    for (j = 6u; j <= 8u; ++j) vis_ok &= page_visible(page[j]);
+    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) && page_visible(page[2]);
+    for (j = 3u; j <= 4u; ++j) vis_ok &= !page_visible(page[j]);
+    for (j = 5u; j <= 7u; ++j) vis_ok &= page_visible(page[j]);
     song.sel = 3u;
-    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]);
-    for (j = 3u; j <= 8u; ++j) vis_ok &= !page_visible(page[j]);
-    for (j = 12u; j <= 17u; ++j) vis_ok &= page_visible(page[j]);
+    vis_ok &= !page_visible(page[0]) && !page_visible(page[1]) && !page_visible(page[2]);
+    for (j = 3u; j <= 7u; ++j) vis_ok &= !page_visible(page[j]);
+    for (j = 11u; j <= 16u; ++j) vis_ok &= page_visible(page[j]);
 
     ok = own_ok && vis_ok;
     if (!ok) printf("  live pages: ownership=%d visibility=%d\n", own_ok, vis_ok);
