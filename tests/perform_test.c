@@ -73,6 +73,7 @@ static void perf_reset(void)
     perf_held = perf_act = 0;
     perf_latched = 0;
     perf_kill = 0;
+    perf_solo = 0;
     memcpy((void *)perf_map, PF_DEF, sizeof PF_DEF);
     memset((void *)perf_k, 0, sizeof perf_k);
     sl_lent = 0;
@@ -568,6 +569,7 @@ static int test_misc(void)
         uint32_t f;
         int32_t before = 0, during = 0;
         song_setup();
+        perf_reset();                         /* isolate the mute test from the preceding THROW stage */
         trk[0].p[P_CHOR] = trk[0].p[P_DLY] = trk[0].p[P_REV] = 0;
         trk[0].p[P_VOICE] = V_MONO;
         trk[0].p[P_SUS] = 127;
