@@ -1034,7 +1034,7 @@ static uint32_t mix_split(void)
 }
 #endif
 
-static void mix_block(int32_t *out, uint32_t n)
+static __attribute__((noinline)) void mix_block(int32_t *out, uint32_t n)
 {
     uint32_t i;
     int perf;
