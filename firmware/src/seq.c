@@ -1471,6 +1471,8 @@ static void mi_grids2_update_enable(void)
             seq_release(t);
             mi_grids_reset(&mi_grids2);
             mi_grids_set_options(&mi_grids2, 0u, 0u, 0u);
+            /* Join the shared 24-PPQN transport phase without resetting GRIDS 1. */
+            mi_grids_tick_clock(&mi_grids2, (uint8_t)(mi_generators_step_index * 3u + mi_generators_pulse_in_step));
         }
     }
     if (!enabled)
