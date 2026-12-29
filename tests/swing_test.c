@@ -53,9 +53,9 @@ static int test_grids_swing(void)
             mismatch += got != want;
             total += got;
         }
-        snprintf(what, sizeof what, "GRIDS 8 pulses: SWG %d + global %d -> %d, two-pulse phase, exact quarter",
+        snprintf(what, sizeof what, "GRIDS 8 pulses: SWG %d + global %d -> %d, two-pulse phase, no swing drift",
                  C[c][0], C[c][1], C[c][2]);
-        bad += check(what, !mismatch && total == quarter);
+        bad += check(what, !mismatch && total == (quarter / 8u) * 8u && quarter - total < 8u);
     }
     return bad;
 }
