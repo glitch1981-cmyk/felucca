@@ -417,8 +417,8 @@ int main(void)
     ok &= test_grids_track_routing(0u, 36u);
     ok &= test_grids_track_routing(1u, 38u);
     ok &= test_grids_track_routing(2u, 42u);
-    ok &= test_grids2_track_routing(0u, 39u);
-    ok &= test_grids2_track_routing(1u, 45u);
+    ok &= test_grids2_track_routing(0u, 45u);
+    ok &= test_grids2_track_routing(1u, 39u);
     ok &= test_grids2_track_routing(2u, 37u);
     ok &= test_grids2_page_bindings();
     ok &= test_marbles_tracks_and_manual_track4();
