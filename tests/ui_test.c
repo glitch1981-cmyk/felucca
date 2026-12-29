@@ -7539,8 +7539,12 @@ static int test_layer_lock(void)
         press(B_SEQ); frames(400);
         seq_cycle_ok &= str_eq(cur_page()->title, "GRID DENS") && !ui.lock && !ui.layer;
         press(B_SEQ); frames(400);
+        seq_cycle_ok &= str_eq(cur_page()->title, "GRIDS 2") && !ui.lock && !ui.layer;
+        press(B_SEQ); frames(400);
+        seq_cycle_ok &= str_eq(cur_page()->title, "GRID2 DENS") && !ui.lock && !ui.layer;
+        press(B_SEQ); frames(400);
         seq_cycle_ok &= str_eq(cur_page()->title, "GRIDS") && !ui.lock && !ui.layer;
-        bad += check("SEQ taps cycle GRIDS -> GRID DENS -> GRIDS; never opens pattern tools", seq_cycle_ok);
+        bad += check("SEQ taps cycle both independent GRIDS pages without opening pattern tools", seq_cycle_ok);
 
         ui_power_on();
         go_page(GR_TRK); frame();
