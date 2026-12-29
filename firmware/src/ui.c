@@ -1795,8 +1795,10 @@ static const param_desc_t *home_param(uint32_t k, int16_t **vp)
 /* select track i (KNOB 1 on TRACKS, the editor): its sound, pages and pattern from now on */
 static void track_select(uint32_t i)
 {
+    uint32_t old_family;
     if (i >= NTRK || i == song.sel)
         return;
+    old_family = cur_page()->fam;                 /* the page may be a quick-layer overlay */
     song.sel = (uint8_t)i;
     page_over = 0;                              /* discard a quick-layer page belonging to the old track */
     ui.entry_open = 0;
@@ -1810,12 +1812,13 @@ static void track_select(uint32_t i)
     /* Track changes can make a generator page unavailable (GRIDS only on T1,
      * MARBLES only on T2/T3). Never leave the editor showing a hidden page. */
     if (!ui.home && !page_visible(ui.page)) {
-        /* Operator pages are not valid on non-FM engines. Return to that track's
-         * engine editor, not the global ADSR/ENV page family. */
-        uint32_t first = page_first(FAM_EDIT);
-        if (first < NPAGES && PAGES[first].fam == FAM_EDIT && page_visible(first)) {
+        /* Generator pages fall back to the track ENV page. FM operator pages
+         * fall back to that engine's EDIT page; preserve the expected family. */
+        uint32_t family = old_family == FAM_EDIT ? FAM_EDIT : FAM_ENV;
+        uint32_t first = page_first(family);
+        if (first < NPAGES && PAGES[first].fam == family && page_visible(first)) {
             ui.page = (uint8_t)first;
-            ui.fam_last[FAM_EDIT] = ui.page;
+            ui.fam_last[family] = ui.page;
             page_entered();
         }
     }
