@@ -39,6 +39,9 @@
 #include <time.h>
 #include <math.h>
 
+/* Used by early render fixtures before its implementation below. */
+static void go_visible_page(uint32_t graph);
+
 typedef struct { int16_t x0, y0, x1, y1; uint8_t flags; char s[28]; char fnt; } rbox_t;   /* fnt: S M L (its face) */
 static rbox_t pend[256], scr[1200];
 static int16_t cells[64][4];                    /* GFX_HOOK_CELL: the cells and cards of the canvas being drawn */
