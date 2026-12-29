@@ -213,28 +213,45 @@ static void song_setup(void)
 static int test_sync(void)
 {
     uint32_t f, k, blocks = 0, miss = 0;
+    uint32_t base[NTRK], expected_idx[NTRK] = {0u}, expected_pos[NTRK] = {0u};
     char what[160];
-    song_setup();
+    host_tracks_init();
+    memset(sl, 0, sizeof sl);
+    song.g[G_BPM] = 131;
+    song.g[G_CLOCK] = 0;
     song.g[G_SWING] = 15;
     for (k = 0; k < NTRK; k++) {
-        trk[k].p[P_SSWING] = (int16_t)(10 * k);
-        trk[k].p[P_SLEN] = 16;                    /* 16 steps of 1/16: the SLICER's bar */
+        trk[k].p[P_SSWING] = (int16_t)(10u * k);
         set_slicer(&trk[k], k & 1u ? SL_STUT : SL_GATE, (int)(3u + k), 1, 127);
+        base[k] = ((uint32_t)FS * 60u / 131u) / SL_DEN[1];
     }
-    song.g[G_BPM] = 131;
-    transport_req = 1;
+    transport_req = 0;
+    seq_start();                                      /* all four slicers restart at the same live transport edge */
     for (f = 0; f < 12u * FS; f += CTL) {
         int32_t o[2 * CTL];
         mix_block(o, CTL);
         blocks++;
-        for (k = 0; k < NTRK; k++) {              /* the SLICER step that holds the block's first sample */
-            uint32_t idx = sl[k].pos >= CTL ? sl[k].idx : (sl[k].idx + 15u) & 15u;
-            miss += idx != trk[k].seq_idx % 16u;
+        for (k = 0; k < NTRK; k++) {
+            uint32_t remaining = CTL;
+            while (remaining) {
+                uint32_t len = swing_step_len(&trk[k], base[k], expected_idx[k]);
+                uint32_t available = len - expected_pos[k];
+                if (remaining >= available) {
+                    remaining -= available;
+                    expected_pos[k] = 0u;
+                    expected_idx[k] = (expected_idx[k] + 1u) & 15u;
+                } else {
+                    expected_pos[k] += remaining;
+                    remaining = 0u;
+                }
+            }
+            miss += sl[k].idx != expected_idx[k] || sl[k].pos != expected_pos[k];
         }
     }
-    transport_req = 2;
-    snprintf(what, sizeof what, "sync: 4 tracks, 131 BPM, swing per track: the sequencer's step at %u blocks x 4", blocks);
-    return check(what, !miss);
+    seq_stop();
+    snprintf(what, sizeof what, "shared live transport: 4 independent SLICER clocks follow their own + global swing at %u blocks",
+             blocks);
+    return check(what, !miss && blocks > 1000u && song.tick > 0u);
 }
 
 /* ------------------------------------------------------- 4. OFF / STUT --- */
