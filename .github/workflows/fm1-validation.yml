@@ -10,6 +10,7 @@ on:
   push:
     branches:
       - restart/fm1-grids-marbles
+      - feature/grids2-voice-lane-swap
     paths-ignore:
       - FM1_PROJECT_LOG.md
       - docs/**
