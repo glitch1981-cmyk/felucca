@@ -160,6 +160,8 @@ static void phrase(track_t *t, uint32_t base)
         input_off(t, base - 12u + CH[i]);
     rel_at = fpos;
     dc_end = fpos + FS / 2u;
+    if (song.playing)
+        seq_stop();                         /* live SLICER shares the transport; release it before the tail */
     finish();
 }
 
@@ -235,8 +237,7 @@ static void job_drums(const job_t *j)           /* every GM note through DRUM on
     finish();
 }
 
-/* the SLICER on the phrase (its clock free-running, no transport): arg 0 GATE (ANALOG ACID,
- * pattern 6, 1/16), 1 STUT (DIGITAL PAD, pattern 7, 1/32, DEPTH 100 %) */
+/* the SLICER on a manually played phrase, synchronized to Felucca's shared live transport. */
 static void job_slicer(const job_t *j)
 {
     static const int16_t S[2][4] = {{SL_GATE, 6, 1, 120}, {SL_STUT, 7, 2, 127}};
@@ -247,65 +248,84 @@ static void job_slicer(const job_t *j)
     t->p[P_AMODE] = 0;
     for (i = 0; i < 4u; i++)
         t->p[P_SLCR + i] = S[j->arg][i];
+    song.g[G_BPM] = 120;
+    seq_start();
     phrase(t, 60);
 }
 
-/* the 4-track mix: T1 ANALOG ACID, T2 the power-on pad (TRK_DEF: FM6 PAD since DIGITAL was retired; DIGITAL PAD
- * before) (tied chords), T3 LOFI lead (12 steps against 16),
- * T4 DRUM drums (SAMPLE PERC until 1.0.2); 120 BPM, 4 bars (the hostsim TRACKS demo without the recording), stop, the tail.
- * arg 1: with the SLICER (GATE on the pad, STUT on the acid line and the drums, SWING 20 %) */
+/* Four live tracks, no native pattern playback: manually scheduled note events exercise the
+ * same direct note path used by the panel/MIDI, the shared transport, all four synth voices,
+ * the mix buses and (optionally) each track's SLICER. */
 static void job_song(const job_t *j)
 {
     static const uint8_t ACID[16] = {45, 45, 57, 45, 0, 48, 45, 55, 45, 0, 57, 52, 45, 48, 0, 50};
-    static const uint8_t ACIDF[16] = {1, 0, 2, 0, 0, 0, 1, 2, 0, 0, 1, 0, 0, 2, 0, 1};
-    static const uint8_t AM[4] = {57, 60, 64, 67}, FMI[4] = {53, 57, 60, 64};
     static const uint8_t LEAD[12] = {76, 0, 0, 79, 0, 0, 81, 0, 79, 0, 76, 0};
+    static const uint8_t PAD[4] = {57, 60, 64, 67};
+    static const uint8_t DRUM[16][3] = {
+        {36, 0, 42}, {0, 0, 0}, {42, 0, 0}, {0, 0, 0},
+        {36, 38, 42}, {0, 0, 0}, {42, 0, 0}, {0, 0, 0},
+        {36, 0, 42}, {0, 0, 0}, {42, 0, 0}, {0, 0, 0},
+        {36, 38, 42}, {0, 0, 0}, {46, 0, 0}, {0, 0, 0}
+    };
+    static const int16_t S[4][4] = {
+        {SL_STUT, 9, 1, 127}, {SL_GATE, 1, 1, 127},
+        {0, 1, 1, 127}, {SL_STUT, 12, 2, 110}
+    };
     track_t *t1 = &trk[0], *t2 = &trk[1], *t3 = &trk[2], *td = &trk[3];
-    uint32_t i;
-    (void)j;
+    uint32_t step, k, step_samples;
+    uint8_t acid_note = 0, lead_note = 0, drum_notes[3] = {0, 0, 0}, pad_on = 0;
     host_tracks_init();
     song.g[G_BPM] = 120;
-    host_preset(t1, 0, 4);
-    host_preset(t2, TRK_DEF[1][0], TRK_DEF[1][1]);
-    host_preset(t3, 3, 0);
+    host_preset(t1, 0, 4);                    /* ANALOG ACID */
+    host_preset(t2, TRK_DEF[1][0], TRK_DEF[1][1]); /* power-on pad */
+    host_preset(t3, 3, 0);                    /* LOFI lead */
     host_drums(td);
-    for (i = 0; i < 16u; i++) {
-        uint8_t n = ACID[i];
-        put_step(t1, i, n ? 1u : 0u, &n, n ? ST_NOTE : ST_REST, ACIDF[i]);
-    }
-    t2->p[P_SLEN] = 32;
-    t2->p[P_SGATE] = 120;
-    for (i = 0; i < 32u; i++)
-        put_step(t2, i, i % 16u == 0u ? 4u : 0u, i < 16u ? AM : FMI, i % 16u == 0u ? ST_NOTE : i % 16u < 14u ? ST_TIE : ST_REST, 0);
-    t3->p[P_SLEN] = 12;
-    for (i = 0; i < 12u; i++) {
-        uint8_t n = LEAD[i];
-        put_step(t3, i, n ? 1u : 0u, &n, n ? ST_NOTE : ST_REST, i == 0u ? SF_ACCENT : 0u);
-    }
-    for (i = 0; i < 16u; i++) {
-        uint8_t n[4];
-        uint32_t k = 0;
-        if (i % 4u == 0u)
-            n[k++] = 36;
-        if (i == 4u || i == 12u)
-            n[k++] = 38;
-        if (i % 2u == 0u)
-            n[k++] = i == 14u ? 46 : 42;
-        put_step(td, i, k, n, k ? ST_NOTE : ST_REST, i % 4u == 0u ? SF_ACCENT : 0u);
-    }
+    t2->p[P_VOICE] = V_POLY;
+    t2->p[P_SUS] = 127;
+    t3->p[P_AMODE] = 0;
     if (j->arg) {
-        static const int16_t S[4][4] = {{SL_STUT, 9, 1, 127}, {SL_GATE, 1, 1, 127}, {0, 1, 1, 127},
-                                        {SL_STUT, 12, 2, 110}};
-        for (i = 0; i < NTRK; i++) {
-            uint32_t k;
-            for (k = 0; k < 4u; k++)
-                trk[i].p[P_SLCR + k] = S[i][k];
-        }
+        for (k = 0; k < NTRK; k++)
+            memcpy(&trk[k].p[P_SLCR], S[k], sizeof S[k]);
         song.g[G_SWING] = 20;
     }
-    transport_req = 1;
-    run_to(8u * FS);
-    transport_req = 2;
+    seq_start();
+    step_samples = div_samples(2);           /* shared 1/16 note at 120 BPM */
+    for (step = 0; step < 128u; step++) {    /* four bars; 16 steps per bar */
+        uint32_t bar_step = step & 15u, lead_step = step % 12u;
+        if (acid_note) input_off(t1, acid_note), acid_note = 0;
+        if (lead_note) input_off(t3, lead_note), lead_note = 0;
+        for (k = 0; k < 3u; k++)
+            if (drum_notes[k]) input_off(td, drum_notes[k]), drum_notes[k] = 0;
+        if (pad_on && (step & 31u) == 8u) {
+            for (k = 0; k < 4u; k++) input_off(t2, PAD[k]);
+            pad_on = 0;
+        }
+        if ((step & 31u) == 0u) {
+            for (k = 0; k < 4u; k++) input_on(t2, PAD[k], 84u + 4u * k);
+            pad_on = 1;
+        }
+        if (ACID[bar_step]) {
+            acid_note = ACID[bar_step];
+            input_on(t1, acid_note, bar_step % 4u == 0u ? 118u : 96u);
+        }
+        if (LEAD[lead_step]) {
+            lead_note = LEAD[lead_step];
+            input_on(t3, lead_note, lead_step == 0u ? 112u : 92u);
+        }
+        for (k = 0; k < 3u; k++)
+            if (DRUM[bar_step][k]) {
+                drum_notes[k] = DRUM[bar_step][k];
+                input_on(td, drum_notes[k], k == 0u ? 120u : 100u);
+            }
+        run_to(((step + 1u) * step_samples + CTL - 1u) / CTL * CTL);
+    }
+    if (acid_note) input_off(t1, acid_note);
+    if (lead_note) input_off(t3, lead_note);
+    for (k = 0; k < 3u; k++)
+        if (drum_notes[k]) input_off(td, drum_notes[k]);
+    if (pad_on)
+        for (k = 0; k < 4u; k++) input_off(t2, PAD[k]);
+    seq_stop();
     blk();
     rel_at = fpos;
     dc_end = fpos;
