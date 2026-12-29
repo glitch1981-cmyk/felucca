@@ -317,6 +317,19 @@ static int test_marbles_quick_page_bindings(void)
                       value == &mi_gen[1][i - 1u];
         }
     }
+    if (!ok && page < NPAGES) {
+        printf("MARBLES PAGE DEBUG: page=%u ids=%u/%u/%u/%u expected=%u/%u/%u\n",
+               (unsigned)page, PAGES[page].id[0], PAGES[page].id[1], PAGES[page].id[2], PAGES[page].id[3],
+               P_GRIDS_BD, P_GRIDS_SD, P_GRIDS_HH);
+        for (uint32_t k = 0; k < 4u; ++k) {
+            const param_desc_t *d = page_desc(&PAGES[page], k, &value);
+            printf("  slot %u desc=%p value=%p expected_value=%p normal=%p limited=%p global=%p\n",
+                   (unsigned)k, (void *)d, (void *)value,
+                   (void *)(k ? &mi_gen[1][k - 1u] : &song.g[G_NAME]),
+                   (void *)(k ? &marbles_t_desc[k - 1u] : &GP[G_NAME]),
+                   (void *)&marbles_t_rate_limited_desc, (void *)&GP[G_NAME]);
+        }
+    }
     expect("MARBLES first page maps K1 ON/OFF and K2-K4 to original T RATE/BIAS/JITTER", ok);
     return ok;
 }
