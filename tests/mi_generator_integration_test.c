@@ -19,6 +19,8 @@ static void reset_generator_runtime(void)
     mi_grids_release();
     mi_marbles_release();
     mi_grids_initialized = mi_grids_enabled = mi_grids_gate_mask = 0u;
+    mi_grids_settings_valid = 0u;
+    memset(mi_grids_settings, 0, sizeof mi_grids_settings);
     mi_marbles_initialized = mi_marbles_enabled = mi_marbles_reset_pending = 0u;
     memset(&mi_grids, 0, sizeof mi_grids);
     memset(mi_marbles_gate_active, 0, sizeof mi_marbles_gate_active);
