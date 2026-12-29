@@ -441,7 +441,8 @@ static int page_visible(uint32_t i)
     /* Match generator controls by page family and scope as well as parameter id.
      * STEP pages use small step-field ids (0..3), which can numerically collide
      * with global generator ids such as G_SYNC. */
-    if ((PAGES[i].fam == FAM_SEQ && PAGES[i].scope == SC_GLOBAL && PAGES[i].id[0] == G_SYNC) ||
+    if ((PAGES[i].fam == FAM_SEQ && PAGES[i].scope == SC_GLOBAL &&
+         (PAGES[i].id[0] == G_SYNC || PAGES[i].id[0] == P_GRIDS2_ON || PAGES[i].id[0] == P_GRIDS2_CLAP)) ||
         (PAGES[i].fam == FAM_SEQ && PAGES[i].scope == SC_TRACK &&
          PAGES[i].id[0] >= P_GRIDS_BD && PAGES[i].id[0] <= P_GRIDS_HH))
         return song.sel == 0u;                    /* Grids controls belong to Track 1 only */
