@@ -172,6 +172,12 @@ static void song_setup(void)
 {
     memset(trk, 0, sizeof trk);
     host_tracks_init();
+    memset(&midi_clock, 0, sizeof midi_clock);
+    midi_clock.mode = 0u;
+    midi_beat_samples = 0u;
+    transport_req = 0u;
+    song.playing = 0u;
+    song.g[G_CLOCK] = 0;
     memset(sl, 0, sizeof sl);
     song.g[G_BPM] = 120;
     host_preset(&trk[0], 0u, 4u);                 /* ANALOG ACID */
@@ -226,7 +232,7 @@ static int test_sync(void)
     seq_stop();
     snprintf(what, sizeof what, "shared live transport: 4 independent SLICER clocks follow their own + global swing at %u blocks",
              blocks);
-    return check(what, !miss && blocks > 1000u && beat_pos > 0u);
+    return check(what, !miss && blocks > 1000u && song.tick > 0u);
 }
 
 /* ------------------------------------------------------- 4. OFF / STUT --- */
