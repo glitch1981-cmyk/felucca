@@ -192,8 +192,7 @@ static int test_sync(void)
     uint32_t f, k, blocks = 0, miss = 0;
     uint32_t base[NTRK], expected_idx[NTRK] = {0u}, expected_pos[NTRK] = {0u};
     char what[160];
-    host_tracks_init();
-    memset(sl, 0, sizeof sl);
+    song_setup();
     song.g[G_BPM] = 131;
     song.g[G_CLOCK] = 0;
     song.g[G_SWING] = 15;
@@ -346,8 +345,6 @@ static void demo_song(const char *dir, const char *name, const int16_t (*s)[4], 
     for (f = 0; f < frames; f += CTL) {
         while (step < 128u && f >= next_step) {
             uint32_t bar_step = step & 15u, lead_step = step % 12u;
-            int32_t o[2 * CTL];
-            (void)o;
             if (acid) trk_note_off(&trk[0], acid), acid = 0;
             if (lead) trk_note_off(&trk[2], lead), lead = 0;
             for (k = 0; k < 3u; k++)
