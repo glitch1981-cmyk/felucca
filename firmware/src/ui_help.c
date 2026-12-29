@@ -54,7 +54,7 @@ static const struct { const char *title, *hint; } HELP_PAGE[] = {
     {"AUTOMATION", "[K1]ROW[OCT+]DO[EDIT]DELETE"},
     {"GRIDS", "[K1-4]GRID / X / Y / RAND[SEQ]PAGE"},
     {"GRID DENS", "[K1]BD[K2]SD[K3]HH"},
-    {"GRIDS 2", "[K1]ON/OFF[K2-4]X / Y / RAND"},
+    {"GRIDS 2", "[K1]ON/OFF[K2-4]X/Y/RAND"},
     {"GRID2 DENS", "[K1]CLAP[K2]TOM[K3]RIM"},
     {"MARBLES", "[K1]ON/OFF[PRESETS]SOUND"},
     {"MARBLES T", "[K1]RATE[K2]BIAS[K3]JITTER"},
