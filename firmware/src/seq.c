@@ -1420,6 +1420,8 @@ static void mi_marbles_update_enable(void)
         return;
     mi_marbles_release();
     mi_marbles_enabled = enabled;
+    if (!enabled)
+        mi_marbles_clock_fall_pending = 0u;       /* never deliver a stale edge after re-enabling */
     if (enabled) {
         for (i = 1u; i <= 2u; ++i) {
             track_t *t = &trk[i];
@@ -1516,8 +1518,7 @@ static void mi_marbles_emit_lane(uint32_t lane, uint32_t cv_lane, uint32_t block
 static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance)
 {
     uint32_t samples, beat, step_len, interval, consumed = 0u, remaining, grids_cursor = 0u;
-    uint32_t sample_pos_reciprocal;
-    uint64_t total;
+    uint32_t sample_pos_reciprocal, total;
     uint8_t grids_block_hits = 0u;
     uint8_t active = (uint8_t)(mi_grids_enabled || mi_marbles_enabled);
     if (!song.playing) {
@@ -1543,11 +1544,14 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
         return;
     /* Grids' trigger-mode pulse is sample-timed (44 samples at 44.1 kHz).
      * Keep the host note gate active until the original pulse state expires. */
-    mi_grids_release_expired();
-    memset(mi_marbles_clock, 0, block_samples);
-    if (mi_marbles_clock_fall_pending) {
-        mi_marbles_clock[0] = 4u;                  /* falling edge from a pulse at the previous block's end */
-        mi_marbles_clock_fall_pending = 0u;
+    if (mi_grids_enabled)
+        mi_grids_release_expired();
+    if (mi_marbles_enabled) {
+        memset(mi_marbles_clock, 0, block_samples);
+        if (mi_marbles_clock_fall_pending) {
+            mi_marbles_clock[0] = 4u;              /* falling edge from a pulse at the previous block's end */
+            mi_marbles_clock_fall_pending = 0u;
+        }
     }
     /* Convert the shared transport's external-clock units into sample time;
      * the internal clock already advances in samples. */
@@ -1560,9 +1564,11 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
     if (!interval)
         interval = 1u;
     if (mi_grids_last_interval && mi_grids_last_interval != interval)
-        mi_grids_clock_remainder = (uint32_t)((uint64_t)mi_grids_clock_remainder * interval / mi_grids_last_interval);
+        mi_grids_clock_remainder = mi_grids_clock_remainder * interval / mi_grids_last_interval;
     mi_grids_last_interval = interval;
-    sample_pos_reciprocal = samples ? UINT32_MAX / samples : 0u;
+    /* Internal transport advances exactly one block in sample time. Avoid a
+     * reciprocal divide and 64-bit multiply for every Grids pulse in that case. */
+    sample_pos_reciprocal = samples && samples != block_samples ? UINT32_MAX / samples : 0u;
     remaining = samples;
     total = (uint64_t)mi_grids_clock_remainder + remaining;
     while (total >= interval) {
@@ -1573,8 +1579,8 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
         remaining -= to_pulse;
         total -= interval;
         mi_grids_clock_remainder = 0u;
-        sample_pos = mi_generator_sample_position(
-            consumed, block_samples, samples, sample_pos_reciprocal);
+        sample_pos = samples == block_samples ? consumed :
+            mi_generator_sample_position(consumed, block_samples, samples, sample_pos_reciprocal);
         sample_index = sample_pos ? sample_pos - 1u : 0u;
         if (sample_index >= block_samples)
             sample_index = block_samples - 1u;
@@ -1793,7 +1799,8 @@ static void events_block(uint32_t n)
                 seq_n = midi_clock_advance(fm1_ms);
         }
     }
-    mi_generators_process(n, seq_n);
+    if ((song.playing && (mi_grids_enabled || mi_marbles_enabled)) || mi_generators_was_active)
+        mi_generators_process(n, seq_n);
     if (song.playing)
         click_tick(seq_n);
     beat_pos += clock_mode ? midi_grid_advance(&midi_beat_grid, seq_n, 0u) : n; /* shared beat phase */
