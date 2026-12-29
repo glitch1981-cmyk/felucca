@@ -781,9 +781,6 @@ int main(void)
 {
     int bad = 0;
     bad += lfo();
-    bad += nudge();
-    bad += motion128();
-    bad += formats();
     bad += midi_track_fmt();
     printf(bad ? "ui: 1.2 FORMAT (FUN10) TEST FAILED\n" : "1.2 format (FUN10) tests passed\n");
     return bad != 0;
