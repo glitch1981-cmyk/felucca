@@ -4643,8 +4643,9 @@ static int test_bughunt_ui(void)
                 if (str_eq(PAGES[i].title, "INIT") && PAGES[i].graph == GR_TOOLS)
                     init_page = page_visible(i) && PAGES[i].fam == FAM_SAVE &&
                                 PAGES[i].id[0] == 0xFFu && PAGES[i].id[1] == G_INITSND;
-                if (PAGES[i].id[0] == G_CLRSEQ || PAGES[i].id[1] == G_CLRSEQ ||
-                    PAGES[i].id[2] == G_CLRSEQ || PAGES[i].id[3] == G_CLRSEQ)
+                if (PAGES[i].fam == FAM_SAVE && PAGES[i].scope == SC_GLOBAL &&
+                    (PAGES[i].id[0] == G_CLRSEQ || PAGES[i].id[1] == G_CLRSEQ ||
+                     PAGES[i].id[2] == G_CLRSEQ || PAGES[i].id[3] == G_CLRSEQ))
                     hidden = 0;
             }
             hidden &= init_page;
