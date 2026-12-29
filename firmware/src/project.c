@@ -360,6 +360,7 @@ static void proj_drums_to_part(project_t *q)
 static void proj_generators_migrate(project_t *q)
 {
     if (!(q->rsv & PROJ_GENERATORS_MIGRATED)) {
+        q->g[G_ENGGO] = 0;                    /* this previously unused slot now owns GRIDS 2 ON/OFF */
         if (q->g[G_MIDI] < 64) { /* pre-generator project; otherwise preserve an earlier Grids configuration */
             q->g[G_SYNC] = 0;
             q->g[G_DRLVL] = 64;
