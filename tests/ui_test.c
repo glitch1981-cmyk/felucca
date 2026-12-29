@@ -1214,7 +1214,8 @@ static int test_marbles_page_ownership(void)
     for (j = 0u; j < 3u; ++j) ok &= page_visible(pages[j]);
     for (j = 3u; j < 6u; ++j) ok &= !page_visible(pages[j]);
     song.sel = 2u;
-    for (j = 0u; j < 3u; ++j) ok &= !page_visible(pages[j]);
+    ok &= page_visible(pages[0]);             /* shared ON/OFF + quick controls on both Marbles tracks */
+    for (j = 1u; j < 3u; ++j) ok &= !page_visible(pages[j]);
     for (j = 3u; j < 6u; ++j) ok &= page_visible(pages[j]);
     visible_ok = ok;
     ok = 1;
@@ -1223,7 +1224,7 @@ static int test_marbles_page_ownership(void)
     trk[1].p[P_M_TMODEL] = 1;
     trk[1].p[P_M_TRANGE] = 2;
     mi_gen[1][0] = 127;
-    desc = page_desc(&PAGES[pages[0]], 0u, &value);
+    desc = page_desc(&PAGES[pages[0]], 1u, &value); /* K2 = T RATE; K1 is ON/OFF */
     ok &= desc == &marbles_t_rate_limited_desc;
     desc = page_desc(&PAGES[pages[1]], 1u, &value);
     ok &= desc == &marbles_t_range_limited_desc;
@@ -10082,7 +10083,7 @@ static int test_live_navigation(void)
 
     for (i = 0u; i < NPAGES; ++i) {
         if (str_eq(PAGES[i].title, "GRID DENS")) grids_density = i;
-        if (str_eq(PAGES[i].title, "MARBLES T")) marbles_t = i;
+        if (str_eq(PAGES[i].title, "MARBLES T2")) marbles_t = i;
         if (str_eq(PAGES[i].title, "ARP")) arp_page = i;
     }
     ok &= grids_density < NPAGES && marbles_t < NPAGES && arp_page < NPAGES;
