@@ -42,11 +42,12 @@ slc_rev 120
 fm1_alnk0_irq 4196
 fm1_timer5_irq 14959
 # Kept out of the DMA ISR's inlined body; each block/rare path has its own loop budget.
+# Includes the shared clock scheduler and both independent Grids instances; refresh only with target disassembly.
 shed_voice 198
 audio_block 11
 mix_block 240
 events_block 464
-mi_generators_process 256
+mi_generators_process 346
 click_render 30
 mod_begin 170
 mod_voice 30
