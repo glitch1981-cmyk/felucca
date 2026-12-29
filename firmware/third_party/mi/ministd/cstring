@@ -1,0 +1,5 @@
+#ifndef MI_MINISTD_CSTRING_H
+#define MI_MINISTD_CSTRING_H
+#include <string.h>
+namespace std { using ::memcpy; using ::memmove; using ::memset; using ::memcmp; using ::strlen; }
+#endif

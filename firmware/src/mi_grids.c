@@ -190,9 +190,9 @@ void mi_grids_init(mi_grids_t *g, uint16_t seed)
 
 void mi_grids_reset(mi_grids_t *g)
 {
+    uint8_t i;
     if (!g)
         return;
-    uint8_t i;
     g->step = 0u;
     g->pulse = 0u;
     for (i = 0; i < MI_GRIDS_PARTS; ++i)
