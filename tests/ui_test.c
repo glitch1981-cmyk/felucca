@@ -1152,7 +1152,7 @@ static int test_generator_swing(void)
 static int test_marbles_page_ownership(void)
 {
     static const char *const page_names[] = {
-        "MARBLES T", "MARBLES T2", "MARBLES T3",
+        "MARBLES", "MARBLES T2", "MARBLES T3",
         "MARBLES X", "MARBLES X2", "MARBLES Y"
     };
     static const uint8_t first_ids[] = {
@@ -1193,7 +1193,7 @@ static int test_marbles_page_ownership(void)
     for (j = 0; j < 6u && ok; ++j) {
         desc = page_desc(&PAGES[pages[j]], 0u, &value);
         {
-            int16_t *expected = j == 0u ? &mi_gen[1][0] :
+            int16_t *expected = j == 0u ? &song.g[G_NAME] :
                                j == 3u ? &mi_gen[2][2] :
                                &trk[owners[j]].p[first_ids[j]];
             ok &= value == expected;
@@ -1201,7 +1201,7 @@ static int test_marbles_page_ownership(void)
         ok &= desc != 0;
         if (value) *value = (int16_t)(60u + j);
     }
-    ok &= mi_gen[1][0] == 60 &&
+    ok &= song.g[G_NAME] == 60 && mi_gen[1][0] == 11 &&
           trk[1].p[P_M_TMODEL] == 61 && trk[1].p[P_M_TPW] == 62 &&
           mi_gen[2][2] == 63 && trk[2].p[P_M_XMODE] == 64 &&
           trk[2].p[P_M_YBIAS] == 65 &&
@@ -1242,6 +1242,8 @@ static int test_marbles_page_ownership(void)
         for (i = 0u; i < NPAGES; ++i)
             if (str_eq(PAGES[i].title, "MARBLES")) global_page = i;
         desc = global_page < NPAGES ? page_desc(&PAGES[global_page], 1u, &value) : 0;
+        ok &= value == &mi_gen[1][0] && desc == &marbles_t_desc[0] && desc->max == 127;
+        desc = page_desc(&PAGES[pages[5]], 3u, &value);
         ok &= value == &song.g[G_MIDI] && desc == &GP[G_MIDI] && desc->max == 2;
     }
     limit_ok = ok;
@@ -1273,9 +1275,9 @@ static uint32_t gated(const track_t *t, uint32_t note);
 static int test_generator_page_visibility(void)
 {
     static const char *const names[] = {
-        "GRIDS", "GRID DENS", "MARBLES", "MARBLES T", "MARBLES T2", "MARBLES T3",
-        "MARBLES X", "MARBLES X2", "MARBLES Y", "STEP", "ARP", "ARP 2",
-        "PRESETS", "EDIT 1", "DLY", "REVERB", "MIXER", "LIVE"
+        "GRIDS", "GRID DENS", "MARBLES", "MARBLES T2", "MARBLES T3", "MARBLES X",
+        "MARBLES X2", "MARBLES Y", "STEP", "ARP", "ARP 2", "PRESETS",
+        "EDIT 1", "DLY", "REVERB", "MIXER", "LIVE"
     };
     uint32_t page[sizeof names / sizeof names[0]];
     uint32_t i, j;
