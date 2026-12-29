@@ -1343,7 +1343,7 @@ static int test_generator_page_visibility(void)
     return bad;
 }static int test_live_manual_track4(void)
 {
-    int bad = 0, ok, started, released;
+    int bad = 0, ok;
     track_t *t;
     step_t before[NSTEP];
     uint16_t seq_idx;
@@ -1351,33 +1351,45 @@ static int test_generator_page_visibility(void)
     ui_power_on();
     song.sel = 3u;
     t = TSEL;
-    t->eng_req = 0u;                   /* use a pitched engine, not the default drum kit */
+    t->eng_req = 0u;                   /* pitched native Felucca engine */
     t->engine = 0u;
     eng_mem_claim(t);
     t->p[P_VOICE] = V_MONO;
-    t->p[P_AMODE] = AM_UP;             /* inert legacy value: must not intercept notes */
+    t->p[P_AMODE] = AM_UP;
     song.rec = (uint8_t)(1u << song.sel);
     memcpy(before, t->step, sizeof before);
     seq_idx = t->seq_idx;
 
-    input_on(t, 60u, 100u);
-    started = t->mono_note == 60u && t->v[0].gate;
-    input_off(t, 60u);
-    released = t->mono_note == 0u && !t->v[0].gate;
-    ok = started && released && !memcmp(before, t->step, sizeof before) && t->seq_idx == seq_idx &&
-         !t->nheld && !t->arp_note && !transport_req;
-    bad += check("Track 4 stays a direct manual instrument even with legacy ARP/REC flags set", ok);
-
     song.playing = 1u;
+    input_on(t, 60u, 100u);
+    events_block(CTL);                 /* native arp_tick path: first held key fires immediately */
+    ok = t->nheld == 1u && t->arp_note == 60u && t->mono_note == 60u && t->v[0].gate;
+    ok &= !memcmp(before, t->step, sizeof before) && t->seq_idx == seq_idx && !transport_req;
+    bad += check("Track 4 native ARP: keyboard note is held and played by the original arp engine", ok);
+
+    input_off(t, 60u);
     events_block(CTL);
-    ok = !memcmp(before, t->step, sizeof before) && t->seq_idx == seq_idx &&
-         !t->mono_note && !t->arp_note && !transport_req;
+    ok = !t->nheld && !t->arp_note && !t->mono_note && !t->v[0].gate &&
+         !memcmp(before, t->step, sizeof before) && t->seq_idx == seq_idx;
+    bad += check("Track 4 native ARP: key release ends the arp note without writing a sequence", ok);
+
+    /* Even if stale ARP state exists on generator-owned tracks, only Track 4 is ticked. */
+    trk[1].p[P_AMODE] = AM_UP;
+    trk[1].nheld = 1u;
+    trk[1].held[0] = 64u;
+    trk[1].arp_pos = 0xFFFFFFFu;
+    trk[2].p[P_AMODE] = AM_UP;
+    trk[2].nheld = 1u;
+    trk[2].held[0] = 67u;
+    trk[2].arp_pos = 0xFFFFFFFu;
+    events_block(CTL);
+    ok = !trk[1].arp_note && !trk[2].arp_note && !trk[0].arp_note &&
+         !memcmp(before, t->step, sizeof before) && t->seq_idx == seq_idx;
+    bad += check("GRIDS Track 1 and MARBLES Tracks 2/3 never receive ARP notes", ok);
     song.playing = 0u;
     song.rec = 0u;
-    bad += check("Track 4 receives no sequencer or ARP events during live transport", ok);
     return bad;
 }
-
 static int test_tracks(void)
 {
     int bad = 0;
