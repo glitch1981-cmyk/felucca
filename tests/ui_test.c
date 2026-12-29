@@ -1356,7 +1356,7 @@ static int test_generator_page_visibility(void)
     eng_mem_claim(t);
     t->p[P_VOICE] = V_MONO;
     t->p[P_AMODE] = AM_UP;
-    song.rec = (uint8_t)(1u << song.sel);
+    song.rec = 0u;                      /* live ARP audition, not step recording */
     memcpy(before, t->step, sizeof before);
     seq_idx = t->seq_idx;
 
