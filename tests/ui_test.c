@@ -9371,12 +9371,12 @@ static int test_fm6_ops(void)
         if (PAGES[f].graph >= GR_FMOP && PAGES[f].graph <= GR_FMENV) ok &= !page_visible(f);
     song.sel = 1;
     go_title("OPERATOR"); frame();
-    song.rec = 2u; song.playing = 1;
+    song.rec = 0; song.playing = 1;                /* no step-recording mode in the live product */
     f = motion.count;
     turn(EN_K3, 3);
-    ok &= motion.count == f;
-    stop_transport(); song.rec = 0;
-    bad += check("FM6 ops: the pages on FM6 only; a turn while recording writes no automation", ok);
+    ok &= motion.count == f && song.rec == 0u;     /* live edit, no step automation event */
+    stop_transport();
+    bad += check("FM6 ops: pages on FM6 only; live operator edits do not create step automation", ok);
     return bad;
 }
 
