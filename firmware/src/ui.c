@@ -1823,7 +1823,7 @@ static void track_select(uint32_t i)
 #include "midi_learn.c"                           /* MIDI LEARN (1.5): GLO + D4, a knob, a CC */
 
 /* ---------------------------------------------------- action pages --- */
-/* Pages whose purpose is an action (SAVE > USER / PROJECT, EDIT > INIT / SLICES): the knobs pick,
+/* Pages whose purpose is an action (SAVE > USER / PROJECT, SAVE > INIT / PROJECT): the knobs pick,
  * OCT+ does it, OCT- cancels the picked action or goes HOME (ui_input.c). There OCT- / OCT+ do not
  * shift the octave */
 static int go_id(uint32_t id) { return id == G_LOAD || id == G_SAVE || id == G_CLRSEQ || id == G_INITSND; }
