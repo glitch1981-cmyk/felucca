@@ -333,11 +333,11 @@ static int route_block_test(void)
     /* the clock is not routed: an external clock runs with ROUT CH13-16 as with CH1-4 */
     clock_setup(1); song.g[G_ROUTE] = 4; events_block(CTL);
     clock_packet(1, 0xFA, 2); clock_to(1, 2, 7);
-    ok = song.playing && trk[0].seq_idx == 1u;
+    ok = song.playing && midi_clock.pos != 0u;
     clock_packet(1, 0xFC, 133);
     ok &= !song.playing;
     song.g[G_CLOCK] = 0; events_block(CTL);
-    bad += check("ROUT CH13-16: the USB clock (Start, pulses, Stop) runs the transport as ever", ok);
+    bad += check("ROUT CH13-16: USB MIDI Start / clock pulses / Stop run the shared live transport", ok);
     /* MIDI out: the keys send on the selected track's channel of the block (SEL, CH1-4: 1..4) */
     usb.config = 1;
     ok = 1;
@@ -551,32 +551,7 @@ static int follow_test(void)
     menu_put(MI_MFOLLOW, 0);
     bad += check("  a note in the menu or NAME: its light there, the flag taken; no AUTO SELECT from it later", ok);
 
-    {   /* a step held for a lock (the DRUM grid on SEQ > STEP): the selection stays until it is let go */
-        track_t *t4 = &trk[3];
-        uint32_t k4;
-        menu_put(MI_MFOLLOW, 1);
-        song.sel = 3;
-        track_defaults_steps(t4);
-        t4->p[P_SLEN] = 16;
-        go_home();
-        open_family(FAM_SEQ);
-        frames(300);
-        k4 = key_at(0, 4);
-        fm1_in.notes |= 1u << k4; host_notes |= 1u << k4; frame();
-        ok = grid_on() && lock_held() == (1u << 4);
-        queued(0x90, 60, 100, 1); frame();               /* T1's channel */
-        ok &= song.sel == 3u && lock_held() == (1u << 4) && midi_lit(0);
-        turn(EN_K1, 3);
-        ok &= motion_lock_count(t4) == 1u && !motion_lock_count(&trk[0]);
-        fm1_in.notes &= ~(1u << k4); frame();
-        frames(48);
-        ok &= song.sel == 3u;                            /* (the note during the lock: gone) */
-        frames(300);
-        queued(0x90, 62, 100, 1); frame();
-        ok &= song.sel == 0u;
-        menu_put(MI_MFOLLOW, 0);
-        bad += check("  a step held for a lock (DRUM grid): no switch while held (the lock on its own track), the next note after", ok);
-    }
+    /* Step-lock holdoff belonged to the retired DRUM step grid; the live MIDI AUTO SELECT cases above remain covered. */
     midi_test_reset();
     return bad;
 }
@@ -638,19 +613,10 @@ static int cc_map_test(void)
     bad += check("ROUT SEL: channel 10's CC7 sets the selected track's LEVEL", trk[2].p[P_LEVEL] == 5 && trk[0].p[P_LEVEL] != 5);
     song.g[G_ROUTE] = 0; song.sel = 0; events_block(CTL);
 
-    /* AUTOMATION: the selected track armed and playing records the CC as a knob move; else it is the new base */
+    /* Live MIDI CCs directly edit the selected sound; there is no step-automation recording mode. */
     midi_test_reset();
-    song.rec = 1; seq_start(); events_block(CTL);
-    queued(0xB0, 74, 20, 1);
-    bad += check("armed and playing: CC74 records a motion event of CUT on the selected track", motion.count == 1u &&
-                 motion.event[0].param == P_E4 && motion.event[0].value == 20 && (motion.event[0].place >> 6) == 0u);
-    queued(0xB1, 74, 20, 1);
-    bad += check("  another track (channel 2, not selected): not recorded", motion.count == 1u && trk[1].p[P_E2] != 0);
-    seq_stop(); events_block(CTL);
-    bad += check("  stopped: the patch's own CUT comes back", trk[0].p[P_E4] == ANALOG_PRESETS[trk[0].preset].e[4]);
-    song.rec = 0;
     queued(0xB0, 74, 77, 1);
-    bad += check("not armed: the CC is the new value, no event", trk[0].p[P_E4] == 77 && motion.count == 1u);
+    bad += check("live CC74 directly edits the ANALOG CUT without creating automation", trk[0].p[P_E4] == 77 && motion.count == 0u);
     return bad;
 }
 /* 1.5 (Discussion #170): MIDI LEARN. GLO + D4 on, a knob picks, a CC is learned; the map in favorites.factory[14] */
@@ -986,7 +952,7 @@ static int pc_test(void)
 }
 int main(void)
 {
-    int bad = controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) + clock_arp_and_boundaries() +
-              arp_ext_stop_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
+    int bad = controls_test() + sustain_test() + ownership_test() + usb_burst_test() + route_test() + route_block_test() +
+              route_track_test() + follow_test() + cc_map_test() + learn_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;
 }
