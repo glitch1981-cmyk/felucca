@@ -53,8 +53,9 @@ static void setup_tracks(void)
         host_preset(&trk[i], 0u, 0u);
         trk[i].p[P_VOICE] = V_MONO;
         mi_gen[i][0] = mi_gen[i][1] = mi_gen[i][2] = 64;
-    mi_grids2_params[0] = 0; mi_grids2_params[1] = mi_grids2_params[2] = 64;
-    mi_grids2_params[3] = 0; mi_grids2_params[4] = mi_grids2_params[5] = mi_grids2_params[6] = 64;
+    song.g[G_ENGGO] = 0;
+    mi_grids2_params[0] = mi_grids2_params[1] = 64; mi_grids2_params[2] = 0;
+    mi_gen[3][0] = mi_gen[3][1] = mi_gen[3][2] = 64;
     }
     song.g[G_BPM] = 240;
     song.g[G_CLOCK] = 0;
@@ -127,13 +128,13 @@ static int test_grids2_track_routing(uint32_t lane, uint8_t expected_note)
     reset_generator_runtime();
     setup_tracks();
     song.g[G_SYNC] = 0;
-    mi_grids2_params[0] = 1;
+    song.g[G_ENGGO] = 1;
+    mi_grids2_params[0] = 64;
     mi_grids2_params[1] = 64;
-    mi_grids2_params[2] = 64;
-    mi_grids2_params[3] = 0;
-    mi_grids2_params[4] = lane == 0u ? 127 : 0;
-    mi_grids2_params[5] = lane == 1u ? 127 : 0;
-    mi_grids2_params[6] = lane == 2u ? 127 : 0;
+    mi_grids2_params[2] = 0;
+    mi_gen[3][0] = lane == 0u ? 127 : 0;
+    mi_gen[3][1] = lane == 1u ? 127 : 0;
+    mi_gen[3][2] = lane == 2u ? 127 : 0;
     mi_grids2_update_enable();
     mi_grids2.random_state = 0x68BEu;
     blocks = (beat_samples() * 4u + CTL - 1u) / CTL;
@@ -163,24 +164,28 @@ static int test_grids2_page_bindings(void)
     int16_t *value = 0;
     int ok = 1;
     for (i = 0; i < NPAGES; ++i) {
-        if (PAGES[i].fam == FAM_SEQ && PAGES[i].id[0] == P_GRIDS2_ON) page = i;
+        if (PAGES[i].fam == FAM_SEQ && PAGES[i].id[0] == G_ENGGO) page = i;
         if (PAGES[i].fam == FAM_SEQ && PAGES[i].id[0] == P_GRIDS2_CLAP) dens = i;
     }
     ok &= page < NPAGES && dens < NPAGES;
     if (page < NPAGES) {
-        const uint8_t ids[4] = {P_GRIDS2_ON, P_GRIDS2_X, P_GRIDS2_Y, P_GRIDS2_RAND};
+        const uint8_t ids[4] = {G_ENGGO, P_GRIDS2_X, P_GRIDS2_Y, P_GRIDS2_RAND};
         for (i = 0; i < 4u; ++i) {
             const param_desc_t *desc = page_desc(&PAGES[page], i, &value);
-            ok &= PAGES[page].id[i] == ids[i] && desc == &grids2_desc[i] &&
-                  value == &mi_grids2_params[i];
+            if (i == 0u)
+                ok &= PAGES[page].id[i] == ids[i] && desc == &grids2_desc[0] &&
+                      value == &song.g[G_ENGGO];
+            else
+                ok &= PAGES[page].id[i] == ids[i] && desc == &grids2_desc[i] &&
+                      value == &mi_grids2_params[i - 1u];
         }
     }
     if (dens < NPAGES) {
         const uint8_t ids[3] = {P_GRIDS2_CLAP, P_GRIDS2_TOM, P_GRIDS2_RIM};
         for (i = 0; i < 3u; ++i) {
             const param_desc_t *desc = page_desc(&PAGES[dens], i, &value);
-            ok &= PAGES[dens].id[i] == ids[i] && desc == &grids2_desc[i + 4u] &&
-                  value == &mi_grids2_params[i + 4u];
+            ok &= PAGES[dens].id[i] == ids[i] && desc == &grids2_density_desc[i] &&
+                  value == &mi_gen[3][i];
         }
     }
     expect("GRIDS 2 pages bind ON/X/Y/RAND and three independent densities", ok);
