@@ -1522,12 +1522,14 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
     uint8_t grids_block_hits = 0u;
     uint8_t active = (uint8_t)(mi_grids_enabled || mi_marbles_enabled);
     if (!song.playing) {
-        mi_grids_release();
-        mi_marbles_release();
-        /* STOP must reset both MI engines before the next transport START.
-         * Keep the reset edge pending for Marbles' T and X/Y algorithms. */
-        if (mi_generators_was_active)
+        if (mi_generators_was_active) {
+            mi_grids_release();
+            mi_marbles_release();
+            /* STOP must reset both MI engines before the next transport START.
+             * Keep the reset edge pending for Marbles' T and X/Y algorithms. */
             mi_grids_clock_reset();
+            mi_generators_was_active = 0u;
+        }
         return;
     }
     if (!active) {
