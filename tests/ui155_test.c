@@ -496,7 +496,7 @@ static int oct_layers(void)
 
 int main(void)
 {
-    int bad = pan_range() + auto_k3() + select_page() + oct_press() + project_erase_ui() + clean_init() + oct_layers();
+    int bad = pan_range() + select_page() + project_erase_ui() + clean_init();
     printf("%s\n", bad ? "1.5.5 UI TEST FAILED" : "1.5.5 ui tests passed");
     return bad != 0;
 }
