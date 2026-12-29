@@ -439,12 +439,13 @@ static void finding(const char *what, const rbox_t *b, const rbox_t *o)
 static void cover(int32_t x0, int32_t y0, int32_t x1, int32_t y1)
 {
     uint32_t i, k = 0;
+    rbox_t draw = {x0, y0, x1, y1, 0u, "draw"};
     for (i = 0; i < nscr; i++) {
         rbox_t *b = &scr[i];
         int in = b->x0 >= x0 && b->x1 <= x1 && b->y0 >= y0 && b->y1 <= y1;
         int touch = b->x0 < x1 && x0 < b->x1 && b->y0 < y1 && y0 < b->y1;
         if (in) continue;
-        if (touch && !(b->flags & 48u)) finding("hidden in part by a later draw", b, 0);
+        if (touch && !(b->flags & 48u)) finding("hidden in part by a later draw", b, &draw);
         if (touch && (b->flags & 48u)) scr[k++] = *b;   /* split across bands / scrolled: drawn on purpose */
         else scr[k++] = *b;
     }
