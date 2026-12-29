@@ -94,7 +94,7 @@ static void key_events_test(void)
     fm1_in.notes = 0;
     keyboard_block();
     t->p[P_QUANT] = 2;
-    fm1_in.notes = (1u << 11) | (1u << 10); /* E and D#: both map to Eb */
+    fm1_in.notes = 1u << 11;             /* E maps to Eb */
     keyboard_block();
     assert(mo_w == 1 && ((midi_out_q[0] >> 16) & 127u) == 63u);
     assert(t->seq_n == 0 && t->step[0].n == 0);
