@@ -194,7 +194,9 @@ static void song_setup(void)
 /* ------------------------------------------------------------ 3. sync --- */
 static int test_sync(void)
 {
-    uint32_t f, k, blocks = 0, miss = 0;
+    uint32_t f, k, blocks = 0, miss = 0, first_block = UINT32_MAX, first_track = 0;
+    uint32_t first_got_pos = 0, first_exp_pos = 0;
+    uint8_t first_got_idx = 0, first_exp_idx = 0;
     uint32_t base[NTRK], expected_idx[NTRK] = {0u}, expected_pos[NTRK] = {0u};
     char what[160];
     song_setup();
@@ -226,12 +228,26 @@ static int test_sync(void)
                     remaining = 0u;
                 }
             }
-            miss += sl[k].idx != expected_idx[k] || sl[k].pos != expected_pos[k];
+            if (sl[k].idx != expected_idx[k] || sl[k].pos != expected_pos[k]) {
+                if (first_block == UINT32_MAX) {
+                    first_block = blocks;
+                    first_track = k;
+                    first_got_idx = sl[k].idx;
+                    first_got_pos = sl[k].pos;
+                    first_exp_idx = (uint8_t)expected_idx[k];
+                    first_exp_pos = expected_pos[k];
+                }
+                miss++;
+            }
         }
     }
     seq_stop();
     snprintf(what, sizeof what, "shared live transport: 4 independent SLICER clocks follow their own + global swing at %u blocks",
              blocks);
+    if (miss || !song.tick)
+        printf("slicer sync diag: miss=%u first block=%u track=%u got=%u/%u expected=%u/%u playing=%u tick=%u beat=%u clock=%u bpm=%d swing=%d\\n",
+               miss, first_block, first_track, first_got_idx, first_got_pos, first_exp_idx, first_exp_pos,
+               song.playing, song.tick, beat_pos, midi_clock.mode, song.g[G_BPM], song.g[G_SWING]);
     return check(what, !miss && blocks > 1000u && song.tick > 0u);
 }
 
