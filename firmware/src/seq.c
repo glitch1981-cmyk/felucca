@@ -1458,7 +1458,7 @@ static void mi_grids_update_enable(void)
 static void mi_grids2_update_enable(void)
 {
     track_t *t = &trk[0];
-    uint8_t enabled = (uint8_t)(mi_grids2_params[0] != 0u);
+    uint8_t enabled = (uint8_t)(song.g[G_ENGGO] != 0);
     if (enabled && !mi_grids2_initialized) {
         mi_grids_init(&mi_grids2, (uint16_t)(rng() ^ 0x5A5Au));
         mi_grids2_initialized = 1u;
@@ -1479,8 +1479,9 @@ static void mi_grids2_update_enable(void)
         return;
     {
         uint8_t settings[6] = {
-            mi_grids_param_u8(mi_grids2_params[1]), mi_grids_param_u8(mi_grids2_params[2]), mi_grids_param_u8(mi_grids2_params[3]),
-            mi_grids_param_u8(mi_grids2_params[4]), mi_grids_param_u8(mi_grids2_params[5]), mi_grids_param_u8(mi_grids2_params[6])
+            mi_grids_param_u8(mi_grids2_params[0]), mi_grids_param_u8(mi_grids2_params[1]),
+            mi_grids_param_u8(mi_grids2_params[2]), mi_grids_param_u8(mi_gen[3][0]),
+            mi_grids_param_u8(mi_gen[3][1]), mi_grids_param_u8(mi_gen[3][2])
         };
         if (!mi_grids2_settings_valid || memcmp(settings, mi_grids2_settings, sizeof settings)) {
             mi_grids_set_drum_settings(&mi_grids2, settings[0], settings[1], settings[2], &settings[3]);
