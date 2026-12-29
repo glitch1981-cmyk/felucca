@@ -4605,11 +4605,10 @@ static int test_bughunt_ui(void)
         int hidden = 1;
         for (i = 0; i < NPAGES; ++i) {
             uint32_t g = PAGES[i].graph;
-            if (g == GR_ROLL || g == GR_EVENTS || g == GR_ARP || g == GR_PATS ||
-                g == GR_TOOLS || g == GR_SONG)
+            if (g == GR_ROLL || g == GR_EVENTS || g == GR_ARP || g == GR_PATS || g == GR_SONG)
                 hidden &= !page_visible(i);
         }
-        bad += check("STEP, AUTOMATION, native ARP, PHRASES, TOOLS and SONG are hidden from navigation", hidden);
+        bad += check("STEP, AUTOMATION, native ARP, PHRASES and SONG are hidden from navigation", hidden);
     }
     {   /* 5: ALGORITHM does nothing while a layer's button is held (as PRESETS); after it, the track again */
         int16_t r0;
@@ -4634,10 +4633,21 @@ static int test_bughunt_ui(void)
         uint32_t i;
         int hidden = 1;
         for (i = 0; i < NPAGES; ++i)
-            if (PAGES[i].graph == GR_TOOLS || PAGES[i].graph == GR_PATS ||
-                PAGES[i].graph == GR_EVENTS || PAGES[i].graph == GR_SONG)
+            if (PAGES[i].graph == GR_PATS || PAGES[i].graph == GR_EVENTS || PAGES[i].graph == GR_SONG)
                 hidden &= !page_visible(i);
-        bad += check("legacy TOOLS and recording action pages stay hidden", hidden);
+        {
+            int init_page = 0;
+            for (i = 0; i < NPAGES; ++i) {
+                if (str_eq(PAGES[i].title, "INIT") && PAGES[i].graph == GR_TOOLS)
+                    init_page = page_visible(i) && PAGES[i].fam == FAM_EDIT &&
+                                PAGES[i].id[0] == 0xFFu && PAGES[i].id[1] == G_INITSND;
+                if (PAGES[i].id[0] == G_CLRSEQ || PAGES[i].id[1] == G_CLRSEQ ||
+                    PAGES[i].id[2] == G_CLRSEQ || PAGES[i].id[3] == G_CLRSEQ)
+                    hidden = 0;
+            }
+            hidden &= init_page;
+        }
+        bad += check("legacy sequence tools are gone; sound INIT / CLEAN remains under EDIT", hidden);
         ui_power_on();
         go_title("ENV"); frame();
         uint32_t message_before = ui.msg_t;
@@ -10114,8 +10124,8 @@ static int test_live_navigation(void)
     for (i = 0u; i < NPAGES; ++i) {
         uint8_t graph = PAGES[i].graph;
         if (graph == GR_ROLL || graph == GR_EVENTS || graph == GR_ARP ||
-            graph == GR_PATS || graph == GR_TOOLS ||
-            graph == GR_SONG || (PAGES[i].fam == FAM_ARP && PAGES[i].id[0] == P_ASWING))
+            graph == GR_PATS || graph == GR_SONG ||
+            (PAGES[i].fam == FAM_ARP && PAGES[i].id[0] == P_ASWING))
             ok &= !page_visible(i);
     }
     bad += check("live navigation exposes GRIDS, MARBLES, LIVE, sound presets, mixer and clock; legacy sequence pages are hidden", ok);
