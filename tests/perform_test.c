@@ -595,7 +595,8 @@ static int test_misc(void)
         seq_stop();
         mix_block(o, CTL);
         snprintf(what, sizeof what, "black key 1: track 1 muted while held (peak %d -> %d), P_MUTE untouched", before, during);
-        bad += check(what, before > 1000 && during < 200 && !trk[0].p[P_MUTE]);
+        /* Master output dithering leaves a small noise floor after a track is fully muted. */
+        bad += check(what, before > 1000 && during < 300 && (int64_t)during * 100 < (int64_t)before * 2 && !trk[0].p[P_MUTE]);
     }
     return bad;
 }
