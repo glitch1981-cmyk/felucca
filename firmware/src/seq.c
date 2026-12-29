@@ -688,7 +688,12 @@ static void rec_release(track_t *t, uint32_t note)
 static void input_on(track_t *t, uint32_t note, uint32_t vel)
 {
     last_note = (uint8_t)note;
-    trk_note_on(t, note, vel);
+    /* The manual keyboard track feeds held notes to the native ARP.
+     * Generator-owned Tracks 1-3 remain outside this path. */
+    if (t == &trk[3] && t->p[P_AMODE])
+        arp_add(t, note);
+    else
+        trk_note_on(t, note, vel);
 }
 
 static int midi_note_held(const track_t *t, uint32_t note);
@@ -697,6 +702,10 @@ static void input_off(track_t *t, uint32_t note)
 {
     if (midi_note_held(t, note))
         return;
+    if (t == &trk[3] && t->p[P_AMODE]) {
+        arp_remove(t, note);
+        return;
+    }
     trk_note_off(t, note);
 }
 
