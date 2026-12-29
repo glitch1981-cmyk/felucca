@@ -16,6 +16,7 @@ extern const uint8_t node_5[], node_6[], node_7[], node_8[], node_9[];
 extern const uint8_t node_10[], node_11[], node_12[], node_13[], node_14[];
 extern const uint8_t node_15[], node_16[], node_17[], node_18[], node_19[];
 extern const uint8_t node_20[], node_21[], node_22[], node_23[], node_24[];
+extern const uint32_t mi_grids_euclidean_lut[1024];
 
 static uint32_t hash_bytes(const uint8_t *data, uint32_t n)
 {
@@ -134,6 +135,53 @@ static void test_upstream_golden(void)
     check("32-step accent bits match pinned upstream reference", accents_ok);
 }
 
+static void test_upstream_euclidean_resources(void)
+{
+    uint32_t i, hash = 2166136261u;
+    for (i = 0u; i < 1024u; ++i)
+        hash = (hash ^ mi_grids_euclidean_lut[i]) * 16777619u;
+    check("1024-entry Euclidean LUT matches pinned upstream resource", hash == 0xda5fe614u);
+}
+
+static void test_euclidean_mode(void)
+{
+    static const uint8_t density[MI_GRIDS_PARTS] = {64u, 32u, 48u};
+    static const uint8_t lengths[MI_GRIDS_PARTS] = {120u, 56u, 88u}; /* 16, 8, 12 steps */
+    static const uint8_t expected_hits[MI_GRIDS_STEPS] = {
+        7u,0u,0u,0u,0u,0u,0u,0u,1u,0u,0u,0u,4u,0u,0u,0u,
+        3u,0u,0u,0u,0u,0u,0u,0u,5u,0u,0u,0u,0u,0u,0u,0u
+    };
+    static const uint8_t expected_reset[MI_GRIDS_STEPS] = {
+        7u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,0u,
+        2u,0u,0u,0u,0u,0u,0u,0u,4u,0u,0u,0u,0u,0u,0u,0u
+    };
+    mi_grids_t g;
+    uint32_t step;
+    uint8_t hits_ok = 1u, reset_ok = 1u;
+
+    mi_grids_init(&g, 0x68BEu);
+    mi_grids_set_drum_settings(&g, 128u, 128u, 0u, density);
+    mi_grids_set_euclidean_lengths(&g, lengths);
+    mi_grids_set_output_mode(&g, MI_GRIDS_OUTPUT_EUCLIDEAN);
+    mi_grids_set_options(&g, 0u, 0u, 0u);
+    for (step = 0u; step < MI_GRIDS_STEPS; ++step) {
+        uint8_t state;
+        mi_grids_tick_clock(&g, 1u);
+        state = mi_grids_state(&g);
+        hits_ok &= (uint8_t)((state & 0x07u) == expected_hits[step]);
+        reset_ok &= (uint8_t)(((state >> 3) & 0x07u) == expected_reset[step]);
+        mi_grids_tick_clock(&g, 1u);
+        mi_grids_tick_clock(&g, 1u);
+    }
+    check("Euclidean 32-step gates match pinned upstream patterns", hits_ok);
+    check("Euclidean reset outputs follow each lane's original length", reset_ok);
+    mi_grids_set_options(&g, 0u, 0u, 1u);
+    check("original Euclidean mode does not add Grids' drum swing", mi_grids_swing_amount(&g) == 0);
+    mi_grids_reset(&g);
+    check("transport reset clears all three Euclidean phases",
+          g.euclidean_step[0] == 0u && g.euclidean_step[1] == 0u && g.euclidean_step[2] == 0u);
+}
+
 static void test_bulk_pulse_counter(void)
 {
     uint32_t gate, state, counter, samples;
@@ -174,6 +222,8 @@ int main(void)
 
     test_upstream_golden();
     test_upstream_resources();
+    test_upstream_euclidean_resources();
+    test_euclidean_mode();
     test_upstream_map_interpolation();
     test_bulk_pulse_counter();
 

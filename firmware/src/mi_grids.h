@@ -10,12 +10,16 @@
 
 #define MI_GRIDS_PARTS 3u
 #define MI_GRIDS_STEPS 32u
+#define MI_GRIDS_OUTPUT_EUCLIDEAN 0u
+#define MI_GRIDS_OUTPUT_DRUMS 1u
 
 typedef struct {
     uint8_t x;
     uint8_t y;
     uint8_t randomness;
     uint8_t density[MI_GRIDS_PARTS];
+    uint8_t euclidean_length[MI_GRIDS_PARTS];
+    uint8_t output_mode;
     uint8_t output_clock;
     uint8_t gate_mode;
     uint8_t swing;
@@ -26,6 +30,7 @@ typedef struct {
     uint16_t random_state;
     uint8_t pulse;
     uint8_t step;
+    uint8_t euclidean_step[MI_GRIDS_PARTS];
     uint8_t state;
     uint8_t part_perturbation[MI_GRIDS_PARTS];
     uint8_t pulse_duration_counter;
@@ -42,6 +47,8 @@ void mi_grids_advance_pulse_counter(mi_grids_t *g, uint32_t samples);
 void mi_grids_clock_falling_edge(mi_grids_t *g);
 void mi_grids_set_drum_settings(mi_grids_t *g, uint8_t x, uint8_t y,
                                 uint8_t randomness, const uint8_t density[MI_GRIDS_PARTS]);
+void mi_grids_set_euclidean_lengths(mi_grids_t *g, const uint8_t length[MI_GRIDS_PARTS]);
+void mi_grids_set_output_mode(mi_grids_t *g, uint8_t output_mode);
 void mi_grids_set_options(mi_grids_t *g, uint8_t output_clock,
                           uint8_t gate_mode, uint8_t swing);
 uint8_t mi_grids_state(const mi_grids_t *g);
