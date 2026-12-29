@@ -613,17 +613,17 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
         }
         return track_desc(&trk[1], id);
     }
-    if (pg->fam == FAM_ARP && pg->id[0] >= P_M_XMODE && pg->id[0] <= P_M_YSTEPS) {
-        *valp = &trk[2].p[id];
-        return track_desc(&trk[2], id);
-    }
-    /* The original Marbles Y voltage range stays available on the fourth knob of the Y page. */
+    /* The original Marbles Y voltage range stays global, not a Track 3 parameter. */
     if (pg->fam == FAM_ARP && pg->id[0] == P_M_YBIAS && id == G_MIDI) {
         *valp = &song.g[G_MIDI];
         return &GP[G_MIDI];
     }
-    /* Y DIV is shared with the track's existing envelope destination parameter. */
+    /* Y DIV is shared with Track 3's existing envelope destination parameter. */
     if (pg->fam == FAM_ARP && pg->id[0] == P_M_YBIAS && id == P_ED_FX) {
+        *valp = &trk[2].p[id];
+        return track_desc(&trk[2], id);
+    }
+    if (pg->fam == FAM_ARP && pg->id[0] >= P_M_XMODE && pg->id[0] <= P_M_YSTEPS) {
         *valp = &trk[2].p[id];
         return track_desc(&trk[2], id);
     }
