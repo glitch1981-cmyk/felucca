@@ -53,10 +53,10 @@ static void setup_tracks(void)
         host_preset(&trk[i], 0u, 0u);
         trk[i].p[P_VOICE] = V_MONO;
         mi_gen[i][0] = mi_gen[i][1] = mi_gen[i][2] = 64;
+    }
     song.g[G_ENGGO] = 0;
     mi_grids2_params[0] = mi_grids2_params[1] = 64; mi_grids2_params[2] = 0;
     mi_gen[3][0] = mi_gen[3][1] = mi_gen[3][2] = 64;
-    }
     song.g[G_BPM] = 240;
     song.g[G_CLOCK] = 0;
     song.playing = 1u;
