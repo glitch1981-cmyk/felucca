@@ -119,6 +119,74 @@ static int test_grids_track_routing(uint32_t lane, uint8_t expected_note)
            trk[1].mono_note == 0u && trk[2].mono_note == 0u && trk[3].mono_note == 0u;
 }
 
+static int test_grids2_track_routing(uint32_t lane, uint8_t expected_note)
+{
+    uint32_t i, blocks;
+    uint8_t saw = 0u, wrong = 0u;
+    int32_t audio[2u * CTL], audio_peak = 0;
+    reset_generator_runtime();
+    setup_tracks();
+    song.g[G_SYNC] = 0;
+    mi_grids2_params[0] = 1;
+    mi_grids2_params[1] = 64;
+    mi_grids2_params[2] = 64;
+    mi_grids2_params[3] = 0;
+    mi_grids2_params[4] = lane == 0u ? 127 : 0;
+    mi_grids2_params[5] = lane == 1u ? 127 : 0;
+    mi_grids2_params[6] = lane == 2u ? 127 : 0;
+    mi_grids2_update_enable();
+    mi_grids2.random_state = 0x68BEu;
+    blocks = (beat_samples() * 4u + CTL - 1u) / CTL;
+    for (i = 0; i < blocks; ++i) {
+        uint32_t j;
+        mix_block(audio, CTL);
+        for (j = 0; j < 2u * CTL; ++j) {
+            int32_t a = audio[j] < 0 ? -audio[j] : audio[j];
+            if (a > audio_peak) audio_peak = a;
+        }
+        if (trk[0].mono_note == expected_note) saw = 1u;
+        if (trk[0].mono_note && trk[0].mono_note != expected_note) wrong = 1u;
+    }
+    expect(lane == 0u ? "GRIDS 2 CLAP routes MIDI 39" :
+           lane == 1u ? "GRIDS 2 TOM routes MIDI 45" : "GRIDS 2 RIM routes MIDI 37",
+           saw && !wrong);
+    expect("GRIDS 2 produces audio while GRIDS 1 is disabled", audio_peak > 0);
+    expect("GRIDS 2 sends no notes to Tracks 2-4",
+           trk[1].mono_note == 0u && trk[2].mono_note == 0u && trk[3].mono_note == 0u);
+    return saw && !wrong && trk[1].mono_note == 0u &&
+           trk[2].mono_note == 0u && trk[3].mono_note == 0u;
+}
+
+static int test_grids2_page_bindings(void)
+{
+    uint32_t i, page = NPAGES, dens = NPAGES;
+    int16_t *value = 0;
+    int ok = 1;
+    for (i = 0; i < NPAGES; ++i) {
+        if (PAGES[i].fam == FAM_SEQ && PAGES[i].id[0] == P_GRIDS2_ON) page = i;
+        if (PAGES[i].fam == FAM_SEQ && PAGES[i].id[0] == P_GRIDS2_CLAP) dens = i;
+    }
+    ok &= page < NPAGES && dens < NPAGES;
+    if (page < NPAGES) {
+        const uint8_t ids[4] = {P_GRIDS2_ON, P_GRIDS2_X, P_GRIDS2_Y, P_GRIDS2_RAND};
+        for (i = 0; i < 4u; ++i) {
+            const param_desc_t *desc = page_desc(&PAGES[page], i, &value);
+            ok &= PAGES[page].id[i] == ids[i] && desc == &grids2_desc[i] &&
+                  value == &mi_grids2_params[i];
+        }
+    }
+    if (dens < NPAGES) {
+        const uint8_t ids[3] = {P_GRIDS2_CLAP, P_GRIDS2_TOM, P_GRIDS2_RIM};
+        for (i = 0; i < 3u; ++i) {
+            const param_desc_t *desc = page_desc(&PAGES[dens], i, &value);
+            ok &= PAGES[dens].id[i] == ids[i] && desc == &grids2_desc[i + 4u] &&
+                  value == &mi_grids2_params[i + 4u];
+        }
+    }
+    expect("GRIDS 2 pages bind ON/X/Y/RAND and three independent densities", ok);
+    return ok;
+}
+
 static int test_marbles_tracks_and_manual_track4(void)
 {
     static const uint8_t track4_note = 60u;
@@ -349,6 +417,10 @@ int main(void)
     ok &= test_grids_track_routing(0u, 36u);
     ok &= test_grids_track_routing(1u, 38u);
     ok &= test_grids_track_routing(2u, 42u);
+    ok &= test_grids2_track_routing(0u, 39u);
+    ok &= test_grids2_track_routing(1u, 45u);
+    ok &= test_grids2_track_routing(2u, 37u);
+    ok &= test_grids2_page_bindings();
     ok &= test_marbles_tracks_and_manual_track4();
     ok &= test_marbles_quick_page_bindings();
     ok &= test_manual_track4_bypasses_arp_and_recording();
