@@ -68,6 +68,9 @@ static uint32_t trk_index(const track_t *t) { return (uint32_t)(t - trk); }
 static mi_grids_t mi_grids;
 static uint8_t mi_grids_initialized, mi_grids_enabled, mi_grids_gate_mask;
 static uint8_t mi_grids_settings_valid, mi_grids_settings[6];
+static mi_grids_t mi_grids2;
+static uint8_t mi_grids2_initialized, mi_grids2_enabled, mi_grids2_gate_mask;
+static uint8_t mi_grids2_settings_valid, mi_grids2_settings[6];
 static uint8_t mi_marbles_initialized, mi_marbles_enabled, mi_marbles_reset_pending;
 static uint8_t mi_marbles_gate_active[2], mi_marbles_gate_release_pending[2];
 static uint8_t mi_marbles_note[2] = {60u, 60u};
@@ -79,16 +82,19 @@ static float mi_marbles_cv[CTL * 4u] __attribute__((section(".pool")));
 static uint32_t mi_grids_clock_remainder, mi_grids_last_interval;
 static void mi_grids_clock_reset(void);
 static const uint8_t MI_GRIDS_NOTE[MI_GRIDS_PARTS] = {36u, 38u, 42u}; /* BD, SD, closed HH */
+static const uint8_t MI_GRIDS2_NOTE[MI_GRIDS_PARTS] = {39u, 45u, 37u}; /* CLAP, TOM, RIM */
 static void mi_grids_release(void);
+static void mi_grids2_release(void);
 static void mi_marbles_release(void);
 static void mi_grids_update_enable(void);
+static void mi_grids2_update_enable(void);
 static void mi_marbles_update_enable(void);
 static __attribute__((noinline)) void mi_generators_process(uint32_t block_samples, uint32_t clock_advance);
 static int mi_generator_owns_track(const track_t *t);
 static int mi_generator_owns_track(const track_t *t)
 {
     uint32_t i = trk_index(t);
-    return (i == 0u && mi_grids_enabled) || ((i == 1u || i == 2u) && mi_marbles_enabled);
+    return (i == 0u && (mi_grids_enabled || mi_grids2_enabled)) || ((i == 1u || i == 2u) && mi_marbles_enabled);
 }
 
 /* MENU > MIDI > MIDI IN (G_ROUTE, up to 1.1.5 GLO > SYSTEM ROUT): the first channel (0..15) of the block of four that
@@ -295,6 +301,8 @@ static void mi_grids_clock_reset(void)
     memset(&mi_grids_clock_grid, 0, sizeof mi_grids_clock_grid);
     if (mi_grids_initialized)
         mi_grids_reset(&mi_grids);
+    if (mi_grids2_initialized)
+        mi_grids_reset(&mi_grids2);
     mi_grids_clock_remainder = 0u;
     mi_grids_last_interval = 0u;
     mi_generators_step_index = 0u;
@@ -1353,6 +1361,17 @@ static void mi_grids_release(void)
     mi_grids_gate_mask = 0u;
 }
 
+static void mi_grids2_release(void)
+{
+    uint32_t i;
+    if (!mi_grids2_gate_mask)
+        return;
+    for (i = 0; i < MI_GRIDS_PARTS; ++i)
+        if ((mi_grids2_gate_mask >> i) & 1u)
+            trk_note_off(&trk[0], MI_GRIDS2_NOTE[i]);
+    mi_grids2_gate_mask = 0u;
+}
+
 /* Trigger mode in the original Grids holds each gate for 1 ms. The host
  * advances this state in sample time, so release only after its pulse expires,
  * not at every 32-sample audio-block boundary. */
@@ -1365,6 +1384,19 @@ static void mi_grids_release_expired(void)
         if ((mi_grids_gate_mask & bit) && !(state & bit)) {
             trk_note_off(&trk[0], MI_GRIDS_NOTE[i]);
             mi_grids_gate_mask &= (uint8_t)~bit;
+        }
+    }
+}
+
+static void mi_grids2_release_expired(void)
+{
+    uint32_t i;
+    uint8_t state = mi_grids_state(&mi_grids2);
+    for (i = 0; i < MI_GRIDS_PARTS; ++i) {
+        uint8_t bit = (uint8_t)(1u << i);
+        if ((mi_grids2_gate_mask & bit) && !(state & bit)) {
+            trk_note_off(&trk[0], MI_GRIDS2_NOTE[i]);
+            mi_grids2_gate_mask &= (uint8_t)~bit;
         }
     }
 }
@@ -1417,6 +1449,41 @@ static void mi_grids_update_enable(void)
             mi_grids_set_drum_settings(&mi_grids, settings[0], settings[1], settings[2], &settings[3]);
             memcpy(mi_grids_settings, settings, sizeof settings);
             mi_grids_settings_valid = 1u;
+        }
+    }
+}
+
+/* A second, state-independent copy of the original MI Grids engine. Only its
+ * three note destinations and its saved controls differ from the first one. */
+static void mi_grids2_update_enable(void)
+{
+    track_t *t = &trk[0];
+    uint8_t enabled = (uint8_t)(mi_grids2_params[0] != 0u);
+    if (enabled && !mi_grids2_initialized) {
+        mi_grids_init(&mi_grids2, (uint16_t)(rng() ^ 0x5A5Au));
+        mi_grids2_initialized = 1u;
+    }
+    if (enabled != mi_grids2_enabled) {
+        mi_grids2_release();
+        mi_grids2_enabled = enabled;
+        if (enabled) {
+            arp_off(t);
+            seq_release(t);
+            mi_grids_reset(&mi_grids2);
+            mi_grids_set_options(&mi_grids2, 0u, 0u, 0u);
+        }
+    }
+    if (!enabled)
+        return;
+    {
+        uint8_t settings[6] = {
+            mi_grids2_params[1], mi_grids2_params[2], mi_grids2_params[3],
+            mi_grids2_params[4], mi_grids2_params[5], mi_grids2_params[6]
+        };
+        if (!mi_grids2_settings_valid || memcmp(settings, mi_grids2_settings, sizeof settings)) {
+            mi_grids_set_drum_settings(&mi_grids2, settings[0], settings[1], settings[2], &settings[3]);
+            memcpy(mi_grids2_settings, settings, sizeof settings);
+            mi_grids2_settings_valid = 1u;
         }
     }
 }
@@ -1532,11 +1599,12 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
 {
     uint32_t samples, beat, step_len, interval, consumed = 0u, remaining, grids_cursor = 0u;
     uint32_t sample_pos_reciprocal, total;
-    uint8_t grids_block_hits = 0u;
-    uint8_t active = (uint8_t)(mi_grids_enabled || mi_marbles_enabled);
+    uint8_t grids_block_hits = 0u, grids2_block_hits = 0u;
+    uint8_t active = (uint8_t)(mi_grids_enabled || mi_grids2_enabled || mi_marbles_enabled);
     if (!song.playing) {
         if (mi_generators_was_active) {
             mi_grids_release();
+            mi_grids2_release();
             mi_marbles_release();
             mi_marbles_clock_fall_pending = 0u;
             /* STOP must reset both MI engines before the next transport START.
@@ -1562,6 +1630,8 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
      * Keep the host note gate active until the original pulse state expires. */
     if (mi_grids_enabled)
         mi_grids_release_expired();
+    if (mi_grids2_enabled)
+        mi_grids2_release_expired();
     if (mi_marbles_enabled) {
         memset(mi_marbles_clock, 0, block_samples);
         if (mi_marbles_clock_fall_pending) {
@@ -1625,6 +1695,20 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
                 }
             }
         }
+        if (mi_grids2_enabled) {
+            mi_grids_advance_pulse_counter(&mi_grids2, sample_index > grids_cursor ? sample_index - grids_cursor : 0u);
+            mi_grids_tick_clock(&mi_grids2, 1u);
+            state = mi_grids_state(&mi_grids2);
+            hits = (uint8_t)(state & 0x07u);
+            accents = (uint8_t)((state >> 3) & 0x07u);
+            for (uint32_t i = 0; i < MI_GRIDS_PARTS; ++i) {
+                uint8_t bit = (uint8_t)(1u << i);
+                if ((hits & bit) && !(grids2_block_hits & bit)) {
+                    trk_note_on(&trk[0], MI_GRIDS2_NOTE[i], (accents & bit) ? 127u : 96u);
+                    grids2_block_hits |= bit;
+                }
+            }
+        }
         mi_generators_pulse_in_step++;
         if (mi_generators_pulse_in_step >= 3u) {
             mi_generators_pulse_in_step = 0u;
@@ -1642,7 +1726,10 @@ static void mi_generators_process(uint32_t block_samples, uint32_t clock_advance
         mi_grids_advance_pulse_counter(&mi_grids, block_samples - grids_cursor);
         grids_cursor = block_samples;
     }
+    if (mi_grids2_enabled)
+        mi_grids_advance_pulse_counter(&mi_grids2, block_samples - grids_cursor);
     mi_grids_gate_mask |= grids_block_hits;
+    mi_grids2_gate_mask |= grids2_block_hits;
 
     if (mi_marbles_enabled) {
         uint8_t x_range = (uint8_t)clamp(trk[2].p[P_M_XRANGE], 0, 2);
@@ -1783,6 +1870,7 @@ static __attribute__((noinline)) void events_block(uint32_t n)
         engine_block(t);                              /* keep live engine switching in the event loop */
     }
     mi_grids_update_enable();
+    mi_grids2_update_enable();
     mi_marbles_update_enable();
     keyboard_block();
     if (kt_seq != kt_done)
