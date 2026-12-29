@@ -357,10 +357,10 @@ static void ext_clock(void)
         }
         run(1);
     }
-    printf("external MIDI clock diagnostics: playing=%u source=%u mode=%u sent=%u pulses=%u pos=%u rendered=%u last_ms=%u interval_ms=%u have_pulse=%u clicks=%u bpm=%d beat=%u clk_pos=%u\\n",
+    clicks(0);
+    printf("external MIDI clock diagnostics: playing=%u source=%u mode=%u sent=%u pulses=%u pos=%u rendered=%u last_ms=%u interval_ms=%u have_pulse=%u clicks=%u bpm=%d beat=%u clk_pos=%u\n",
            song.playing, song.g[G_CLOCK], midi_clock.mode, sent_start, p, midi_clock.pos, midi_clock.rendered,
            midi_clock.last_ms, midi_clock.interval_ms, midi_clock.have_pulse, nc, song.g[G_BPM], beat_samples(), clk_pos);
-    clicks(0);
     ok &= sent_start && song.playing && p >= 24u * 8u && nc >= 8u;
     for (k = 1; k < nc; k++) {
         uint32_t delta = c_at[k] - c_at[k - 1u];
@@ -373,6 +373,8 @@ static void ext_clock(void)
     midi_enqueue(0xFu | 0xFCu << 8, 1u);
     run(8u);
     clicks(nb > 8u ? nb - 8u : 0u);
+    printf("external MIDI STOP diagnostics: playing=%u clicks=%u pos=%u rendered=%u clk_pos=%u\\n",
+           song.playing, nc, midi_clock.pos, midi_clock.rendered, clk_pos);
     check("external MIDI STOP stops the live transport and its metronome", !song.playing && nc == 0u);
 }
 int main(void)
