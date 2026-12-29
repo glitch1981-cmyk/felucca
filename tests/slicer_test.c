@@ -173,7 +173,6 @@ static void song_setup(void)
     memset(trk, 0, sizeof trk);
     host_tracks_init();
     memset(sl, 0, sizeof sl);
-    perf_reset();
     song.g[G_BPM] = 120;
     host_preset(&trk[0], 0u, 4u);                 /* ANALOG ACID */
     host_preset(&trk[1], TRK_DEF[1][0], TRK_DEF[1][1]); /* power-on pad */
