@@ -1017,7 +1017,9 @@ static uint32_t mix_split(void)
     for (i = 0; i < NPART; i++)
         all += part_cost[i];
     lo = all;
-    for (m = 1; m < (1u << NPART) - 1u; m++) {
+    /* A partition and its complement have the same max load. Keep only masks with
+     * part 0 on this core; this halves the exact search without changing its result. */
+    for (m = 1; m < (1u << NPART) - 1u; m += 2u) {
         uint32_t a = 0, w;
         for (i = 0; i < NPART; i++)
             if (m >> i & 1u)
