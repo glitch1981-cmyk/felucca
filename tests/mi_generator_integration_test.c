@@ -56,6 +56,7 @@ static int test_grids_track_routing(uint32_t lane, uint8_t expected_note)
 {
     uint32_t i, blocks, before_seq;
     uint8_t saw = 0u, wrong = 0u;
+    int32_t audio[2u * CTL], audio_peak = 0;
     step_t sentinel;
     reset_generator_runtime();
     setup_tracks();
@@ -83,7 +84,12 @@ static int test_grids_track_routing(uint32_t lane, uint8_t expected_note)
     mi_grids.random_state = 0x68BEu;
     blocks = (beat_samples() * 4u + CTL - 1u) / CTL; /* all 32 Grids steps */
     for (i = 0; i < blocks; ++i) {
-        events_block(CTL);
+        uint32_t j;
+        mix_block(audio, CTL);                    /* full engine -> track -> mixer -> master audio path */
+        for (j = 0; j < 2u * CTL; ++j) {
+            int32_t a = audio[j] < 0 ? -audio[j] : audio[j];
+            if (a > audio_peak) audio_peak = a;
+        }
         if (trk[0].mono_note == expected_note)
             saw = 1u;
         if (trk[0].mono_note && trk[0].mono_note != expected_note)
@@ -94,6 +100,7 @@ static int test_grids_track_routing(uint32_t lane, uint8_t expected_note)
            lane == 1u ? "GRIDS SD events reach Track 1 as MIDI 38" :
                         "GRIDS HH events reach Track 1 as MIDI 42",
            saw && !wrong);
+    expect("GRIDS-triggered Track 1 events produce non-silent audio through the master mix", audio_peak > 0);
     expect("GRIDS does not run or rewrite Track 1 STEP", trk[0].seq_idx == before_seq &&
            !memcmp(&trk[0].step[0], &sentinel, sizeof sentinel));
     expect("GRIDS sends no events to Tracks 2, 3 or 4",
@@ -111,6 +118,7 @@ static int test_marbles_tracks_and_manual_track4(void)
     uint32_t i, blocks, t2_seq, t3_seq, t4_seq, sound2, sound3;
     uint8_t saw_t1 = 0u, saw_t2 = 0u, saw_t4 = 0u;
     uint8_t wrong_t1 = 0u, wrong_t2 = 0u;
+    int32_t audio[2u * CTL], audio_peak = 0;
     int ok;
 
     reset_generator_runtime();
@@ -164,7 +172,12 @@ static int test_marbles_tracks_and_manual_track4(void)
      * and let both complementary T outputs trigger their assigned tracks. */
     blocks = (beat_samples() * 16u + CTL - 1u) / CTL;
     for (i = 0; i < blocks; ++i) {
-        events_block(CTL);
+        uint32_t j;
+        mix_block(audio, CTL);
+        for (j = 0; j < 2u * CTL; ++j) {
+            int32_t a = audio[j] < 0 ? -audio[j] : audio[j];
+            if (a > audio_peak) audio_peak = a;
+        }
         if (trk[1].mono_note && trk[1].mono_note != t_step_note)
             saw_t1 = 1u;
         if (trk[2].mono_note && trk[2].mono_note != x_step_note)
@@ -179,7 +192,8 @@ static int test_marbles_tracks_and_manual_track4(void)
 
     expect("real Marbles T1/X1 output generates notes on Track 2", saw_t1 && !wrong_t1);
     expect("real Marbles T2/X3 output generates notes on Track 3", saw_t2 && !wrong_t2);
-    expect("Marbles owns Tracks 2/3 but their native STEP data and cursors stay isolated",
+    expect("Marbles-triggered notes produce non-silent audio through the master mix", audio_peak > 0);
+    expect("Marbles owns Tracks 2/3 but their legacy STEP data and cursors stay isolated",
            trk[1].seq_idx == t2_seq && trk[2].seq_idx == t3_seq &&
            trk[1].step[0].note[0] == t_step_note && trk[2].step[0].note[0] == x_step_note);
     expect("Track 4 pattern data stays dormant in live mode",
